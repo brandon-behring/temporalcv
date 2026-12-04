@@ -50,6 +50,7 @@ from typing import Any, ClassVar
 import numpy as np
 from numpy.typing import NDArray
 
+from temporalcv._integer import floor_cuberoot
 from temporalcv._serialization import result_to_dict
 
 
@@ -129,7 +130,7 @@ def compute_block_length(n: int) -> int:
     """
     if n < 1:
         raise ValueError(f"n must be >= 1, got {n}")
-    return max(1, int(np.floor(n ** (1 / 3))))
+    return floor_cuberoot(n)
 
 
 def _create_block_indices(

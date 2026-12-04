@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No unreleased changes.
+### Fixed
+
+- Automatic Newey–West bandwidth and moving-block bootstrap length now use the
+  exact floor of the sample size's cube root, so a perfect cube such as 64
+  selects four lags or observations per block, not three (#59).
 
 ---
 
