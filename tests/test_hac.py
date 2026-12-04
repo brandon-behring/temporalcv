@@ -173,6 +173,17 @@ class TestGoldenParityVsDmlTs:
         )
 
 
+@pytest.mark.parametrize(("n", "expected"), [(63, 3), (64, 4), (65, 4), (125, 5), (1000, 10)])
+def test_automatic_bandwidth_at_and_around_perfect_cubes(n: int, expected: int) -> None:
+    residuals = np.random.default_rng(42).standard_normal(n)
+    assert optimal_bandwidth(residuals, method="newey_west") == expected
+    assert optimal_bandwidth(residuals, method="auto") == expected
+    explicit = newey_west_se(residuals, bandwidth=expected)
+    automatic = newey_west_se(residuals, bandwidth="auto")
+    assert automatic.bandwidth == expected
+    assert automatic.se == explicit.se
+
+
 class TestCorrectness:
     def test_iid_long_run_variance_close_to_variance(self) -> None:
         rng = np.random.default_rng(1)
