@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic Newey–West bandwidth and moving-block bootstrap length now use the
   exact floor of the sample size's cube root, so a perfect cube such as 64
   selects four lags or observations per block, not three (#59).
+- The same exact floor cube root now sets the automatic block size of
+  `reality_check_test` and `spa_test` and the automatic block length of the
+  `MovingBlockBootstrap` and `ResidualBootstrap` bagging strategies, which had
+  the same off-by-one at perfect cubes (follow-up to #59/#60). Seeded results
+  change only when the sample size is a perfect cube of at least 64.
+- `floor_cuberoot` (private helper) now raises `ValueError` on negative input
+  instead of returning 0; no caller passes a negative.
 
 ---
 

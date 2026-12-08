@@ -3691,3 +3691,25 @@ class TestMultipleComparisonIntegration:
 
         # RC and SPA should agree on best model
         assert rc.best_model == spa.best_model
+
+
+class TestBootstrapTestsAutoBlockSize:
+    """Automatic block size of reality_check_test and spa_test is the exact floor cube root."""
+
+    @pytest.mark.parametrize("test_name", ["reality_check_test", "spa_test"])
+    @pytest.mark.parametrize(("n", "expected"), [(63, 3), (64, 4), (125, 5)])
+    def test_auto_block_size_at_and_around_perfect_cubes(
+        self, test_name: str, n: int, expected: int
+    ) -> None:
+        import temporalcv.statistical_tests as st
+
+        test_fn = getattr(st, test_name)
+        rng = np.random.default_rng(0)
+        benchmark = rng.normal(0, 1, n) ** 2
+        models = {"A": rng.normal(0, 0.9, n) ** 2, "B": rng.normal(0, 1.1, n) ** 2}
+
+        auto = test_fn(benchmark, models, n_bootstrap=50, random_state=1)
+        explicit = test_fn(benchmark, models, n_bootstrap=50, block_size=expected, random_state=1)
+
+        assert auto.block_size == expected
+        assert auto.pvalue == explicit.pvalue
