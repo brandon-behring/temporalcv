@@ -23,14 +23,13 @@ from temporalcv.inference import (
 class TestComputeBlockLength:
     """Tests for optimal block length computation."""
 
-    def test_block_length_formula(self) -> None:
-        """Block length should follow n^(1/3) rule."""
-        # Note: Due to floating-point, perfect cubes round down
-        # 27^(1/3) = 3.0 exactly, but 1000^(1/3) = 9.9999... -> floor = 9
-        assert compute_block_length(27) == 3  # 3.0 exactly
-        assert compute_block_length(100) == 4  # 4.64
-        assert compute_block_length(500) == 7  # 7.94
-        assert compute_block_length(1000) == 9  # 9.9999... due to float
+    @pytest.mark.parametrize(
+        ("n", "expected"),
+        [(27, 3), (63, 3), (64, 4), (65, 4), (100, 4), (125, 5), (500, 7), (1000, 10)],
+    )
+    def test_block_length_formula(self, n: int, expected: int) -> None:
+        """Block length is the floor of the cube root, including perfect cubes."""
+        assert compute_block_length(n) == expected
 
     def test_block_length_minimum(self) -> None:
         """Block length should be at least 1."""

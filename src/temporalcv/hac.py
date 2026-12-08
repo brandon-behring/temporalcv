@@ -93,6 +93,7 @@ from typing import Any, ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._integer import floor_cuberoot
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 
@@ -352,7 +353,7 @@ def optimal_bandwidth(
         return 0
 
     if method in ("newey_west", "auto"):
-        return max(0, int(np.floor(n ** (1 / 3))))
+        return floor_cuberoot(n)
 
     if method == "andrews":
         if n < 3:
