@@ -30,6 +30,7 @@ import warnings
 
 import numpy as np
 
+from temporalcv._integer import floor_cuberoot
 from temporalcv.bagging.base import BootstrapStrategy
 
 
@@ -44,7 +45,7 @@ class MovingBlockBootstrap(BootstrapStrategy):
     Parameters
     ----------
     block_length : int or None, default=None
-        Length of each block. If None, auto-compute as int(n^(1/3))
+        Length of each block. If None, auto-compute as floor(n^(1/3)), exactly
         which is asymptotically optimal per Kunsch (1989).
 
     Attributes
@@ -112,7 +113,7 @@ class MovingBlockBootstrap(BootstrapStrategy):
 
         # Auto block length: O(n^1/3), clamped to [1, n]
         if self.block_length is None:
-            block_len = max(1, min(n, int(n ** (1 / 3))))
+            block_len = max(1, min(n, floor_cuberoot(n)))
         else:
             block_len = max(1, min(n, self.block_length))
             if self.block_length > n:

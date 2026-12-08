@@ -79,6 +79,7 @@ from typing import Any, ClassVar, Literal, cast
 import numpy as np
 from scipy import stats
 
+from temporalcv._integer import floor_cuberoot
 from temporalcv._serialization import _jsonify, result_to_dict
 from temporalcv._typing import ArrayLike, as_array
 
@@ -3087,7 +3088,7 @@ def reality_check_test(
     n_bootstrap : int, default=1000
         Number of bootstrap replications
     block_size : int, optional
-        Block size for stationary bootstrap. Default: n^(1/3)
+        Block size for stationary bootstrap. Default: floor(n^(1/3)), computed exactly
     random_state : int, optional
         Random seed for reproducibility
 
@@ -3178,7 +3179,7 @@ def reality_check_test(
 
     # Block size for stationary bootstrap
     if block_size is None:
-        block_size = max(1, int(np.floor(n ** (1 / 3))))
+        block_size = max(1, floor_cuberoot(n))
 
     # Bootstrap p-value
     bootstrap_indices = _stationary_bootstrap_indices(n, n_bootstrap, float(block_size), rng)
@@ -3332,7 +3333,7 @@ def spa_test(
 
     # Block size
     if block_size is None:
-        block_size = max(1, int(np.floor(n ** (1 / 3))))
+        block_size = max(1, floor_cuberoot(n))
 
     # Bootstrap
     bootstrap_indices = _stationary_bootstrap_indices(n, n_bootstrap, float(block_size), rng)

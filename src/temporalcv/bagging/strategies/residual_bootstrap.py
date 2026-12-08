@@ -28,6 +28,7 @@ from typing import Any
 
 import numpy as np
 
+from temporalcv._integer import floor_cuberoot
 from temporalcv.bagging.base import BootstrapStrategy
 
 # Optional statsmodels import for STL
@@ -54,7 +55,7 @@ class ResidualBootstrap(BootstrapStrategy):
         - If None, auto-detect based on series length (default 52 for weekly)
         - Common values: 7 (daily→weekly), 12 (monthly→yearly), 52 (weekly→yearly)
     block_length : int | None
-        Block length for residual MBB. If None, auto-compute as n^(1/3).
+        Block length for residual MBB. If None, auto-compute as floor(n^(1/3)), exactly.
     robust : bool
         Use robust STL fitting (default True). More resistant to outliers.
     stl_kwargs : dict | None
@@ -203,7 +204,7 @@ class ResidualBootstrap(BootstrapStrategy):
 
         # Block length for residual bootstrap (moving block bootstrap)
         if self.block_length is None:
-            block_len = max(1, min(n, int(n ** (1 / 3))))
+            block_len = max(1, min(n, floor_cuberoot(n)))
         else:
             block_len = max(1, min(n, self.block_length))
 

@@ -428,3 +428,20 @@ class TestIntegrationWithBagger:
         assert mean.shape == (10,)
         assert std.shape == (10,)
         assert np.all(std >= 0)  # Standard deviation should be non-negative
+
+
+class TestResidualBootstrapAutoLength:
+    """Automatic residual block length is the exact floor cube root (64 -> 4, not 3)."""
+
+    @pytest.mark.parametrize(("n", "expected"), [(63, 3), (64, 4), (125, 5)])
+    def test_auto_matches_explicit_floor_cuberoot(self, n: int, expected: int) -> None:
+        X, y = generate_seasonal_series(n, seasonal_period=4)
+
+        auto = ResidualBootstrap(seasonal_period=4).generate_samples(
+            X, y, 3, np.random.default_rng(7)
+        )
+        explicit = ResidualBootstrap(seasonal_period=4, block_length=expected).generate_samples(
+            X, y, 3, np.random.default_rng(7)
+        )
+        for (_, ya), (_, ye) in zip(auto, explicit, strict=True):
+            np.testing.assert_allclose(ya, ye, rtol=0, atol=0)

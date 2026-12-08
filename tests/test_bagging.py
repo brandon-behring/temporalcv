@@ -673,3 +673,33 @@ class TestBaggingIntegration:
         # Note: Bootstrap intervals from simple ridge on resampled data
         # may not achieve target coverage - that's a limitation of bootstrap
         # for this use case, not a bug. Conformal provides coverage guarantee.
+
+
+class TestMovingBlockBootstrapAutoLength:
+    """Automatic block length is the exact floor cube root (64 -> 4, not 3)."""
+
+    @pytest.mark.parametrize(("n", "expected"), [(63, 3), (64, 4), (125, 5)])
+    def test_auto_matches_explicit_floor_cuberoot(self, n: int, expected: int) -> None:
+        rng_data = np.random.default_rng(0)
+        X = rng_data.normal(size=(n, 2))
+        y = rng_data.normal(size=n)
+
+        auto = MovingBlockBootstrap().generate_samples(X, y, 3, np.random.default_rng(7))
+        explicit = MovingBlockBootstrap(block_length=expected).generate_samples(
+            X, y, 3, np.random.default_rng(7)
+        )
+        for (xa, ya), (xe, ye) in zip(auto, explicit, strict=True):
+            np.testing.assert_array_equal(xa, xe)
+            np.testing.assert_array_equal(ya, ye)
+
+    def test_auto_differs_from_off_by_one_length_at_64(self) -> None:
+        """Guards the comparison above: a block length of 3 gives different samples at n=64."""
+        rng_data = np.random.default_rng(0)
+        X = rng_data.normal(size=(64, 2))
+        y = rng_data.normal(size=64)
+
+        auto = MovingBlockBootstrap().generate_samples(X, y, 1, np.random.default_rng(7))
+        short = MovingBlockBootstrap(block_length=3).generate_samples(
+            X, y, 1, np.random.default_rng(7)
+        )
+        assert not np.array_equal(auto[0][1], short[0][1])
