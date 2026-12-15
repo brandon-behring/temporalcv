@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- AIC and BIC lag selection now compare only finite scores and raise `ValueError`
+  when no candidate has a finite score. Previously, an all-zero series could
+  silently select lag 1 and suggest a misleading cross-validation gap (#52).
 - Automatic Newey–West bandwidth and moving-block bootstrap length now use the
   exact floor of the sample size's cube root, so a perfect cube such as 64
   selects four lags or observations per block, not three (#59).

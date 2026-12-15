@@ -8,6 +8,10 @@ Test categories:
 4. Integration with CV gap suggestion
 """
 
+from types import SimpleNamespace
+from typing import Literal
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 
@@ -585,19 +589,38 @@ class TestUnexpectedFitErrorsPropagate:
         with pytest.raises(TypeError, match="simulated incompatible AutoReg signature"):
             select_lag_bic(generate_ar(100, [0.7], seed=1), max_lag=5)
 
-    def test_genuine_fit_failure_still_scored_as_infinity(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A genuine fit failure (ValueError) is still caught and scored as
-        infinity rather than propagated -- the narrowed except must not be
-        over-narrowed to the point of losing the original graceful-degradation
-        behavior for real per-lag fit failures.
-        """
+    def test_all_fits_fail(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """If every fit fails, there is no lag to select."""
         monkeypatch.setattr("temporalcv.lag_selection.AutoReg", _raise_value_error)
 
-        result = select_lag_aic(generate_ar(100, [0.7], seed=2), max_lag=5)
+        with pytest.raises(ValueError, match="no finite information criterion"):
+            select_lag_aic(generate_ar(100, [0.7], seed=2), max_lag=5)
 
-        assert all(v == float("inf") for v in result.criterion_values.values())
-        # Every candidate ties at inf; min() returns the first tested lag (1).
-        # This is pre-existing tie-break behavior, not something this fix changes.
-        assert result.optimal_lag == 1
+    @pytest.mark.parametrize("method", ["aic", "bic"])
+    @pytest.mark.filterwarnings("ignore:The design matrix is rank-deficient")
+    def test_zero_series_has_no_valid_gap(self, method: Literal["aic", "bic"]) -> None:
+        """A zero residual variance can give every lag a score of negative infinity."""
+        with (
+            np.errstate(divide="ignore"),
+            pytest.raises(ValueError, match="no finite information criterion"),
+        ):
+            suggest_cv_gap(np.zeros(100), horizon=1, method=method)
+
+    def test_only_finite_scores_compete(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Keep per-lag diagnostics, but select the best finite score."""
+        model = Mock()
+        model.return_value.fit.side_effect = [
+            ValueError("simulated fit failure"),
+            SimpleNamespace(bic=-np.inf),
+            SimpleNamespace(bic=np.nan),
+            SimpleNamespace(bic=2.0),
+            SimpleNamespace(bic=1.0),
+        ]
+        monkeypatch.setattr("temporalcv.lag_selection.AutoReg", model)
+
+        result = select_lag_bic(generate_ar(100, [0.7], seed=2), max_lag=5)
+
+        assert result.optimal_lag == 5
+        assert result.criterion_values[1] == np.inf
+        assert result.criterion_values[2] == -np.inf
+        assert np.isnan(result.criterion_values[3])

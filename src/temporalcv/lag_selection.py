@@ -181,14 +181,25 @@ def select_lag_pacf(
     )
 
 
+def _min_finite_lag(criterion_values: dict[int, float]) -> int:
+    """Select the lowest finite score, keeping the first lag in a tie."""
+    finite_lags = [lag for lag, score in criterion_values.items() if np.isfinite(score)]
+    if not finite_lags:
+        raise ValueError(
+            "Lag selection failed: no finite information criterion for any candidate. "
+            "The series may be constant or singular."
+        )
+    return min(finite_lags, key=criterion_values.__getitem__)
+
+
 def select_lag_aic(
     series: ArrayLike,
     max_lag: int | None = None,
 ) -> LagSelectionResult:
     """Select lag minimizing AIC (Akaike Information Criterion).
 
-    Fits AR(p) models for p = 0, 1, ..., max_lag and selects the
-    lag that minimizes AIC.
+    Fits AR(p) models for p = 1, ..., max_lag and selects the
+    lag with the lowest finite AIC.
 
     Parameters
     ----------
@@ -201,6 +212,11 @@ def select_lag_aic(
     -------
     LagSelectionResult
         Selected lag and AIC values for all lags.
+
+    Raises
+    ------
+    ValueError
+        If the series has fewer than 10 observations or no candidate has a finite score.
 
     Examples
     --------
@@ -259,14 +275,8 @@ def select_lag_aic(
             # error at all.)
             criterion_values[lag] = float("inf")
 
-    # Find lag with minimum AIC
-    if criterion_values:
-        optimal_lag = min(criterion_values, key=lambda k: criterion_values[k])
-    else:
-        optimal_lag = 1
-
     return LagSelectionResult(
-        optimal_lag=optimal_lag,
+        optimal_lag=_min_finite_lag(criterion_values),
         criterion_values=criterion_values,
         method="aic",
         all_lags_tested=all_lags,
@@ -279,8 +289,8 @@ def select_lag_bic(
 ) -> LagSelectionResult:
     """Select lag minimizing BIC (Bayesian Information Criterion).
 
-    Fits AR(p) models for p = 0, 1, ..., max_lag and selects the
-    lag that minimizes BIC. BIC penalizes complexity more than AIC,
+    Fits AR(p) models for p = 1, ..., max_lag and selects the
+    lag with the lowest finite BIC. BIC penalizes complexity more than AIC,
     tending to select more parsimonious models.
 
     Parameters
@@ -294,6 +304,11 @@ def select_lag_bic(
     -------
     LagSelectionResult
         Selected lag and BIC values for all lags.
+
+    Raises
+    ------
+    ValueError
+        If the series has fewer than 10 observations or no candidate has a finite score.
 
     Examples
     --------
@@ -347,14 +362,8 @@ def select_lag_bic(
             # swallowed.
             criterion_values[lag] = float("inf")
 
-    # Find lag with minimum BIC
-    if criterion_values:
-        optimal_lag = min(criterion_values, key=lambda k: criterion_values[k])
-    else:
-        optimal_lag = 1
-
     return LagSelectionResult(
-        optimal_lag=optimal_lag,
+        optimal_lag=_min_finite_lag(criterion_values),
         criterion_values=criterion_values,
         method="bic",
         all_lags_tested=all_lags,
