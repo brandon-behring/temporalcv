@@ -12,6 +12,8 @@ site fails loud.
 from __future__ import annotations
 
 import re
+import runpy
+import sys
 from pathlib import Path
 
 import temporalcv
@@ -32,6 +34,23 @@ def test_dunder_version_matches_pyproject() -> None:
 
 def test_sphinx_release_matches_package_version() -> None:
     assert temporalcv.__version__ == _extract("docs/conf.py", r'^release = "(.+)"$')
+
+
+def _sphinx_config() -> dict[str, object]:
+    """Run ``docs/conf.py`` as a script and return the names it defines."""
+    saved_path = list(sys.path)
+    try:
+        return runpy.run_path(str(_ROOT / "docs" / "conf.py"))
+    finally:
+        sys.path[:] = saved_path  # conf.py puts ``../src`` on the path for autodoc
+
+
+def test_sphinx_version_is_major_minor_of_release() -> None:
+    # Sphinx's EPUB3 builder warns when ``version`` is empty. The documentation
+    # host builds EPUB with warnings as errors, so an unset ``version`` fails
+    # its build, as it did on 2026-09-08.
+    major_minor = ".".join(temporalcv.__version__.split(".")[:2])
+    assert _sphinx_config().get("version") == major_minor
 
 
 def test_citation_cff_version_matches() -> None:

@@ -135,6 +135,14 @@ jobs:
           cd docs
           sphinx-build -W --keep-going -b html . _build/html
 
+      # Read the Docs builds EPUB too, with warnings as errors; its build of
+      # 2026-09-08 failed in that step only. The doctrees of the HTML build
+      # are reused: left inside the EPUB folder, each one draws a warning.
+      - name: Build EPUB with warnings as errors
+        run: |
+          cd docs
+          sphinx-build -W --keep-going -b epub -d _build/html/.doctrees . _build/epub
+
       - name: Check for broken links
         run: |
           cd docs

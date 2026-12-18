@@ -16,6 +16,10 @@ project = "temporalcv"
 copyright = "2025, Brandon Behring"
 author = "Brandon Behring"
 release = "2.4.0"
+# The short X.Y form, derived from ``release`` so that this file needs one edit
+# at a release. Sphinx's EPUB3 builder warns when ``version`` is empty, and the
+# documentation host builds EPUB with warnings as errors.
+version = ".".join(release.split(".")[:2])
 
 # -- General configuration ---------------------------------------------------
 

@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No unreleased changes.
+### Fixed
+
+- **The documentation's EPUB build passes.** `docs/conf.py` set `release` and left `version` empty,
+  and Sphinx's EPUB3 builder warns about an empty `version`. Read the Docs builds EPUB with warnings
+  as errors, and its build of 2026-09-08 failed on that warning alone. `version` is now derived from
+  `release`, and CI builds the EPUB as well as the HTML. Read the Docs publishes again once its
+  project is linked to this repository and a build succeeds. The installed package is unchanged.
 
 ---
 
