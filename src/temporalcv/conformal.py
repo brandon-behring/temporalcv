@@ -753,7 +753,7 @@ class AdaptiveConformalPredictor:
                 or window < 1
             ):
                 raise ValueError(
-                    f'window must be None, "all" or a positive integer, got {window!r}'
+                    f"window must be None, a positive integer or 'all'; got {window!r}."
                 )
 
         self.alpha = alpha
