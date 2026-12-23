@@ -99,20 +99,27 @@ References
 
 from __future__ import annotations
 
+import math
+import numbers
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
 import numpy as np
+from scipy import stats
+from scipy.fft import dct
 
 from temporalcv._integer import floor_cuberoot
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
-from temporalcv._validation import check_option
+from temporalcv._validation import check_option, check_option_or
 
 __all__ = [
+    "EWCResult",
     "HACResult",
     "bartlett_kernel",
+    "ewc_se",
+    "fixed_b_critical_value",
     "long_run_covariance",
     "newey_west_covariance",
     "newey_west_se",
@@ -122,7 +129,8 @@ __all__ = [
 ]
 
 KernelName = Literal["bartlett", "parzen", "quadratic_spectral"]
-BandwidthMethod = Literal["auto", "newey_west", "andrews"]
+BandwidthMethod = Literal["auto", "newey_west", "andrews", "llsw"]
+Alternative = Literal["two-sided", "less", "greater"]
 
 
 # ---------------------------------------------------------------------------
@@ -207,6 +215,486 @@ class HACResult:
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable mapping of this HAC result."""
         return result_to_dict(self)
+
+    def fixed_b_critical_value(
+        self, alpha: float = 0.05, alternative: Alternative = "two-sided"
+    ) -> float:
+        """
+        Fixed-b critical value of a t-statistic built on this standard error.
+
+        Kiefer and Vogelsang (2005) treat the bandwidth as the fixed fraction
+        ``b = (bandwidth + 1) / n_samples`` of the sample, the weight of lag j
+        being ``1 - j / (bandwidth + 1)``; see :func:`fixed_b_critical_value`.
+
+        Parameters
+        ----------
+        alpha : float, default 0.05
+            Level of the test: 0.20, 0.10, 0.05 or 0.02 for a two-sided test,
+            0.10, 0.05, 0.025 or 0.01 for a one-sided one.
+        alternative : {"two-sided", "less", "greater"}, default "two-sided"
+            The alternative of the test.
+
+        Returns
+        -------
+        float
+            The critical value c > 0: reject where ``|t| > c``, ``t > c`` or
+            ``t < -c``, by the alternative.
+
+        Raises
+        ------
+        ValueError
+            If the kernel is not ``"bartlett"``, if the series was prewhitened
+            (the table is for the Bartlett kernel on the series itself), or for
+            an ``alpha`` the table has no column for.
+
+        Examples
+        --------
+        >>> rng = np.random.default_rng(0)
+        >>> result = newey_west_se(rng.standard_normal(200), bandwidth="llsw")
+        >>> result.bandwidth, round(result.fixed_b_critical_value(), 4)
+        (18, 2.221)
+        """
+        if self.kernel != "bartlett":
+            raise ValueError(
+                "fixed-b critical values are tabulated for the Bartlett kernel; this "
+                f"result used kernel={self.kernel!r}"
+            )
+        if self.prewhitened:
+            raise ValueError(
+                "fixed-b critical values are for the Bartlett kernel on the series itself; "
+                "this result was prewhitened"
+            )
+        return fixed_b_critical_value(
+            (self.bandwidth + 1) / self.n_samples, alpha=alpha, alternative=alternative
+        )
+
+
+# ---------------------------------------------------------------------------
+# Fixed-b critical values (Kiefer & Vogelsang 2005)
+# ---------------------------------------------------------------------------
+
+# Table I of Kiefer and Vogelsang (2005), "A New Asymptotic Theory for Heteroskedasticity-
+# Autocorrelation Robust Tests", Cornell CAE working paper 05-08 (January 2005), p. 24: right-tail
+# critical values of the t-statistic with the Bartlett kernel and bandwidth M = bT, for
+# b = 0.02, 0.04, ..., 1.0, at the 90%, 95%, 97.5% and 99% points. The value at b = 1 is
+# analytical; the others come from 50,000 replications with Brownian motions approximated by
+# partial sums of 1,000 normal draws. Copied from the paper's text, not retyped.
+_FIXED_B_GRID: tuple[float, ...] = tuple(round(0.02 * k, 2) for k in range(1, 51))
+_KIEFER_VOGELSANG_BARTLETT: dict[float, tuple[float, ...]] = {
+    0.90: (
+        1.323,
+        1.343,
+        1.368,
+        1.390,
+        1.414,
+        1.442,
+        1.469,
+        1.498,
+        1.529,
+        1.563,
+        1.587,
+        1.615,
+        1.644,
+        1.674,
+        1.709,
+        1.737,
+        1.767,
+        1.796,
+        1.830,
+        1.865,
+        1.901,
+        1.931,
+        1.963,
+        1.994,
+        2.022,
+        2.053,
+        2.086,
+        2.117,
+        2.149,
+        2.183,
+        2.211,
+        2.242,
+        2.272,
+        2.297,
+        2.325,
+        2.359,
+        2.389,
+        2.418,
+        2.450,
+        2.477,
+        2.506,
+        2.533,
+        2.560,
+        2.591,
+        2.618,
+        2.649,
+        2.678,
+        2.706,
+        2.733,
+        2.740,
+    ),
+    0.95: (
+        1.690,
+        1.731,
+        1.772,
+        1.813,
+        1.861,
+        1.902,
+        1.944,
+        1.988,
+        2.030,
+        2.081,
+        2.124,
+        2.179,
+        2.222,
+        2.274,
+        2.324,
+        2.367,
+        2.412,
+        2.459,
+        2.505,
+        2.556,
+        2.601,
+        2.651,
+        2.696,
+        2.739,
+        2.781,
+        2.828,
+        2.872,
+        2.913,
+        2.956,
+        3.007,
+        3.048,
+        3.082,
+        3.124,
+        3.162,
+        3.198,
+        3.245,
+        3.291,
+        3.330,
+        3.367,
+        3.408,
+        3.444,
+        3.494,
+        3.537,
+        3.579,
+        3.616,
+        3.654,
+        3.692,
+        3.727,
+        3.764,
+        3.764,
+    ),
+    0.975: (
+        2.018,
+        2.072,
+        2.125,
+        2.179,
+        2.235,
+        2.296,
+        2.355,
+        2.417,
+        2.481,
+        2.553,
+        2.617,
+        2.678,
+        2.736,
+        2.805,
+        2.878,
+        2.930,
+        2.999,
+        3.067,
+        3.129,
+        3.192,
+        3.253,
+        3.318,
+        3.382,
+        3.447,
+        3.514,
+        3.567,
+        3.636,
+        3.684,
+        3.740,
+        3.783,
+        3.834,
+        3.880,
+        3.934,
+        3.995,
+        4.054,
+        4.101,
+        4.153,
+        4.208,
+        4.260,
+        4.312,
+        4.367,
+        4.417,
+        4.470,
+        4.524,
+        4.568,
+        4.617,
+        4.664,
+        4.713,
+        4.764,
+        4.771,
+    ),
+    0.99: (
+        2.377,
+        2.459,
+        2.537,
+        2.627,
+        2.709,
+        2.792,
+        2.882,
+        2.961,
+        3.051,
+        3.140,
+        3.229,
+        3.315,
+        3.385,
+        3.476,
+        3.580,
+        3.707,
+        3.791,
+        3.858,
+        3.942,
+        4.038,
+        4.111,
+        4.212,
+        4.306,
+        4.399,
+        4.480,
+        4.567,
+        4.645,
+        4.711,
+        4.762,
+        4.831,
+        4.912,
+        4.981,
+        5.041,
+        5.124,
+        5.190,
+        5.279,
+        5.333,
+        5.376,
+        5.445,
+        5.493,
+        5.554,
+        5.609,
+        5.672,
+        5.724,
+        5.782,
+        5.868,
+        5.933,
+        5.998,
+        6.058,
+        6.090,
+    ),
+}
+
+
+def _real_in_unit_interval(value: object, name: str) -> float:
+    """
+    Return a real number in (0, 1] as a float, or raise.
+
+    Parameters
+    ----------
+    value : object
+        The number to check.
+    name : str
+        Its name, for the error messages.
+
+    Returns
+    -------
+    float
+        ``value`` as a float.
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is a boolean or not a real number.
+    ValueError
+        If it is not finite or not in (0, 1].
+
+    Examples
+    --------
+    >>> _real_in_unit_interval(0.5, "b")
+    0.5
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        raise TypeError(f"{name} must be a real number, got {value!r}")
+    number = float(value)
+    if not (math.isfinite(number) and 0 < number <= 1):
+        raise ValueError(f"{name} must be in (0, 1], got {value!r}")
+    return number
+
+
+def _table_point(alpha: object, alternative: str) -> float:
+    """
+    Return the point of Kiefer and Vogelsang's table a test of this level uses.
+
+    Parameters
+    ----------
+    alpha : object
+        Level of the test.
+    alternative : str
+        ``"two-sided"``, ``"less"`` or ``"greater"``, already checked.
+
+    Returns
+    -------
+    float
+        0.90, 0.95, 0.975 or 0.99.
+
+    Raises
+    ------
+    TypeError
+        If ``alpha`` is a boolean or not a real number.
+    ValueError
+        If the table has no column for ``alpha``.
+
+    Examples
+    --------
+    >>> _table_point(0.05, "two-sided"), _table_point(0.05, "greater")
+    (0.975, 0.95)
+    """
+    if isinstance(alpha, (bool, np.bool_)) or not isinstance(alpha, numbers.Real):
+        raise TypeError(f"alpha must be a real number, got {alpha!r}")
+    tail = float(alpha) / 2 if alternative == "two-sided" else float(alpha)
+    for point in _KIEFER_VOGELSANG_BARTLETT:
+        if math.isclose(1 - point, tail, rel_tol=0, abs_tol=1e-12):
+            return point
+    levels = "0.20, 0.10, 0.05, 0.02" if alternative == "two-sided" else "0.10, 0.05, 0.025, 0.01"
+    raise ValueError(
+        f"alpha={alpha!r} has no column in Kiefer and Vogelsang's table: for a {alternative} "
+        f"test it must be one of {levels}"
+    )
+
+
+def fixed_b_critical_value(
+    b: float,
+    *,
+    alpha: float = 0.05,
+    alternative: Alternative = "two-sided",
+) -> float:
+    """
+    Fixed-b critical value of a t-statistic with a Bartlett-kernel (Newey-West) variance.
+
+    Kiefer and Vogelsang (2005) keep the bandwidth a fixed fraction ``b`` of the sample.
+    The t-statistic then has a nonstandard limit that depends on ``b`` and the kernel, and
+    whose critical values grow with ``b``; with them a test holds its level better than with
+    normal critical values. This function reads their Table I (Bartlett kernel, b = 0.02,
+    0.04, ..., 1.0) and interpolates linearly between its points, as the paper recommends,
+    and between b = 0, where the limit is the standard normal, and b = 0.02.
+
+    Lazarus, Lewis, Stock and Watson (2018) recommend these critical values with the
+    bandwidth ``bandwidth="llsw"`` (their truncation ``S = ceil(1.3 * sqrt(n))``).
+
+    Parameters
+    ----------
+    b : float
+        The bandwidth as a fraction of the sample, in (0, 1]: ``(bandwidth + 1) / n`` in
+        this library's convention, where lag j has weight ``1 - j / (bandwidth + 1)``.
+        :meth:`HACResult.fixed_b_critical_value` computes it.
+    alpha : float, default 0.05
+        Level of the test: 0.20, 0.10, 0.05 or 0.02 for a two-sided test, 0.10, 0.05,
+        0.025 or 0.01 for a one-sided one (the table's 90, 95, 97.5 and 99% points).
+    alternative : {"two-sided", "less", "greater"}, default "two-sided"
+        The alternative of the test.
+
+    Returns
+    -------
+    float
+        The critical value c > 0: reject where ``|t| > c`` ("two-sided"), ``t > c``
+        ("greater") or ``t < -c`` ("less").
+
+    Raises
+    ------
+    TypeError
+        If ``b`` or ``alpha`` is a boolean or not a real number.
+    ValueError
+        If ``b`` is not in (0, 1], if the table has no column for ``alpha``, or if
+        ``alternative`` is unknown.
+
+    Notes
+    -----
+    The values for ``b < 1`` carry the error of Kiefer and Vogelsang's 50,000 replications:
+    a standard error of about 0.013 at the 97.5% point for the smallest ``b``, rising to
+    0.04 near ``b = 1`` (0.018 and 0.07 at the 99% point). The values at ``b = 1`` are
+    analytical. A reproduction with this library's estimator and 100,000 draws
+    (``docs/audits/evidence_2.6.0/har/fixed_b_table.py``) agrees with every entry within
+    2.02 standard errors, and with the analytical column within 0.01.
+
+    References
+    ----------
+    Kiefer, N. M. and Vogelsang, T. J. (2005). A new asymptotic theory for
+    heteroskedasticity-autocorrelation robust tests. Econometric Theory 21(6), 1130-1164.
+
+    Lazarus, E., Lewis, D. J., Stock, J. H. and Watson, M. W. (2018). HAR inference:
+    recommendations for practice. Journal of Business & Economic Statistics 36(4), 541-559.
+
+    Examples
+    --------
+    >>> fixed_b_critical_value(0.1)
+    2.235
+    >>> round(fixed_b_critical_value(0.11), 4)
+    2.2655
+    >>> fixed_b_critical_value(0.5, alpha=0.05, alternative="greater")
+    2.781
+    """
+    check_option("alternative", alternative, ("two-sided", "less", "greater"))
+    fraction = _real_in_unit_interval(b, "b")
+    point = _table_point(alpha, alternative)
+    grid = (0.0, *_FIXED_B_GRID)
+    values = (float(stats.norm.ppf(point)), *_KIEFER_VOGELSANG_BARTLETT[point])
+    return float(np.interp(fraction, grid, values))
+
+
+def _llsw_truncation(n: int) -> int:
+    """
+    Lazarus, Lewis, Stock and Watson's truncation ``S = ceil(1.3 * sqrt(n))``, exactly.
+
+    ``S`` is the least integer with ``100 * S**2 >= 169 * n``, computed in integers.
+
+    Parameters
+    ----------
+    n : int
+        Number of observations, at least 1.
+
+    Returns
+    -------
+    int
+        ``S``: lags ``1, ..., S - 1`` get weight ``1 - j / S``.
+
+    Examples
+    --------
+    >>> _llsw_truncation(200), _llsw_truncation(100), _llsw_truncation(500)
+    (19, 13, 30)
+    """
+    least_square = (169 * n + 99) // 100
+    return math.isqrt(least_square - 1) + 1
+
+
+def _llsw_cosines(n: int) -> int:
+    """
+    Lazarus, Lewis, Stock and Watson's number of cosines ``floor(0.4 * n**(2/3))``, exactly.
+
+    It is the greatest integer ``nu`` with ``125 * nu**3 <= 8 * n**2``.
+
+    Parameters
+    ----------
+    n : int
+        Number of observations, at least 1.
+
+    Returns
+    -------
+    int
+        ``nu``; 0 for ``n < 4``.
+
+    Examples
+    --------
+    >>> _llsw_cosines(200), _llsw_cosines(500), _llsw_cosines(3), _llsw_cosines(4)
+    (13, 25, 0, 1)
+    """
+    return floor_cuberoot(8 * n * n // 125)
 
 
 # ---------------------------------------------------------------------------
@@ -354,7 +842,7 @@ _KERNELS: dict[str, Callable[[int, int], float]] = {
 }
 
 
-_BANDWIDTH_METHODS = ("auto", "newey_west", "andrews")
+_BANDWIDTH_METHODS = ("auto", "newey_west", "andrews", "llsw")
 
 
 def _get_kernel(kernel: str) -> Callable[[int, int], float]:
@@ -392,13 +880,13 @@ def _resolve_bandwidth(bandwidth: int | str, series: np.ndarray, kernel: KernelN
     if isinstance(bandwidth, str):
         if bandwidth not in _BANDWIDTH_METHODS:
             raise ValueError(
-                "bandwidth must be an int >= 0 or one of 'auto', 'newey_west', 'andrews'; "
+                "bandwidth must be an int >= 0 or one of 'auto', 'newey_west', 'andrews', 'llsw'; "
                 f"got {bandwidth!r}."
             )
         bw = optimal_bandwidth(series, method=bandwidth, kernel=kernel)  # type: ignore[arg-type]
     elif isinstance(bandwidth, bool) or not isinstance(bandwidth, (int, np.integer)):
         raise TypeError(
-            f"bandwidth must be an int or one of 'auto'/'newey_west'/'andrews', "
+            f"bandwidth must be an int or one of 'auto'/'newey_west'/'andrews'/'llsw', "
             f"got {type(bandwidth).__name__} ({bandwidth!r})"
         )
     else:
@@ -426,7 +914,7 @@ def optimal_bandwidth(
     ----------
     residuals : ArrayLike
         1-D series (a matrix raises — pass one series).
-    method : {"newey_west", "auto", "andrews"}, default "newey_west"
+    method : {"newey_west", "auto", "andrews", "llsw"}, default "newey_west"
         - ``"newey_west"`` / ``"auto"``: ``floor(T**(1/3))`` — a common
           heuristic at the Bartlett-optimal growth rate, ported from
           dml_ts (Newey & West 1994 use ``4*(T/100)**(2/9)`` as the
@@ -436,6 +924,13 @@ def optimal_bandwidth(
           Parzen/QS (dml_ts used ``alpha(2)`` everywhere; deviation #6).
           ``rho`` is the lag-1 sample autocorrelation; a (near-)constant
           series raises.
+        - ``"llsw"``: ``ceil(1.3 * sqrt(T)) - 1``, the truncation
+          ``S = ceil(1.3 * T**(1/2))`` of Lazarus, Lewis, Stock and Watson
+          (2018, rule (3), rounded up as their footnote 3 says) in this
+          library's convention, where lag j has weight
+          ``1 - j / (bandwidth + 1)``. Use it with the Bartlett kernel and
+          fixed-b critical values (:meth:`HACResult.fixed_b_critical_value`):
+          with normal critical values a large bandwidth over-rejects.
     kernel : {"bartlett", "parzen", "quadratic_spectral"}
         Kernel (affects the Andrews constants only).
 
@@ -461,6 +956,8 @@ def optimal_bandwidth(
 
     if method in ("newey_west", "auto"):
         return floor_cuberoot(n)
+    if method == "llsw":
+        return min(_llsw_truncation(n) - 1, n - 1)
 
     # method == "andrews"
     if n < 3:
@@ -511,7 +1008,7 @@ def long_run_covariance(
     scores : ArrayLike
         Score series, shape ``(n,)`` or ``(n, k)``. A 1-D series is treated
         as ``(n, 1)``.
-    bandwidth : int | {"auto", "newey_west", "andrews"}, default "newey_west"
+    bandwidth : int | {"auto", "newey_west", "andrews", "llsw"}, default "newey_west"
         The kernel's scale: lag j has weight ``w(j / (bandwidth + 1))``.
         Bartlett and Parzen weigh no lag beyond it; the quadratic-spectral
         kernel weighs every lag. A bandwidth of n or more is taken as
@@ -678,11 +1175,14 @@ def newey_west_se(
         1-D series (residuals or influence scores), n >= 2.
     X : ArrayLike, optional
         Design matrix ``(n, k)``; switches to the sandwich estimator.
-    bandwidth : int | {"auto", "newey_west", "andrews"}, default "auto"
+    bandwidth : int | {"auto", "newey_west", "andrews", "llsw"}, default "auto"
         The kernel's scale (see :func:`long_run_covariance`); strings
         auto-select (``"auto"`` == ``"newey_west"``,
-        the ``floor(T**(1/3))`` rule). With ``prewhiten=True``, auto
-        selection runs on the WHITENED series (Andrews & Monahan 1992).
+        the ``floor(T**(1/3))`` rule; see :func:`optimal_bandwidth`). With
+        ``prewhiten=True``, auto selection runs on the WHITENED series
+        (Andrews & Monahan 1992). ``"llsw"`` is the larger bandwidth of
+        Lazarus, Lewis, Stock and Watson (2018), to be used with the fixed-b
+        critical values of :meth:`HACResult.fixed_b_critical_value`.
     kernel : {"bartlett", "parzen", "quadratic_spectral"}
         Kernel weights.
     prewhiten : bool, default False
@@ -885,4 +1385,408 @@ def newey_west_covariance(
         effective_dof=float(n_original - bw),
         prewhitened=prewhiten,
         ar_coef=ar_coef,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Equal-weighted cosine (EWC) long-run variance (Muller 2004; Lazarus et al. 2018)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class EWCResult:
+    """
+    Result of an equal-weighted cosine (EWC) standard error.
+
+    Attributes
+    ----------
+    se : float
+        Standard error of the mean (mean mode) or of the leading coefficient
+        (regression mode). Final: do not divide by n again.
+    variance : float
+        ``se**2``.
+    long_run_variance : float | None
+        The EWC long-run variance (mean mode); ``variance * n_samples``.
+        ``None`` in regression mode.
+    covariance : np.ndarray | None
+        The ``(k, k)`` sandwich covariance (regression mode); ``None`` in mean
+        mode.
+    nu : int
+        The number of cosines, which is the degrees of freedom of the t-statistic's
+        fixed-b distribution.
+    n_samples : int
+        Number of observations.
+    """
+
+    SCHEMA_VERSION: ClassVar[int] = 1
+
+    se: float
+    variance: float
+    long_run_variance: float | None
+    covariance: np.ndarray | None
+    nu: int
+    n_samples: int
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.se) or self.se < 0:
+            raise ValueError(f"se must be finite and >= 0, got {self.se}")
+        if not math.isfinite(self.variance) or self.variance < 0:
+            raise ValueError(f"variance must be finite and >= 0, got {self.variance}")
+        if self.n_samples < 2:
+            raise ValueError(f"n_samples must be >= 2, got {self.n_samples}")
+        if not 1 <= self.nu <= self.n_samples - 1:
+            raise ValueError(f"nu must be between 1 and n_samples - 1, got {self.nu}")
+        if (self.long_run_variance is None) == (self.covariance is None):
+            raise ValueError("exactly one of long_run_variance and covariance must be set")
+        if self.long_run_variance is not None and not (
+            math.isfinite(self.long_run_variance) and self.long_run_variance >= 0
+        ):
+            raise ValueError(
+                f"long_run_variance must be finite and >= 0, got {self.long_run_variance}"
+            )
+        if self.covariance is not None:
+            cov = self.covariance
+            if cov.ndim != 2 or cov.shape[0] != cov.shape[1]:
+                raise ValueError(f"covariance must be square 2-D, got shape {cov.shape}")
+            if not np.all(np.isfinite(cov)):
+                raise ValueError("covariance contains non-finite entries")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable mapping of this EWC result."""
+        return result_to_dict(self)
+
+    def critical_value(self, alpha: float = 0.05, alternative: Alternative = "two-sided") -> float:
+        """
+        Critical value of the t-statistic: a quantile of Student's t with ``nu`` degrees of freedom.
+
+        Parameters
+        ----------
+        alpha : float, default 0.05
+            Level of the test, in (0, 1).
+        alternative : {"two-sided", "less", "greater"}, default "two-sided"
+            The alternative of the test.
+
+        Returns
+        -------
+        float
+            The critical value c > 0: reject where ``|t| > c``, ``t > c`` or
+            ``t < -c``, by the alternative.
+
+        Raises
+        ------
+        TypeError
+            If ``alpha`` is a boolean or not a real number.
+        ValueError
+            If ``alpha`` is not in (0, 1) or ``alternative`` is unknown.
+
+        Examples
+        --------
+        >>> rng = np.random.default_rng(0)
+        >>> result = ewc_se(rng.standard_normal(200))
+        >>> result.nu, round(result.critical_value(), 4)
+        (13, 2.1604)
+        """
+        check_option("alternative", alternative, ("two-sided", "less", "greater"))
+        if isinstance(alpha, (bool, np.bool_)) or not isinstance(alpha, numbers.Real):
+            raise TypeError(f"alpha must be a real number, got {alpha!r}")
+        level = float(alpha)
+        if not 0 < level < 1:
+            raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+        tail = level / 2 if alternative == "two-sided" else level
+        return float(stats.t.isf(tail, self.nu))
+
+    def p_value(self, statistic: float, alternative: Alternative = "two-sided") -> float:
+        """
+        P-value of a t-statistic built on this standard error, from Student's t with ``nu`` degrees of freedom.
+
+        Parameters
+        ----------
+        statistic : float
+            The t-statistic, such as ``(mean - mu0) / se``.
+        alternative : {"two-sided", "less", "greater"}, default "two-sided"
+            The alternative of the test.
+
+        Returns
+        -------
+        float
+            The p-value.
+
+        Raises
+        ------
+        TypeError
+            If ``statistic`` is a boolean or not a real number.
+        ValueError
+            If ``statistic`` is NaN or ``alternative`` is unknown.
+
+        Examples
+        --------
+        >>> rng = np.random.default_rng(0)
+        >>> result = ewc_se(rng.standard_normal(200))
+        >>> round(result.p_value(result.critical_value()), 12)
+        0.05
+        """
+        check_option("alternative", alternative, ("two-sided", "less", "greater"))
+        if isinstance(statistic, (bool, np.bool_)) or not isinstance(statistic, numbers.Real):
+            raise TypeError(f"statistic must be a real number, got {statistic!r}")
+        value = float(statistic)
+        if math.isnan(value):
+            raise ValueError("statistic is NaN")
+        if alternative == "two-sided":
+            return float(min(1.0, 2 * stats.t.sf(abs(value), self.nu)))
+        if alternative == "greater":
+            return float(stats.t.sf(value, self.nu))
+        return float(stats.t.cdf(value, self.nu))
+
+
+def _cosine_count(nu: int | str, n: int) -> int:
+    """
+    Return the number of cosines of an EWC estimate, or raise.
+
+    Parameters
+    ----------
+    nu : int or str
+        ``"llsw"`` for ``floor(0.4 * n**(2/3))``, or an integer from 1 to ``n - 1``.
+    n : int
+        Number of observations.
+
+    Returns
+    -------
+    int
+        The number of cosines.
+
+    Raises
+    ------
+    ValueError
+        If ``nu`` is neither ``"llsw"`` nor an integer (a boolean is not one), if
+        it is out of range, or if ``"llsw"`` gives no cosine.
+
+    Examples
+    --------
+    >>> _cosine_count("llsw", 500), _cosine_count(7, 500)
+    (25, 7)
+    """
+    check_option_or("nu", nu, ("llsw",), "an integer", (int, np.integer))
+    if isinstance(nu, str):
+        count = _llsw_cosines(n)
+        if count < 1:
+            raise ValueError(
+                f"nu='llsw' gives floor(0.4 * n**(2/3)) = 0 cosines for n={n}; "
+                "it needs n >= 4, or pass nu as an integer"
+            )
+        return count
+    count = int(nu)
+    if not 1 <= count <= n - 1:
+        raise ValueError(f"nu must be between 1 and n - 1 = {n - 1}, got {count}")
+    return count
+
+
+def _ewc_design(X: ArrayLike, n: int) -> np.ndarray:
+    """
+    Return a regression design as a finite float matrix of n rows, or raise.
+
+    Parameters
+    ----------
+    X : ArrayLike
+        The design, ``(n, k)``; a 1-D X is one column.
+    n : int
+        The number of residuals.
+
+    Returns
+    -------
+    np.ndarray
+        The design, ``(n, k)``, float64.
+
+    Raises
+    ------
+    ValueError
+        If X is complex, not 1-D or 2-D, not finite, or its rows are not n.
+
+    Examples
+    --------
+    >>> _ewc_design([1.0, 2.0, 3.0], 3).shape
+    (3, 1)
+    """
+    raw = np.asarray(X)
+    if np.iscomplexobj(raw):
+        raise ValueError(
+            f"X has complex dtype {raw.dtype} — refusing to silently discard imaginary parts"
+        )
+    x = np.asarray(raw, dtype=float)
+    if x.ndim == 1:
+        x = x.reshape(-1, 1)
+    if x.ndim != 2:
+        raise ValueError(f"X must be (n, k), got shape {x.shape}")
+    if not np.all(np.isfinite(x)):
+        raise ValueError("X contains non-finite values")
+    if x.shape[0] != n:
+        raise ValueError(f"residuals length ({n}) != X rows ({x.shape[0]})")
+    return x
+
+
+def _cosine_projections(scores: np.ndarray, count: int) -> np.ndarray:
+    """
+    Return the projections of the scores on the first ``count`` type-II cosines.
+
+    ``Lambda_j = sqrt(2 / n) * sum_t scores_t * cos(pi * j * (t - 1/2) / n)`` for
+    ``j = 1, ..., count``, along axis 0, by the type-II discrete cosine transform.
+
+    Parameters
+    ----------
+    scores : np.ndarray
+        ``(n,)`` or ``(n, k)``.
+    count : int
+        Number of cosines, from 1 to ``n - 1``.
+
+    Returns
+    -------
+    np.ndarray
+        ``(count,)`` or ``(count, k)``.
+
+    Examples
+    --------
+    >>> n = 8
+    >>> t = np.arange(1, n + 1)
+    >>> projection = _cosine_projections(np.cos(np.pi * 2 * (t - 0.5) / n), 3)
+    >>> bool(np.allclose(projection, [0.0, 2.0, 0.0]))  # all of it on the second cosine
+    True
+    """
+    n = scores.shape[0]
+    return np.asarray(dct(scores, type=2, axis=0)[1 : count + 1] / math.sqrt(2 * n))
+
+
+def ewc_se(
+    residuals: ArrayLike,
+    X: ArrayLike | None = None,
+    *,
+    nu: int | Literal["llsw"] = "llsw",
+) -> EWCResult:
+    """
+    Equal-weighted cosine (EWC) standard error of a mean or regression coefficient.
+
+    The EWC long-run variance (Muller 2004) averages the squared projections of the
+    scores on the first ``nu`` type-II cosines, equation (10) of Lazarus, Lewis, Stock
+    and Watson (2018)::
+
+        Lambda_j = sqrt(2 / n) * sum_t z_t * cos(pi * j * (t - 1/2) / n),  j = 1, ..., nu
+        Omega    = (1 / nu) * sum_j Lambda_j Lambda_j'
+
+    With a fixed ``nu`` the t-statistic has Student's t distribution with ``nu`` degrees
+    of freedom in large samples (fixed-b asymptotics), so its critical values and
+    p-values are standard: :meth:`EWCResult.critical_value` and
+    :meth:`EWCResult.p_value`. The estimate is positive semi-definite.
+
+    Parameters
+    ----------
+    residuals : ArrayLike
+        1-D series, n >= 2. In mean mode (``X=None``) the standard error is that of
+        its mean, and the series is demeaned first; the cosines are orthogonal to a
+        constant, so a shift changes nothing but rounding.
+    X : ArrayLike, optional
+        Design matrix ``(n, k)``. The scores are then ``residuals * X``, as in
+        :func:`newey_west_covariance`, and ``residuals`` must be the residuals of a
+        regression on ``X``. ``se`` is the leading coefficient's.
+    nu : int or "llsw", default "llsw"
+        Number of cosines, an integer from 1 to ``n - 1``. ``"llsw"`` is the rule of Lazarus,
+        Lewis, Stock and Watson (2018, rule (4)), ``floor(0.4 * n**(2/3))``,
+        rounded down as their footnote 3 says: 13 at n = 200, 25 at n = 500.
+
+    Returns
+    -------
+    EWCResult
+        With ``se``, ``variance``, ``long_run_variance`` (mean mode) or
+        ``covariance`` (regression mode), and ``nu``.
+
+    Raises
+    ------
+    ValueError
+        On invalid inputs, n < 2, ``nu`` neither ``"llsw"`` nor an integer (a
+        boolean is not one) or out of range, ``"llsw"`` with n < 4,
+        a design with fewer rows than columns or a rank-deficient ``X'X``, or a
+        non-finite estimate.
+
+    Notes
+    -----
+    Lazarus et al. designed the rule for persistence up to that of an AR(1) with
+    coefficient 0.7. With more persistence the estimate is biased down, and the test
+    over-rejects even with its t critical values. A test at a nominal 5% of the mean of an
+    AR(1) series rejects in 5.5% of samples with coefficient 0.6 and 500 rows, and in 11.3%
+    with coefficient 0.9; Newey-West with the default bandwidth and normal critical values
+    rejects in 9.5% and 27.1% (``docs/audits/evidence_2.6.0/har/har_size.py``).
+
+    References
+    ----------
+    Muller, U. K. (2004). A theory of robust long-run variance estimation. Working
+    paper, Princeton University.
+
+    Lazarus, E., Lewis, D. J., Stock, J. H. and Watson, M. W. (2018). HAR inference:
+    recommendations for practice. Journal of Business & Economic Statistics 36(4),
+    541-559.
+
+    Examples
+    --------
+    >>> rng = np.random.default_rng(0)
+    >>> e = rng.standard_normal(200)
+    >>> result = ewc_se(e)
+    >>> result.nu
+    13
+    >>> statistic = float(e.mean() / result.se)
+    >>> bool(abs(statistic) < result.critical_value())
+    True
+    """
+    e = _as_series(residuals, "residuals")
+    n = e.size
+    if n < 2:
+        raise ValueError(f"Need at least 2 observations, got {n}")
+    count = _cosine_count(nu, n)
+    if X is None:
+        projections = _cosine_projections(e - e.mean(), count)
+        omega = float(np.sum(projections**2) / count)
+        if not math.isfinite(omega):
+            raise ValueError(
+                "long-run variance is non-finite — residual magnitudes likely overflowed float64"
+            )
+        variance = omega / n
+        return EWCResult(
+            se=math.sqrt(variance),
+            variance=variance,
+            long_run_variance=omega,
+            covariance=None,
+            nu=count,
+            n_samples=n,
+        )
+    x = _ewc_design(X, n)
+    k = x.shape[1]
+    if n < k:
+        raise ValueError(f"Need n >= k, got n={n}, k={k}")
+    xtx = x.T @ x
+    if np.linalg.matrix_rank(xtx) < k:
+        raise ValueError(
+            "X'X is rank-deficient by numpy's default (relative) tolerance — "
+            "drop collinear columns, or rescale wildly-scaled columns"
+        )
+    xtx_inv = np.linalg.inv(xtx)
+    projections = _cosine_projections(e.reshape(-1, 1) * x, count)
+    meat = n * (projections.T @ projections) / count
+    if not np.all(np.isfinite(meat)):
+        raise ValueError(
+            "EWC sandwich meat is non-finite — residual/X magnitudes likely overflowed float64"
+        )
+    cov = xtx_inv @ meat @ xtx_inv
+    cov = np.asarray((cov + cov.T) / 2.0, dtype=np.float64)
+    diag = np.diag(cov)
+    if np.any(diag < 0):
+        worst = int(np.argmin(diag))
+        raise ValueError(
+            f"sandwich covariance has a negative diagonal (index {worst}: {diag[worst]:.3e}); "
+            "the EWC estimate is positive semi-definite in exact arithmetic, so this "
+            "variance is zero within the rounding of its sum"
+        )
+    leading = float(cov[0, 0])
+    return EWCResult(
+        se=math.sqrt(leading),
+        variance=leading,
+        long_run_variance=None,
+        covariance=cov,
+        nu=count,
+        n_samples=n,
     )

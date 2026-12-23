@@ -17,6 +17,10 @@ Four layers:
    sample, as R's ``kernHAC`` does, and its estimate is positive semi-definite.
    dml_ts, and temporalcv through 2.5.0, stopped the sum at the bandwidth, so
    layer 1 keeps QS only at bandwidth 0.
+6. **HAR inference** (#56) — fixed-b critical values from Table I of Kiefer and
+   Vogelsang (2005), the bandwidth rule and the EWC estimator of Lazarus, Lewis,
+   Stock and Watson (2018). The simulations that reproduce the table and the
+   paper's rejection rates are in ``docs/audits/evidence_2.6.0/har/``.
 """
 
 from __future__ import annotations
@@ -24,9 +28,12 @@ from __future__ import annotations
 import json
 from dataclasses import FrozenInstanceError
 from decimal import Decimal, localcontext
+from fractions import Fraction
 
 import numpy as np
 import pytest
+from scipy import stats
+from scipy.signal import lfilter
 
 import temporalcv.hac as hac
 from temporalcv import (
@@ -39,7 +46,14 @@ from temporalcv import (
     parzen_kernel,
     quadratic_spectral_kernel,
 )
-from temporalcv.hac import _quadratic_spectral_sum
+from temporalcv.hac import (
+    EWCResult,
+    _llsw_cosines,
+    _llsw_truncation,
+    _quadratic_spectral_sum,
+    ewc_se,
+    fixed_b_critical_value,
+)
 
 # ---------------------------------------------------------------------------
 # Deterministic inputs shared with the golden capture (do not change)
@@ -440,9 +454,10 @@ class TestValidation:
             newey_west_se([1.0, 2.0, 3.0], kernel="gaussian")  # type: ignore[arg-type]
 
     def test_unknown_bandwidth_method_raises(self) -> None:
-        """A bandwidth string outside the three rules is refused under the name passed."""
+        """A bandwidth string outside the four rules is refused under the name passed."""
         expected = (
-            "bandwidth must be an int >= 0 or one of 'auto', 'newey_west', 'andrews'; got 'plugin'."
+            "bandwidth must be an int >= 0 or one of 'auto', 'newey_west', 'andrews', 'llsw'; "
+            "got 'plugin'."
         )
         with pytest.raises(ValueError) as excinfo:
             newey_west_se([1.0, 2.0, 3.0], bandwidth="plugin")
@@ -730,3 +745,338 @@ class TestHACResultContract:
         # (only ndim/squareness was checked) and produced RFC-invalid JSON.
         with pytest.raises(ValueError, match="non-finite"):
             HACResult(**{**kwargs, "covariance": np.array([[1.0, np.nan], [np.nan, 1.0]])})
+
+
+# ---------------------------------------------------------------------------
+# Layer 6: HAR inference — fixed-b critical values, the LLSW rules, EWC (#56)
+# ---------------------------------------------------------------------------
+
+# Table I of Kiefer and Vogelsang (2005), the 97.5% row, b = 0.02, ..., 1.0, read from the
+# paper's text for this test.
+_KV_975 = (
+    2.018, 2.072, 2.125, 2.179, 2.235, 2.296, 2.355, 2.417, 2.481, 2.553,
+    2.617, 2.678, 2.736, 2.805, 2.878, 2.930, 2.999, 3.067, 3.129, 3.192,
+    3.253, 3.318, 3.382, 3.447, 3.514, 3.567, 3.636, 3.684, 3.740, 3.783,
+    3.834, 3.880, 3.934, 3.995, 4.054, 4.101, 4.153, 4.208, 4.260, 4.312,
+    4.367, 4.417, 4.470, 4.524, 4.568, 4.617, 4.664, 4.713, 4.764, 4.771,
+)  # fmt: skip
+# Its column b = 1, whose values are analytical (Abadir and Paruolo 2002).
+_KV_AT_ONE = {0.90: 2.740, 0.95: 3.764, 0.975: 4.771, 0.99: 6.090}
+
+
+def _ar1(rng: np.random.Generator, phi: float, n: int, draws: int) -> np.ndarray:
+    """(draws, n) stationary Gaussian AR(1) series with unit innovations."""
+    shocks = rng.standard_normal((draws, n))
+    first = shocks[:, :1] / np.sqrt(1.0 - phi**2)
+    rest, _ = lfilter([1.0], [1.0, -phi], shocks[:, 1:], axis=1, zi=phi * first)
+    return np.concatenate([first, rest], axis=1)
+
+
+class TestFixedBCriticalValues:
+    """``fixed_b_critical_value`` reads Kiefer and Vogelsang's table and interpolates."""
+
+    def test_two_sided_five_percent_is_the_975_row(self) -> None:
+        for k, value in enumerate(_KV_975, start=1):
+            assert fixed_b_critical_value(0.02 * k) == pytest.approx(value, abs=1e-12)
+
+    @pytest.mark.parametrize("point", sorted(_KV_AT_ONE))
+    def test_b_one_is_the_analytical_column(self, point: float) -> None:
+        value = fixed_b_critical_value(1.0, alpha=1 - point, alternative="greater")
+        assert value == pytest.approx(_KV_AT_ONE[point], abs=1e-12)
+
+    def test_levels_name_the_points(self) -> None:
+        """A two-sided test at alpha uses the point 1 - alpha/2; a one-sided one 1 - alpha."""
+        for two_sided, one_sided in ((0.20, 0.10), (0.10, 0.05), (0.05, 0.025), (0.02, 0.01)):
+            for b in (0.02, 0.37, 1.0):
+                expected = fixed_b_critical_value(b, alpha=one_sided, alternative="greater")
+                assert fixed_b_critical_value(b, alpha=two_sided) == expected
+                assert fixed_b_critical_value(b, alpha=one_sided, alternative="less") == expected
+
+    def test_interpolates_linearly(self) -> None:
+        assert fixed_b_critical_value(0.11) == pytest.approx((2.235 + 2.296) / 2, abs=1e-12)
+        assert fixed_b_critical_value(0.37) == pytest.approx((3.067 + 3.129) / 2, abs=1e-12)
+
+    def test_below_the_grid_it_interpolates_from_the_normal(self) -> None:
+        """At b = 0 the limit is the standard normal: the segment to b = 0.02 starts there."""
+        normal = float(stats.norm.ppf(0.975))
+        assert fixed_b_critical_value(0.01) == pytest.approx((normal + 2.018) / 2, abs=1e-12)
+        assert fixed_b_critical_value(1e-12) == pytest.approx(normal, abs=1e-9)
+
+    def test_grows_with_b_and_with_the_point(self) -> None:
+        grid = np.linspace(1e-6, 1.0, 997)
+        alphas = (0.10, 0.05, 0.025, 0.01)
+        curves = [
+            [fixed_b_critical_value(float(b), alpha=a, alternative="greater") for b in grid]
+            for a in alphas
+        ]
+        for curve in curves:
+            assert np.all(np.diff(curve) >= 0)
+        for lower, higher in zip(curves, curves[1:]):
+            assert np.all(np.asarray(higher) > np.asarray(lower))
+
+    def test_numpy_scalars_are_accepted(self) -> None:
+        expected = fixed_b_critical_value(0.1, alpha=0.05)
+        assert fixed_b_critical_value(np.float64(0.1), alpha=np.float64(0.05)) == expected
+
+    @pytest.mark.parametrize("b", [0.0, -0.1, 1.0 + 1e-9, float("nan"), float("inf")])
+    def test_b_outside_the_unit_interval_raises(self, b: float) -> None:
+        with pytest.raises(ValueError, match=r"b must be in \(0, 1\]"):
+            fixed_b_critical_value(b)
+
+    @pytest.mark.parametrize("b", [True, "0.1", None])
+    def test_b_of_another_type_raises(self, b: object) -> None:
+        with pytest.raises(TypeError, match="b must be a real number"):
+            fixed_b_critical_value(b)  # type: ignore[arg-type]
+
+    def test_a_level_without_a_column_raises(self) -> None:
+        with pytest.raises(ValueError, match="0.20, 0.10, 0.05, 0.02"):
+            fixed_b_critical_value(0.1, alpha=0.03)
+        with pytest.raises(ValueError, match="0.10, 0.05, 0.025, 0.01"):
+            fixed_b_critical_value(0.1, alpha=0.2, alternative="greater")
+        with pytest.raises(TypeError, match="alpha must be a real number"):
+            fixed_b_critical_value(0.1, alpha=True)
+
+
+class TestHACResultFixedB:
+    """``HACResult.fixed_b_critical_value`` uses ``b = (bandwidth + 1) / n_samples``."""
+
+    def test_mean_mode(self) -> None:
+        e = np.random.default_rng(56).standard_normal(200)
+        result = newey_west_se(e, bandwidth="llsw")
+        assert result.bandwidth == 18
+        assert result.fixed_b_critical_value() == fixed_b_critical_value(19 / 200)
+        assert result.fixed_b_critical_value(0.01, "greater") == fixed_b_critical_value(
+            19 / 200, alpha=0.01, alternative="greater"
+        )
+
+    def test_regression_mode(self) -> None:
+        rng = np.random.default_rng(57)
+        x = np.column_stack([rng.standard_normal(150), np.ones(150)])
+        result = newey_west_covariance(rng.standard_normal(150), x, bandwidth=9)
+        assert result.fixed_b_critical_value() == fixed_b_critical_value(10 / 150)
+
+    def test_a_bandwidth_clamped_to_the_sample_gives_b_one(self) -> None:
+        result = newey_west_se(np.random.default_rng(58).standard_normal(30), bandwidth=500)
+        assert result.bandwidth == 29
+        assert result.fixed_b_critical_value() == fixed_b_critical_value(1.0)
+
+    @pytest.mark.parametrize("kernel", ["parzen", "quadratic_spectral"])
+    def test_other_kernels_raise(self, kernel: str) -> None:
+        result = newey_west_se(np.random.default_rng(59).standard_normal(50), kernel=kernel)
+        with pytest.raises(ValueError, match="Bartlett kernel"):
+            result.fixed_b_critical_value()
+
+    def test_prewhitened_result_raises(self) -> None:
+        e = np.random.default_rng(60).standard_normal(50)
+        with pytest.raises(ValueError, match="prewhitened"):
+            newey_west_se(e, prewhiten=True).fixed_b_critical_value()
+
+
+class TestLLSWRules:
+    """The rules of Lazarus, Lewis, Stock and Watson (2018), exactly in integers."""
+
+    def test_truncation_is_the_ceiling_of_1_3_root_n(self) -> None:
+        for n in range(1, 20_001):
+            s = _llsw_truncation(n)
+            assert Fraction(s) ** 2 >= Fraction(169, 100) * n > Fraction(s - 1) ** 2
+
+    def test_cosines_are_the_floor_of_0_4_n_to_two_thirds(self) -> None:
+        for n in range(1, 20_001):
+            nu = _llsw_cosines(n)
+            assert Fraction(nu) ** 3 <= Fraction(8, 125) * n**2 < Fraction(nu + 1) ** 3
+
+    def test_the_papers_sample_size(self) -> None:
+        """T = 200: S = ceil(18.38) = 19 and nu = floor(13.68) = 13."""
+        assert (_llsw_truncation(200), _llsw_cosines(200)) == (19, 13)
+
+    @pytest.mark.parametrize("n", [2, 3, 4, 10, 200, 1000])
+    def test_the_bandwidth_is_the_truncation_less_one(self, n: int) -> None:
+        e = np.random.default_rng(n).standard_normal(n)
+        expected = min(_llsw_truncation(n) - 1, n - 1)
+        assert optimal_bandwidth(e, method="llsw") == expected
+        assert newey_west_se(e, bandwidth="llsw").bandwidth == expected
+
+    def test_long_run_covariance_of_a_matrix(self) -> None:
+        scores = np.random.default_rng(61).standard_normal((300, 2))
+        expected = long_run_covariance(scores, bandwidth=_llsw_truncation(300) - 1)
+        np.testing.assert_array_equal(long_run_covariance(scores, bandwidth="llsw"), expected)
+
+
+class TestEWC:
+    """``ewc_se``: equation (10) of Lazarus et al. (2018), and the t distribution with nu."""
+
+    @staticmethod
+    def _cosines(n: int, nu: int) -> np.ndarray:
+        t = np.arange(1, n + 1)
+        return np.array(
+            [np.sqrt(2.0 / n) * np.cos(np.pi * j * (t - 0.5) / n) for j in range(1, nu + 1)]
+        )
+
+    def test_mean_mode_is_equation_10(self) -> None:
+        e = np.random.default_rng(62).standard_normal(37) * 3 + 5
+        result = ewc_se(e, nu=5)
+        projections = self._cosines(37, 5) @ (e - e.mean())
+        omega = float(np.mean(projections**2))
+        assert result.long_run_variance == pytest.approx(omega, rel=1e-12)
+        assert result.variance == pytest.approx(omega / 37, rel=1e-12)
+        assert result.se == pytest.approx(np.sqrt(omega / 37), rel=1e-12)
+        assert (result.nu, result.n_samples, result.covariance) == (5, 37, None)
+
+    def test_regression_mode_is_the_sandwich_of_equation_10(self) -> None:
+        rng = np.random.default_rng(63)
+        x = np.column_stack([rng.standard_normal(80), rng.standard_normal(80), np.ones(80)])
+        y = x @ np.array([0.5, -1.0, 2.0]) + rng.standard_normal(80)
+        residuals = y - x @ np.linalg.lstsq(x, y, rcond=None)[0]
+        result = ewc_se(residuals, x, nu=7)
+        projections = self._cosines(80, 7) @ (residuals.reshape(-1, 1) * x)
+        meat = 80 * projections.T @ projections / 7
+        bread = np.linalg.inv(x.T @ x)
+        expected = bread @ meat @ bread
+        assert result.covariance is not None
+        np.testing.assert_allclose(result.covariance, expected, rtol=1e-11, atol=0)
+        assert result.variance == pytest.approx(expected[0, 0], rel=1e-11)
+        assert result.long_run_variance is None
+
+    def test_a_constant_design_is_the_mean_mode(self) -> None:
+        y = np.random.default_rng(64).standard_normal(120) + 2.0
+        by_mean = ewc_se(y)
+        by_regression = ewc_se(y - y.mean(), np.ones(120))
+        assert by_regression.se == pytest.approx(by_mean.se, rel=1e-12)
+
+    def test_iid_gaussian_t_statistic_is_student_t_with_nu(self) -> None:
+        """The cosines are orthonormal and orthogonal to the constant: t ~ t(nu) exactly."""
+        rng = np.random.default_rng(65)
+        samples = rng.standard_normal((20_000, 30)) * 2.0 + 1.0
+        statistics = np.array([(s.mean() - 1.0) / ewc_se(s, nu=4).se for s in samples])
+        assert stats.kstest(statistics, stats.t(df=4).cdf).pvalue > 0.01
+        # The rate separates nu = 4 from its neighbours: t(4) passes t(5)'s two-sided 5%
+        # point 2.571 with probability 0.062, and t(3)'s point 3.182 with 0.034, both
+        # outside 0.05 +- 0.0062.
+        rate = np.mean(np.abs(statistics) > stats.t.isf(0.025, 4))
+        assert abs(rate - 0.05) < 4 * np.sqrt(0.05 * 0.95 / 20_000)
+
+    def test_converges_to_the_ar1_long_run_variance(self) -> None:
+        """AR(1) with phi = 0.5 and unit innovations: Omega = 1 / (1 - 0.5)**2 = 4."""
+        series = _ar1(np.random.default_rng(66), 0.5, 20_000, 200)
+        estimates = np.array([ewc_se(s).long_run_variance for s in series])
+        assert ewc_se(series[0]).nu == 294
+        # Each estimate has sd 4 * sqrt(2 / 294) = 0.33; the mean of 200, 0.023. The bias
+        # of the lowest 294 of 20,000 frequencies is -0.006.
+        assert abs(float(estimates.mean()) - 4.0) < 0.12
+
+    def test_shift_invariant(self) -> None:
+        y = np.random.default_rng(67).standard_normal(90)
+        assert ewc_se(y + 1e3).se == pytest.approx(ewc_se(y).se, rel=1e-9)
+
+    def test_quadratic_in_scale(self) -> None:
+        y = np.random.default_rng(68).standard_normal(90)
+        assert ewc_se(3.0 * y).variance == pytest.approx(9.0 * ewc_se(y).variance, rel=1e-12)
+
+    def test_llsw_number_of_cosines(self) -> None:
+        rng = np.random.default_rng(69)
+        assert ewc_se(rng.standard_normal(200)).nu == 13
+        assert ewc_se(rng.standard_normal(500)).nu == 25
+        assert ewc_se(rng.standard_normal(4)).nu == 1
+        assert ewc_se(rng.standard_normal(500), nu=np.int64(40)).nu == 40
+
+    @pytest.mark.parametrize("nu", [0, -1, 50])
+    def test_nu_out_of_range_raises(self, nu: int) -> None:
+        with pytest.raises(ValueError, match="nu must be between 1 and n - 1 = 49"):
+            ewc_se(np.random.default_rng(70).standard_normal(50), nu=nu)
+
+    @pytest.mark.parametrize("nu", [True, 2.0, "LLSW", None])
+    def test_nu_of_another_kind_raises(self, nu: object) -> None:
+        with pytest.raises(ValueError, match="nu must be 'llsw' or an integer"):
+            ewc_se(np.random.default_rng(71).standard_normal(50), nu=nu)  # type: ignore[arg-type]
+
+    def test_llsw_needs_four_observations(self) -> None:
+        with pytest.raises(ValueError, match="needs n >= 4"):
+            ewc_se([1.0, 2.0, 4.0])
+        assert ewc_se([1.0, 2.0, 4.0], nu=1).nu == 1
+
+    def test_invalid_inputs_raise(self) -> None:
+        e = np.random.default_rng(72).standard_normal(40)
+        with pytest.raises(ValueError, match="at least 2"):
+            ewc_se([1.0], nu=1)
+        with pytest.raises(ValueError):
+            ewc_se(np.append(e, np.nan))
+        with pytest.raises(ValueError, match="X rows"):
+            ewc_se(e, np.ones((39, 1)))
+        with pytest.raises(ValueError, match="rank-deficient"):
+            ewc_se(e, np.column_stack([np.ones(40), np.ones(40)]))
+        with pytest.raises(ValueError, match="complex"):
+            ewc_se(e, np.ones(40) + 1j)
+        with pytest.raises(ValueError, match="non-finite"):
+            ewc_se(e, np.append(np.ones(39), np.inf))
+        with pytest.raises(ValueError, match=r"must be \(n, k\)"):
+            ewc_se(e, np.ones((40, 1, 1)))
+        with pytest.raises(ValueError, match="n >= k"):
+            ewc_se(e[:3], np.eye(3)[:, :3].repeat(1, axis=0)[:3] @ np.ones((3, 4)), nu=1)
+
+
+class TestEWCResult:
+    """The t critical values and p-values of an EWC test, and the result's contract."""
+
+    def _result(self) -> EWCResult:
+        return ewc_se(np.random.default_rng(73).standard_normal(200))
+
+    def test_critical_value_is_a_quantile_of_t_with_nu(self) -> None:
+        result = self._result()
+        assert result.critical_value() == pytest.approx(stats.t.isf(0.025, 13), rel=1e-14)
+        assert result.critical_value(0.10, "greater") == pytest.approx(stats.t.isf(0.10, 13))
+        assert result.critical_value(0.10, "less") == result.critical_value(0.10, "greater")
+
+    def test_p_value_at_the_critical_value_is_alpha(self) -> None:
+        result = self._result()
+        assert result.p_value(result.critical_value(0.05)) == pytest.approx(0.05, rel=1e-12)
+        statistic = 1.3
+        greater = result.p_value(statistic, "greater")
+        assert greater + result.p_value(statistic, "less") == pytest.approx(1.0, rel=1e-14)
+        assert result.p_value(-statistic) == pytest.approx(2 * greater, rel=1e-14)
+        assert result.p_value(float("inf")) == 0.0
+
+    @pytest.mark.parametrize("alpha", [0.0, 1.0, 1.5, float("nan")])
+    def test_alpha_outside_the_unit_interval_raises(self, alpha: float) -> None:
+        with pytest.raises(ValueError, match=r"alpha must be in \(0, 1\)"):
+            self._result().critical_value(alpha)
+
+    def test_arguments_of_another_type_raise(self) -> None:
+        result = self._result()
+        with pytest.raises(TypeError, match="alpha must be a real number"):
+            result.critical_value(True)
+        with pytest.raises(TypeError, match="statistic must be a real number"):
+            result.p_value("1.0")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="NaN"):
+            result.p_value(float("nan"))
+
+    def test_post_init_guards(self) -> None:
+        kwargs: dict = {
+            "se": 0.1,
+            "variance": 0.01,
+            "long_run_variance": 1.0,
+            "covariance": None,
+            "nu": 13,
+            "n_samples": 100,
+        }
+        EWCResult(**kwargs)  # valid
+        with pytest.raises(ValueError, match="se must be"):
+            EWCResult(**{**kwargs, "se": -0.1})
+        with pytest.raises(ValueError, match="nu must be between"):
+            EWCResult(**{**kwargs, "nu": 100})
+        with pytest.raises(ValueError, match="nu must be between"):
+            EWCResult(**{**kwargs, "nu": 0})
+        with pytest.raises(ValueError, match="exactly one"):
+            EWCResult(**{**kwargs, "long_run_variance": None})
+        with pytest.raises(ValueError, match="exactly one"):
+            EWCResult(**{**kwargs, "covariance": np.eye(2)})
+        with pytest.raises(ValueError, match="long_run_variance must be"):
+            EWCResult(**{**kwargs, "long_run_variance": float("nan")})
+        regression = {**kwargs, "long_run_variance": None}
+        with pytest.raises(ValueError, match="square"):
+            EWCResult(**{**regression, "covariance": np.ones((2, 3))})
+        with pytest.raises(ValueError, match="non-finite"):
+            EWCResult(**{**regression, "covariance": np.array([[1.0, np.nan], [np.nan, 1.0]])})
+
+    def test_frozen(self) -> None:
+        with pytest.raises(FrozenInstanceError):
+            self._result().nu = 3  # type: ignore[misc]

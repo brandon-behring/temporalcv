@@ -169,6 +169,19 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
     ("temporalcv.hac", "optimal_bandwidth", "method"): lambda v: hac.optimal_bandwidth(
         _E1, method=v
     ),
+    ("temporalcv.hac", "fixed_b_critical_value", "alternative"): lambda v: (
+        hac.fixed_b_critical_value(0.1, alternative=v)
+    ),
+    ("temporalcv.hac", "HACResult.fixed_b_critical_value", "alternative"): lambda v: (
+        hac.newey_west_se(_E1, bandwidth=4).fixed_b_critical_value(alternative=v)
+    ),
+    ("temporalcv.hac", "ewc_se", "nu"): lambda v: hac.ewc_se(_E1, nu=v),
+    ("temporalcv.hac", "EWCResult.critical_value", "alternative"): lambda v: hac.ewc_se(
+        _E1
+    ).critical_value(alternative=v),
+    ("temporalcv.hac", "EWCResult.p_value", "alternative"): lambda v: hac.ewc_se(_E1).p_value(
+        1.0, alternative=v
+    ),
     ("temporalcv.metrics.core", "compute_naive_error", "method"): lambda v: (
         metrics.compute_naive_error(_Y, method=v)
     ),
@@ -358,6 +371,7 @@ ALSO_ACCEPTS: dict[tuple[str, str, str], tuple[object, ...]] = {
     ("temporalcv.changepoint", "detect_changepoints", "penalty"): (1,),
     ("temporalcv.changepoint", "detect_changepoints_pelt", "penalty"): (1,),
     ("temporalcv.conformal", "AdaptiveConformalPredictor.__init__", "window"): (None, 1),
+    ("temporalcv.hac", "ewc_se", "nu"): (1,),
 }
 
 # Entries of ``ALSO_ACCEPTS`` whose valid call runs an optional dependency.
