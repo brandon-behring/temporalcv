@@ -288,10 +288,10 @@ feature: a lag shorter than h leaks whatever the gap.
 
 ```python
 # WRONG - no gap for 5-step ahead forecast
-cv = WalkForwardCV(n_splits=5)  # test[0] is train[-1]+1
+cv = WalkForwardCV(n_splits=5, test_size=50)  # test[0] is train[-1]+1
 
 # CORRECT - gap enforces separation; the features are y_lag5 and longer
-cv = WalkForwardCV(n_splits=5, horizon=5)  # test[0] is train[-1]+6: five rows are left out
+cv = WalkForwardCV(n_splits=5, horizon=5, test_size=50)  # test[0] is train[-1]+6: five rows are left out
 ```
 
 **Gates that catch it**: `gate_temporal_boundary()` validates the gap. In the example,
@@ -309,7 +309,7 @@ cv = WalkForwardCV(n_splits=5, horizon=5)  # test[0] is train[-1]+6: five rows a
 cv = KFold(n_splits=5, shuffle=True)  # walk-forward MAE is 47.8% higher
 
 # CORRECT - temporal order preserved
-cv = WalkForwardCV(n_splits=5)
+cv = WalkForwardCV(n_splits=5, test_size=50)
 ```
 
 **Why**: Future observations leak into training data when order is randomized.

@@ -315,6 +315,22 @@ For the three tests delegated to arch, the scripts and their outputs are in
   also positionally as 2.5.0 allowed; when not given, both are stored as `None`. `n_bootstrap` below
   1 still raises `ValueError`. ADR 0003 is amended: the class leaves decision 3 and gains no `rng`,
   so `random_state` becomes `rng` in 16 callables and appendix C lists 44 parameters.
+- **`TimeSeriesCrossValidator` warns with `FutureWarning` and will be removed in 3.0.0; use
+  `WalkForwardCV`** ([#165](https://github.com/brandon-behring/temporalcv/issues/165); ADR 0003,
+  decision 5). The warning names the `WalkForwardCV` call that yields the same folds:
+  `gap + purge_length` becomes `extra_gap`, `expanding=False` becomes `window_type="sliding"`,
+  `min_train_size` becomes `window_size`, and an unset `test_size` is `n_samples // (n_splits + 1)`.
+  When the call depends on the number of rows, the warning comes at the first `split`, with the
+  numbers for those rows. Over 1,728 settings (60, 97 and 200 rows; 1 to 5 splits; four test
+  sizes, gaps, purges and minimum sizes; both window types) the named call yields the same folds
+  in all 1,532 where the old class yields any. Where only the old class raises (30 settings), its
+  extra size check for `min_train_size=None` refused folds that exist.
+- **`WalkForwardCV` warns when `test_size` is not given** (#165; ADR 0003, decision 5). The
+  default is still one row per test fold, where R² is not defined, so `cross_val_score` with a
+  regressor's default score returned NaN for every fold (05 CVG-07). From 3.0.0 the default is
+  `n_samples // (n_splits + 1)`, the folds of scikit-learn's `TimeSeriesSplit`. `test_size=None`
+  gives them now and does not warn; `test_size=1` keeps one-row folds without the warning. The
+  documentation's examples pass `test_size`; three of them scored R² on one-row folds.
 
 ### Fixed
 

@@ -47,13 +47,19 @@ from temporalcv import (
 )
 from temporalcv.protocols import Splitter
 
+# TimeSeriesCrossValidator is deprecated (ADR 0003, decision 5) and tested here until its removal in
+# 3.0.0; tests/test_cv_deprecation.py tests its warning.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:TimeSeriesCrossValidator is deprecated:FutureWarning"
+)
+
 # ---------------------------------------------------------------------------
 # The classified inventory (one entry per shipped splitter class)
 # ---------------------------------------------------------------------------
 
 FORWARD_ONLY_SPLITTERS = [
-    WalkForwardCV(n_splits=3),
-    WalkForwardCV(n_splits=4, window_type="sliding", window_size=20),
+    WalkForwardCV(n_splits=3, test_size=1),
+    WalkForwardCV(n_splits=4, window_type="sliding", window_size=20, test_size=1),
     TimeSeriesCrossValidator(n_splits=3),
     TimeSeriesCrossValidator(n_splits=3, gap=2, purge_length=1),
     BlockedTimeSeriesCV(n_splits=3),

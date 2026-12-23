@@ -137,7 +137,7 @@ WalkForwardCV provides sklearn-compatible temporal cross-validation with leakage
 from temporalcv.cv import WalkForwardCV
 from sklearn.linear_model import Ridge
 
-cv = WalkForwardCV(n_splits=5, horizon=2, extra_gap=0)
+cv = WalkForwardCV(n_splits=5, horizon=2, extra_gap=0, test_size=20)
 for train_idx, test_idx in cv.split(X):
     model = Ridge()
     model.fit(X[train_idx], y[train_idx])
@@ -149,7 +149,7 @@ for train_idx, test_idx in cv.split(X):
 ```python
 from sklearn.model_selection import cross_val_score
 
-cv = WalkForwardCV(n_splits=5, horizon=3, extra_gap=0)
+cv = WalkForwardCV(n_splits=5, horizon=3, extra_gap=0, test_size=20)
 scores = cross_val_score(model, X, y, cv=cv, scoring='neg_mean_absolute_error')
 ```
 
@@ -158,7 +158,7 @@ scores = cross_val_score(model, X, y, cv=cv, scoring='neg_mean_absolute_error')
 ```python
 # For 4-week ahead forecasting with weekly data
 # y[t] = target[t+4] - target[t], so horizon=4 required (minimum safe separation)
-cv = WalkForwardCV(n_splits=5, horizon=4, extra_gap=0)
+cv = WalkForwardCV(n_splits=5, horizon=4, extra_gap=0, test_size=20)
 ```
 
 ---

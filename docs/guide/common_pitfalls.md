@@ -34,7 +34,7 @@ scores = cross_val_score(model, X, y, cv=cv)
 from temporalcv import WalkForwardCV
 
 # RIGHT: Respects temporal order
-cv = WalkForwardCV(n_splits=5, horizon=horizon, extra_gap=0)
+cv = WalkForwardCV(n_splits=5, horizon=horizon, extra_gap=0, test_size=20)
 scores = cross_val_score(model, X, y, cv=cv)
 ```
 
@@ -122,7 +122,7 @@ pipeline = Pipeline([
     ('model', RandomForestRegressor())
 ])
 
-cv = WalkForwardCV(n_splits=5)
+cv = WalkForwardCV(n_splits=5, test_size=20)
 scores = cross_val_score(pipeline, X, y, cv=cv)  # Scaler refits each fold
 ```
 
@@ -171,7 +171,7 @@ prediction target.
 
 ```python
 # WRONG: No gap for 5-day forecast
-cv = WalkForwardCV(n_splits=5)  # gap defaults to 0
+cv = WalkForwardCV(n_splits=5, test_size=20)  # gap defaults to 0
 
 # Features computed at t might use data through t
 # But predicting y[t+5] shouldn't see data after t
@@ -181,7 +181,7 @@ cv = WalkForwardCV(n_splits=5)  # gap defaults to 0
 
 ```python
 # RIGHT: Total gap (horizon + extra_gap) matches forecast horizon
-cv = WalkForwardCV(n_splits=5, horizon=5, extra_gap=0)  # 5-step ahead
+cv = WalkForwardCV(n_splits=5, horizon=5, extra_gap=0, test_size=20)  # 5-step ahead
 
 # Or as a fixed sliding window:
 cv = WalkForwardCV(

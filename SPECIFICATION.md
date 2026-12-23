@@ -525,9 +525,12 @@ REQUIRED: first_train_rows >= window_size     (sliding, or expanding with a wind
 REQUIRED: first_train_rows >= 1               (expanding without a window_size)
 ```
 `split` yields exactly `n_splits` folds or raises `ValueError`. A sliding fold holds exactly
-`window_size` rows; an expanding fold starts at row 0. `TimeSeriesCrossValidator` follows the same
-rule with `gap + purge_length` as the separation and `min_train_size` as the minimum; with
-`expanding=False` every fold holds the same number of rows and the start moves by `test_size`.
+`window_size` rows; an expanding fold starts at row 0. `test_size=None` is
+`n_samples // (n_splits + 1)`; left unset, `test_size` is 1 and warns, and from 3.0.0 the
+default is `None` (ADR 0003, decision 5). `TimeSeriesCrossValidator`, deprecated since 2.6.0,
+follows the same rule with `gap + purge_length` as the separation and `min_train_size` as the
+minimum; with `expanding=False` every fold holds the same number of rows and the start moves by
+`test_size`.
 
 **Purge and embargo** (`PurgedKFold`, `CombinatorialPurgedCV`; since 2.5.0):
 ```

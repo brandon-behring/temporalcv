@@ -103,7 +103,7 @@ def create_lag_features(y, n_lags):
     return X, y[n_lags:]
 
 # Test different lag structures
-cv = WalkForwardCV(n_splits=5, horizon=1)
+cv = WalkForwardCV(n_splits=5, horizon=1, test_size=20)
 results = {}
 
 for n_lags in [1, 3, 5, 10, 20]:
@@ -159,7 +159,8 @@ from temporalcv import WalkForwardCV
 cv = WalkForwardCV(
     n_splits=5,
     horizon=5,  # Enforces gap of 5
-    extra_gap=0  # Optional additional safety margin
+    extra_gap=0,  # Optional additional safety margin
+    test_size=20,
 )
 ```
 

@@ -141,7 +141,9 @@ def split(
 **Example**:
 
 ```python
-cv = WalkForwardCV(n_splits=5, window_type="sliding", window_size=100, horizon=2, extra_gap=0)
+cv = WalkForwardCV(
+    n_splits=5, window_type="sliding", window_size=100, horizon=2, extra_gap=0, test_size=20
+)
 
 for train_idx, test_idx in cv.split(X):
     X_train, X_test = X[train_idx], X[test_idx]
@@ -188,7 +190,7 @@ def get_split_info(self, X: ArrayLike) -> List[SplitInfo]
 **Example**:
 
 ```python
-cv = WalkForwardCV(n_splits=3, horizon=2, extra_gap=0)
+cv = WalkForwardCV(n_splits=3, horizon=2, extra_gap=0, test_size=20)
 
 for info in cv.get_split_info(X):
     print(f"Split {info.split_idx}:")
@@ -201,17 +203,18 @@ for info in cv.get_split_info(X):
 
 ## sklearn Integration
 
-Works with `cross_val_score` and `GridSearchCV`. Each test fold holds one row by default
-(`test_size=1`), where R², the default score of scikit-learn's regressors, is not defined: give a
-`scoring` that is defined on one row. Without one, every score is NaN, and `GridSearchCV` selects
-the first candidate of the grid.
+Works with `cross_val_score` and `GridSearchCV`. Give `test_size`: left unset, each test fold
+holds one row and a `FutureWarning` says that the default becomes `n_samples // (n_splits + 1)`
+in 3.0.0, which `test_size=None` gives now. On one row R², the default score of scikit-learn's
+regressors, is not defined: every score is NaN, and `GridSearchCV` selects the first candidate
+of the grid.
 
 ```python
 from sklearn.model_selection import cross_val_score, GridSearchCV
 from sklearn.linear_model import Ridge
 from temporalcv import WalkForwardCV
 
-cv = WalkForwardCV(n_splits=5, window_type="expanding", horizon=2, extra_gap=0)
+cv = WalkForwardCV(n_splits=5, window_type="expanding", horizon=2, extra_gap=0, test_size=20)
 
 # cross_val_score
 scores = cross_val_score(

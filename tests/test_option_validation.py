@@ -71,7 +71,7 @@ _DATASET = create_synthetic_dataset()
 # (module, callable, parameter) -> a call that passes ``value`` for that parameter.
 CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
     ("temporalcv.cv", "WalkForwardCV.__init__", "window_type"): lambda v: cv.WalkForwardCV(
-        window_type=v, window_size=20
+        window_type=v, window_size=20, test_size=1
     ),
     ("temporalcv.cv", "NestedWalkForwardCV.__init__", "window_type"): lambda v: (
         cv.NestedWalkForwardCV(
