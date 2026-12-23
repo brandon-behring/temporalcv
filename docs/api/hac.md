@@ -45,7 +45,7 @@ result.ar_coef     # fitted AR(1) coefficient
 ### `newey_west_covariance`
 
 ```python
-from temporalcv import newey_west_covariance
+from temporalcv.hac import newey_west_covariance
 
 result = newey_west_covariance(residuals, X, bandwidth="auto")
 result.covariance  # (k, k) sandwich covariance
@@ -79,7 +79,7 @@ bandwidth, which is not of positive type, and its estimate could be negative.
 ### `optimal_bandwidth`
 
 ```python
-from temporalcv import optimal_bandwidth
+from temporalcv.hac import optimal_bandwidth
 
 optimal_bandwidth(residuals)                      # floor(T^(1/3)) heuristic
 optimal_bandwidth(residuals, method="andrews")    # AR(1) plug-in, Andrews 1991

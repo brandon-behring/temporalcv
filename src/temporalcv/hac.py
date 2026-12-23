@@ -1254,7 +1254,7 @@ def long_run_covariance(
         Kernel weights. Each gives a positive semi-definite estimate in exact
         arithmetic; rounding can leave an eigenvalue of a singular estimate
         slightly below zero (nothing is clamped here — validate with
-        :func:`temporalcv.psd` if that matters).
+        :func:`temporalcv.validators.psd` if that matters).
 
     Returns
     -------

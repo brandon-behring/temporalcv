@@ -1,7 +1,8 @@
 # ADR 0002 — public contract & module layout
 
 **Status:** Accepted (2026-06-05). §1 is amended by [ADR 0003](0003-api-3.0.md) from 3.0.0: the
-top level shrinks to 48 names, and one-level module paths become supported.
+top level shrinks to 48 names, and one-level module paths become supported. From 2.6.0 the 140
+names that leave the top level warn there (#161).
 **Context:** v2.0 froze its seams (#12), result objects (#13), capability tags (#14), and the
 `ArrayLike` input contract (#15). The remaining governance gap is to *document and enforce* the
 stable public surface so that `dml_ts` (the sole consumer) and the Track-B migration can build

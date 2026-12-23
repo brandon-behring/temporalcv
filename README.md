@@ -183,7 +183,7 @@ A report HALTs when any of its gates does. The signal test can join it as `to_ga
 When your series is "sticky" (ACF(1) > 0.9), standard MAE lies — predicting "same as yesterday" looks great but adds no value.
 
 ```python
-from temporalcv import compute_move_threshold
+from temporalcv.persistence import compute_move_threshold
 from temporalcv.metrics import compute_naive_error, mase, mc_skill_score
 
 train, test = np.arange(300), np.arange(301, 398)

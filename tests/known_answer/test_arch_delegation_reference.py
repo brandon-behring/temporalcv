@@ -28,12 +28,14 @@ from typing import Any
 import numpy as np
 import pytest
 
-from temporalcv import pp_test, reality_check_test, spa_test
 from temporalcv._optional import import_arch
+from temporalcv.stationarity import pp_test
 from temporalcv.statistical_tests import (
     SPATestResult,
     _require_usable_errors,
     _stationary_bootstrap_variance,
+    reality_check_test,
+    spa_test,
 )
 
 HAS_ARCH = importlib.util.find_spec("arch") is not None

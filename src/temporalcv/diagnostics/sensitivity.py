@@ -261,3 +261,9 @@ def gap_sensitivity_analysis(
         baseline_metric=baseline_metric,
         baseline_gap=baseline_gap,
     )
+
+
+__all__ = [
+    "GapSensitivityResult",
+    "gap_sensitivity_analysis",
+]

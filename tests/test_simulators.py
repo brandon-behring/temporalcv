@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from temporalcv import simulate_ar, simulate_arma
+from temporalcv.simulators import simulate_ar, simulate_arma
 from temporalcv.validators import generate_ar1_series, generate_ar2_series
 from temporalcv.validators.theoretical import _stationary_burn_in
 

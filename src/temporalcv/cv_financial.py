@@ -961,3 +961,13 @@ class PurgedWalkForward(BaseCrossValidator):  # type: ignore[misc]
             )
 
         return iter(splits)
+
+
+__all__ = [
+    "CombinatorialPurgedCV",
+    "PurgedKFold",
+    "PurgedSplit",
+    "PurgedWalkForward",
+    "compute_label_overlap",
+    "estimate_purge_gap",
+]

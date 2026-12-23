@@ -105,7 +105,7 @@ for i, (pred, actual) in enumerate(zip(test_predictions, y[cal_end:])):
 Intervals from the ranks of the signed calibration residuals:
 
 ```python
-from temporalcv import BootstrapUncertainty
+from temporalcv.conformal import BootstrapUncertainty
 
 bootstrap = BootstrapUncertainty(alpha=0.10)
 
@@ -143,7 +143,7 @@ removed in 3.0.0.
 Time-series-aware bagging provides natural uncertainty estimates:
 
 ```python
-from temporalcv import create_block_bagger
+from temporalcv.bagging import create_block_bagger
 from sklearn.linear_model import Ridge
 
 # Create bagger with block bootstrap
@@ -183,7 +183,7 @@ print(f"Bagging coverage: {coverage:.1%}")
 Coverage isn't everything. Use multiple metrics:
 
 ```python
-from temporalcv import evaluate_interval_quality
+from temporalcv.conformal import evaluate_interval_quality
 
 quality = evaluate_interval_quality(intervals, y[cal_end:])
 
@@ -236,13 +236,9 @@ print(f"Holdout coverage: {metadata['holdout_coverage']:.1%}")
 ```python
 import numpy as np
 from sklearn.linear_model import Ridge
-from temporalcv import (
-    WalkForwardCV,
-    SplitConformalPredictor,
-    AdaptiveConformalPredictor,
-    create_block_bagger,
-    evaluate_interval_quality,
-)
+from temporalcv import WalkForwardCV, SplitConformalPredictor, AdaptiveConformalPredictor
+from temporalcv.bagging import create_block_bagger
+from temporalcv.conformal import evaluate_interval_quality
 
 # Generate data
 np.random.seed(42)

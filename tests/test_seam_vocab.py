@@ -26,23 +26,23 @@ from temporalcv import (
     BlockedTimeSeriesCV,
     CrossFitCV,
     CrossFitter,
+    TemporalTags,
+    TimeSeriesCrossValidator,
+    WalkForwardCV,
+    check_temporal_splitter,
+)
+from temporalcv.bagging import (
     FeatureBagging,
     MovingBlockBootstrap,
     ResidualBootstrap,
     StationaryBootstrap,
-    SupportsBootstrap,
-    SupportsForecast,
-    TemporalTags,
     TimeSeriesBagger,
-    TimeSeriesCrossValidator,
-    WalkForwardCV,
-    check_bootstrap_strategy,
-    check_forecast_adapter,
-    check_temporal_splitter,
 )
 from temporalcv.bagging.base import BootstrapStrategy
 from temporalcv.compare.adapters.multi_series import MultiSeriesAdapter, ProgressAdapter
 from temporalcv.compare.base import ForecastAdapter, NaiveAdapter, SeasonalNaiveAdapter
+from temporalcv.conformance import check_bootstrap_strategy, check_forecast_adapter
+from temporalcv.protocols import SupportsBootstrap, SupportsForecast
 
 # TimeSeriesCrossValidator is deprecated (ADR 0003, decision 5) and tested here until its removal in
 # 3.0.0; tests/test_cv_deprecation.py tests its warning.

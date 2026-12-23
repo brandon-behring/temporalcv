@@ -444,3 +444,9 @@ def compute_dm_influence(
         n_high_influence_blocks=int(np.sum(block_high_mask)),
         influence_threshold=influence_threshold,
     )
+
+
+__all__ = [
+    "InfluenceDiagnostic",
+    "compute_dm_influence",
+]

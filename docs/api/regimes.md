@@ -112,7 +112,7 @@ from temporalcv.regimes import (
     classify_direction_regime,
     get_combined_regimes,
 )
-from temporalcv import compute_move_threshold
+from temporalcv.persistence import compute_move_threshold
 
 # Classify
 vol = classify_volatility_regime(prices, basis="changes")

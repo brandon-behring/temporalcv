@@ -88,7 +88,7 @@ forecasts and the Harvey adjustment. It returns a `MultiHorizonResult`, with the
 `first_insignificant_horizon`, `best_horizon` and `degradation_pattern`.
 
 ```python
-from temporalcv import compare_horizons
+from temporalcv.statistical_tests import compare_horizons
 
 horizons = (1, 4, 8, 12, 20)
 result = compare_horizons(

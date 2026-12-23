@@ -125,7 +125,7 @@ def compute_move_threshold(
 **Example**:
 
 ```python
-from temporalcv import compute_move_threshold
+from temporalcv.persistence import compute_move_threshold
 
 # Training data only!
 threshold = compute_move_threshold(train_actuals, percentile=70)
@@ -202,7 +202,7 @@ MC-SS = 1 - (model_MAE_on_moves / persistence_MAE_on_moves)
 **Example**:
 
 ```python
-from temporalcv import compute_move_threshold, compute_move_conditional_metrics
+from temporalcv.persistence import compute_move_threshold, compute_move_conditional_metrics
 
 # Compute threshold from training
 threshold = compute_move_threshold(train_actuals)
@@ -335,7 +335,8 @@ In this example the changes are `0.5 * signal + noise`, so the best forecast of 
 
 ```python
 import numpy as np
-from temporalcv import compute_mae, compute_move_threshold
+from temporalcv.metrics import compute_mae
+from temporalcv.persistence import compute_move_threshold
 from temporalcv.metrics import mc_skill_score
 
 rng = np.random.default_rng(0)

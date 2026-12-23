@@ -42,10 +42,10 @@ print(f"Persistence MAE: {persistence_mae:.4f}")  # Very low!
 Evaluate performance separately for UP, DOWN, and FLAT periods:
 
 ```python
-from temporalcv import (
+from temporalcv.persistence import (
     compute_move_threshold,
     compute_move_conditional_metrics,
-    classify_moves
+    classify_moves,
 )
 
 # Step 1: Compute threshold from TRAINING data only
@@ -107,7 +107,7 @@ on it. [The API page shows a run](../api/persistence.md#mc-ss-is-not-a-proper-sc
 Did you predict the right direction?
 
 ```python
-from temporalcv import compute_direction_accuracy
+from temporalcv.persistence import compute_direction_accuracy
 
 # IMPORTANT: For high-persistence series, use CHANGES not levels
 # pred_changes and actual_changes from np.diff() conversions above
@@ -138,7 +138,7 @@ print(f"Direction accuracy (3-class): {acc_3class:.1%}")
 Always compare against persistence:
 
 ```python
-from temporalcv import compute_persistence_mae
+from temporalcv.persistence import compute_persistence_mae
 
 # Overall persistence MAE
 persistence_mae = compute_persistence_mae(actuals)
@@ -156,7 +156,7 @@ print(f"Persistence MAE (moves only): {persistence_mae_moves:.4f}")
 Performance often varies by volatility regime:
 
 ```python
-from temporalcv import classify_volatility_regime, get_combined_regimes
+from temporalcv.regimes import classify_volatility_regime, get_combined_regimes
 
 # Classify volatility (use changes, not levels!)
 vol_regimes = classify_volatility_regime(
@@ -188,8 +188,8 @@ for regime in np.unique(combined):
 ```python
 import numpy as np
 from sklearn.linear_model import Ridge
-from temporalcv import (
-    WalkForwardCV,
+from temporalcv import WalkForwardCV
+from temporalcv.persistence import (
     compute_move_threshold,
     compute_move_conditional_metrics,
     compute_persistence_mae,
