@@ -339,7 +339,9 @@ For the three tests delegated to arch, the scripts and their outputs are in
   - Examples 05 and 15, notebook 11 and the docs use the new meaning. Example 15 takes
     `gamma=0.02` to follow its 30-day crash; the others take the default. Example 15 printed that
     coverage was maintained in every regime, whatever it was; it now names the regimes outside
-    80–95%, and counts unbounded and empty intervals apart from its widths. Notebook 11 read the
+    80–95%, and counts unbounded and empty intervals apart from its widths. Where it printed that
+    the quantile grows during crashes and shrinks in calm, it prints each regime's median (0.0385
+    calm, 0.1978 crash, 0.1315 recovery). Notebook 11 read the
     private `_current_quantile`, which is gone, and its shift fell inside the calibration; it now
     falls after 98 updates, and the notebook reports the coverage before and after it.
 

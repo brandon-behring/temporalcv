@@ -361,7 +361,13 @@ print(
     f" empty: {np.isneginf(quantiles_array).sum()}"
 )
 print(f"   Fixed (split) quantile: {scp.quantile_:.4f}")
-print("   Adaptive quantile GROWS during crashes, SHRINKS during calm!")
+median_by_regime = test_df_with_preds.groupby("regime")["quantile_adaptive"].median()
+medians = [
+    f"{regime} {median_by_regime[regime]:.4f}"
+    for regime in ["CALM", "CRASH", "RECOVERY"]
+    if regime in median_by_regime.index
+]
+print(f"   Median adaptive quantile by regime: {', '.join(medians)}")
 
 # =============================================================================
 # PART 7: Side-by-Side Comparison
