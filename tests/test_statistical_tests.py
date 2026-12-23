@@ -444,28 +444,23 @@ class TestPTTest:
         assert result_3class.n_classes == 3
 
     def test_persistence_baseline(self) -> None:
-        """Persistence (predicts 0) should have fair comparison with threshold."""
+        """
+        A persistence forecast of no change gives the test no evidence. With two classes no
+        period has a predicted direction, and they are left out (#196); with three, the
+        predicted class is always flat. To compare it with a model, compare losses (dm_test).
+        """
         rng = np.random.default_rng(42)
-        n = 100
+        actual = rng.standard_normal(100)
+        predicted = np.zeros(100)
 
-        # Actual changes
-        actual = rng.standard_normal(n)
+        with pytest.raises(ValueError, match="both non-zero, got 0 of 100"):
+            pt_test(actual, predicted, move_threshold=None)
+        with pytest.warns(UserWarning, match="predicted class never changes"):
+            result = pt_test(actual, predicted, move_threshold=0.5)
 
-        # Persistence predicts 0 (no change)
-        predicted = np.zeros(n)
-
-        # Without threshold: the predicted direction never changes, so the sample
-        # holds no evidence about directional skill and the test says so.
-        with pytest.warns(UserWarning, match="variance is non-positive"):
-            result_2class = pt_test(actual, predicted, move_threshold=None)
-        assert result_2class.pvalue == 1.0
-
-        # With threshold: persistence gets credit for "FLAT" predictions
-        result_thresh = pt_test(actual, predicted, move_threshold=0.5)
-
-        # With threshold, persistence should have reasonable accuracy
-        # on observations that are actually flat
-        assert result_thresh.n_classes == 3
+        assert result.n_classes == 3
+        assert np.isnan(result.statistic)
+        assert result.pvalue == 1.0
 
     def test_insufficient_samples(self) -> None:
         """Should raise error with too few samples."""

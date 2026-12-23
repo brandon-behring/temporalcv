@@ -600,6 +600,22 @@ class TestSize:
 
         assert 0.035 <= self._rate(draw, test) <= 0.065
 
+    def test_sparse_opposed_margins(self) -> None:
+        """
+        Margins 6/94/0 against 94/5/1: the table below is the most likely pairing, with
+        probability C(94, 6)/C(100, 6) = 0.683. At the observed shares the test rejects it at
+        5% (p = 0.038); under independence it does not (p = 0.277).
+        """
+        table = [[5, 0, 0], [88, 5, 1], [1, 0, 0]]
+        actual, predicted = _arrays(table, UP_FLAT_DOWN)
+
+        default = pt_test(actual, predicted, move_threshold=0.5)
+        observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+
+        assert math.comb(94, 6) / math.comb(100, 6) == pytest.approx(0.6830, abs=1e-4)
+        assert default.pvalue == pytest.approx(0.2766, abs=1e-4)
+        assert observed.pvalue == pytest.approx(0.0378, abs=1e-4)
+
     def test_two_classes_with_zero_predictions_at_five_percent(self) -> None:
         """#196: with 30% zero predictions 2.5.0 rejected in none of 20,000 samples."""
 
