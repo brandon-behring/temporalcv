@@ -67,7 +67,7 @@ from typing import ClassVar, Literal
 import numpy as np
 
 from temporalcv._typing import ArrayLike
-from temporalcv._validation import as_vector, check_option, checked_threshold
+from temporalcv._validation import DEPRECATED, as_vector, check_option, checked_threshold
 
 # Type alias for target mode
 TargetMode = Literal["change", "level"]
@@ -331,11 +331,85 @@ def _get_scale_aware_epsilon(values: np.ndarray) -> float:
     return 1e-10
 
 
+def _threshold_of_call(
+    threshold: float | None,
+    threshold_percentile: float,
+    actuals: ArrayLike,
+    caller: str,
+) -> float:
+    """
+    Return the move threshold of a call, warning where it is taken from the actuals scored.
+
+    Parameters
+    ----------
+    threshold : float or None
+        The ``threshold`` the caller was given. ``None`` takes the threshold from ``actuals``
+        with a ``FutureWarning``: which rows count as moves then depends on the outcomes
+        being evaluated (#153).
+    threshold_percentile : float
+        The caller's ``threshold_percentile``, or ``DEPRECATED`` if it was not given (then
+        70). Given at all, it warns with ``FutureWarning``.
+    actuals : array-like
+        The actual changes the caller scores.
+    caller : str
+        The public function's name, for the warnings. It must call this function directly,
+        so that ``stacklevel=3`` points at its caller's line.
+
+    Returns
+    -------
+    float
+        ``threshold`` as checked by ``checked_threshold``, or, if it is ``None``, the
+        ``threshold_percentile`` percentile of ``|actuals|``.
+
+    Raises
+    ------
+    TypeError, ValueError
+        As ``checked_threshold`` for a given threshold, and as ``compute_move_threshold``
+        for the actuals and the percentile when ``threshold`` is ``None``.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     value = _threshold_of_call(None, DEPRECATED, [1.0, -2.0, 3.0], "caller")
+    >>> float(value), [w.category.__name__ for w in caught]
+    (2.4, ['FutureWarning'])
+    >>> _threshold_of_call(0.5, DEPRECATED, [1.0, -2.0, 3.0], "caller")
+    0.5
+    """
+    given_percentile = threshold_percentile is not DEPRECATED
+    if threshold is not None:
+        if given_percentile:
+            warnings.warn(
+                f"{caller}: threshold_percentile has no effect when threshold is given, and "
+                "will be removed in temporalcv 3.0.0 (#153).",
+                FutureWarning,
+                stacklevel=3,
+            )
+        return checked_threshold(threshold, "threshold")
+    percentile = threshold_percentile if given_percentile else 70.0
+    value = compute_move_threshold(actuals, percentile)
+    how = f"compute_move_threshold(train_actuals, percentile={percentile!r})"
+    if not given_percentile:
+        how = "compute_move_threshold(train_actuals)"
+    warnings.warn(
+        f"{caller} was called without threshold, so it took the move threshold from the "
+        f"actuals it scores: percentile {percentile!r} of their absolute values. Which rows "
+        "count as moves then depends on the outcomes being evaluated. Compute the threshold "
+        f"on the training data and pass it: threshold={how}. threshold will be required, "
+        "and threshold_percentile removed, in temporalcv 3.0.0 (#153).",
+        FutureWarning,
+        stacklevel=3,
+    )
+    return value
+
+
 def compute_move_conditional_metrics(
     predictions: ArrayLike,
     actuals: ArrayLike,
     threshold: float | None = None,
-    threshold_percentile: float = 70.0,
+    threshold_percentile: float = DEPRECATED,
     target_mode: TargetMode = "change",
 ) -> MoveConditionalResult:
     """
@@ -353,10 +427,15 @@ def compute_move_conditional_metrics(
     actuals : np.ndarray
         Actual values (should be actual changes, not levels)
     threshold : float, optional
-        Move threshold. If None, computed from actuals (NOT recommended
-        for walk-forward; use training data threshold instead).
-    threshold_percentile : float, default=70.0
-        Percentile for threshold if computed from data
+        Move threshold, computed on the training data with
+        :func:`compute_move_threshold`. If None, it is computed from the
+        ``actuals`` being scored, with a ``FutureWarning``: which rows count as
+        moves then depends on the outcomes evaluated. Required from 3.0.0.
+    threshold_percentile : float, optional
+        Deprecated. The percentile of ``|actuals|`` taken when ``threshold``
+        is None; 70 when not given. Passing it warns with ``FutureWarning``,
+        also where ``threshold`` is given and it has no effect. Removed in
+        3.0.0.
     target_mode : {"change", "level"}, default="change"
         Whether data represents changes/returns ("change") or raw levels ("level").
         - "change": Data already represents differences (recommended)
@@ -376,6 +455,13 @@ def compute_move_conditional_metrics(
         arrays have different lengths, if a given threshold is negative, NaN
         or infinite, or if target_mode is "level" or unknown
 
+    Warns
+    -----
+    FutureWarning
+        If ``threshold`` is None, or if ``threshold_percentile`` is given
+        (#153). Both arguments change in 3.0.0: ``threshold`` is required,
+        and ``threshold_percentile`` removed.
+
     Notes
     -----
     MC-SS (Move-Conditional Skill Score) formula:
@@ -387,7 +473,10 @@ def compute_move_conditional_metrics(
       (because persistence predicts 0, its error equals |actual|)
 
     CRITICAL: For walk-forward evaluation, `threshold` should be computed
-    from training data only to prevent leakage.
+    from training data only to prevent leakage. Computed from the actuals
+    scored, the threshold depends on the outcomes being evaluated: at the
+    default percentile the moves are always their largest 30%, however
+    volatile the test period is.
 
     **MC-SS is not a proper score.** It is computed on the rows where the
     actual moved, and those rows are chosen by the outcome. On them the
@@ -441,11 +530,9 @@ def compute_move_conditional_metrics(
             f"predictions: {len(predictions)}, actuals: {len(actuals)}"
         )
 
-    # Compute or use provided threshold
-    if threshold is None:
-        threshold = compute_move_threshold(actuals, threshold_percentile)
-    else:
-        threshold = checked_threshold(threshold, "threshold")
+    threshold = _threshold_of_call(
+        threshold, threshold_percentile, actuals, "compute_move_conditional_metrics"
+    )
 
     # Classify moves based on ACTUALS
     classifications = classify_moves(actuals, threshold)

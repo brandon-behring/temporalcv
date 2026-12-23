@@ -13,6 +13,16 @@ from numpy.typing import NDArray
 from sklearn.base import clone
 
 
+class _Deprecated:
+    """The default of a deprecated argument, so that passing ``None`` still warns."""
+
+    def __repr__(self) -> str:
+        return "<deprecated>"
+
+
+DEPRECATED: Any = _Deprecated()
+
+
 def require_finite(**inputs: Any) -> None:
     """
     Raise ``ValueError`` naming the first input that holds a NaN or an infinity.
