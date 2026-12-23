@@ -53,7 +53,7 @@ class BootstrapStrategy(ABC):
     during prediction (critical for feature bagging).
 
     The typed accept-seam consumers annotate against is the
-    :class:`~temporalcv.SupportsBootstrap` Protocol; this ABC is the owned shared-impl base that
+    :class:`~temporalcv.protocols.SupportsBootstrap` Protocol; this ABC is the owned shared-impl base that
     supplies the default ``transform_for_predict`` (identity) and instantiation fail-fast.
     """
 

@@ -87,6 +87,27 @@ MISTAKES = [
         id="an imported name that does not exist",
     ),
     pytest.param(
+        python_block("from temporalcv import compute_mae"),
+        "import",
+        2,
+        "'compute_mae' leaves the top level in 3.0.0: from temporalcv.metrics import compute_mae",
+        id="a name of tier 2 imported from the top level",
+    ),
+    pytest.param(
+        python_block("import temporalcv as tc", "print(tc.compute_mae(a, b))"),
+        "attribute",
+        3,
+        "tc.compute_mae leaves the top level in 3.0.0: from temporalcv.metrics import compute_mae",
+        id="a name of tier 2 read from the package under another name",
+    ),
+    pytest.param(
+        python_block("from temporalcv import *", "print(compute_mae(a, b))"),
+        "import",
+        2,
+        "'from temporalcv import *' takes the names that leave the top level in 3.0.0",
+        id="a star import from the top level",
+    ),
+    pytest.param(
         python_block("from temporalcv.cv import WalkForwardCV", "cv = WalkForwardCV(n_split=5)"),
         "call",
         3,

@@ -169,7 +169,7 @@ calibrate it, because time-series errors often are not.
 **Standard MAE misleads for sticky series. Use move-conditional metrics:**
 
 ```python
-from temporalcv import compute_move_conditional_metrics, compute_move_threshold
+from temporalcv.persistence import compute_move_conditional_metrics, compute_move_threshold
 
 # The threshold comes from TRAINING changes only
 threshold = compute_move_threshold(np.diff(y[:train_end]), percentile=70)
@@ -187,6 +187,24 @@ print(f"MC-SS (skill score): {mc.skill_score:.3f}")
 
 A score near zero says the same as step 5: on the periods when the series moved, the model did
 about as well as persistence.
+
+---
+
+## Where to Import From
+
+The top level holds what a first pipeline needs: the splitters and walk-forward evaluation, the
+gates and the signal test, the tests DM, CW, GW and PT, conformal prediction, and the HAC entry
+points. Every other name comes from its module, one level down:
+
+```python
+from temporalcv import WalkForwardCV, dm_test, run_gates  # the top level
+from temporalcv.metrics import compute_mae, compute_mase  # a module
+```
+
+Until 3.0.0 a name that the top level gave in 2.5.0, such as `compute_mae`, still comes from it,
+with a `FutureWarning` that names the module to import it from. A name that was only ever in its
+module, such as `temporalcv.metrics.mase`, comes only from there. The API guides are organised
+by module.
 
 ---
 

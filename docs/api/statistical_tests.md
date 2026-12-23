@@ -478,7 +478,8 @@ p-value of 1 with 2 classes too. To compare such a forecast with a model, compar
 **Example**:
 
 ```python
-from temporalcv import pt_test, compute_move_threshold
+from temporalcv import pt_test
+from temporalcv.persistence import compute_move_threshold
 
 # Compute threshold from training data
 threshold = compute_move_threshold(train_actuals, percentile=70)
@@ -847,7 +848,7 @@ that the stationary bootstrap implies for it.
 
 ```python
 import numpy as np
-from temporalcv import spa_test
+from temporalcv.statistical_tests import spa_test
 
 rng = np.random.default_rng(0)
 benchmark_errors = rng.normal(0.0, 1.0, 300)
@@ -910,7 +911,7 @@ The same arguments and checks as `spa_test`. The result has one `pvalue`; `stati
 
 ```python
 import numpy as np
-from temporalcv import reality_check_test
+from temporalcv.statistical_tests import reality_check_test
 
 rng = np.random.default_rng(0)
 benchmark_errors = rng.normal(0.0, 1.0, 300)
@@ -1027,7 +1028,7 @@ horizon is not a whole number.
 
 ```python
 import numpy as np
-from temporalcv import compare_horizons
+from temporalcv.statistical_tests import compare_horizons
 
 rng = np.random.default_rng(0)
 horizons = (1, 2, 4, 8, 12)
@@ -1114,7 +1115,7 @@ def compare_models_horizons(
 
 ```python
 import numpy as np
-from temporalcv import compare_models_horizons
+from temporalcv.statistical_tests import compare_models_horizons
 
 rng = np.random.default_rng(1)
 horizons = (1, 4, 12)

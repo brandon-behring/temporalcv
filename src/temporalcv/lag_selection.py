@@ -496,3 +496,13 @@ def suggest_cv_gap(
     check_option("method", method, _METHODS)
     optimal_lag = auto_select_lag(series, method=method)
     return max(horizon, optimal_lag)
+
+
+__all__ = [
+    "LagSelectionResult",
+    "auto_select_lag",
+    "select_lag_aic",
+    "select_lag_bic",
+    "select_lag_pacf",
+    "suggest_cv_gap",
+]

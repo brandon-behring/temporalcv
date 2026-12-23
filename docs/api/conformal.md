@@ -512,10 +512,8 @@ def compute_coverage_diagnostics(
 **Example**:
 
 ```python
-from temporalcv import (
-    SplitConformalPredictor,
-    compute_coverage_diagnostics,
-)
+from temporalcv import SplitConformalPredictor
+from temporalcv.conformal import compute_coverage_diagnostics
 
 conformal = SplitConformalPredictor(alpha=0.05)
 conformal.calibrate(cal_preds, cal_actuals)

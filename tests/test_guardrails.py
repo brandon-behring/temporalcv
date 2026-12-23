@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from temporalcv import (
+from temporalcv.guardrails import (
     GuardrailResult,
     check_forecast_horizon_consistency,
     check_minimum_sample_size,

@@ -444,6 +444,8 @@ def _scan() -> tuple[dict[tuple[str, str, str], tuple[object, ...]], list[str]]:
         except ImportError:  # an optional dependency is absent
             continue
         for name in getattr(module, "__all__", []):
+            if module is temporalcv and name in temporalcv._MOVED:
+                continue  # its module lists it too; read here, it warns (ADR 0003, decision 1)
             obj = getattr(module, name, None)
             if obj is None or not callable(obj):
                 continue

@@ -76,7 +76,7 @@ Statistical Terms
       **Move-Conditional Skill Score**. Measures forecast skill only during
       periods when the target variable moves beyond a threshold. Essential for
       high-persistence series where persistence baselines inflate apparent skill.
-      See :func:`temporalcv.compute_move_conditional_metrics`. :term:`T2`
+      See :func:`temporalcv.persistence.compute_move_conditional_metrics`. :term:`T2`
 
 Cross-Validation Terms
 ----------------------
@@ -146,7 +146,7 @@ Uncertainty Quantification
    wild bootstrap
       Bootstrap method for clustered data that preserves within-cluster
       correlation structure. Uses random weight multipliers.
-      See :func:`temporalcv.wild_cluster_bootstrap`. :term:`T1`
+      See :func:`temporalcv.inference.wild_cluster_bootstrap`. :term:`T1`
 
    coverage
       Proportion of test observations falling within prediction intervals.
@@ -160,9 +160,9 @@ Regime Terms
    volatility regime
       Classification of periods as HIGH or LOW volatility based on
       rolling standard deviation relative to median. :term:`T3`
-      See :func:`temporalcv.classify_volatility_regime`.
+      See :func:`temporalcv.regimes.classify_volatility_regime`.
 
    direction regime
       Classification of periods as UP, DOWN, or FLAT based on
       returns exceeding threshold. :term:`T3`
-      See :func:`temporalcv.classify_direction_regime`.
+      See :func:`temporalcv.regimes.classify_direction_regime`.

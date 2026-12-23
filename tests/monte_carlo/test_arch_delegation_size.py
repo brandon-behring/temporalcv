@@ -19,7 +19,8 @@ import importlib.util
 import numpy as np
 import pytest
 
-from temporalcv import pp_test, spa_test
+from temporalcv.stationarity import pp_test
+from temporalcv.statistical_tests import spa_test
 
 pytestmark = [
     pytest.mark.slow,

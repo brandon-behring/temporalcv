@@ -30,7 +30,7 @@ Quick Example
        raise ValueError(report.summary())
 
    # Move-conditional metrics for high-persistence series
-   from temporalcv import compute_move_threshold, compute_move_conditional_metrics
+   from temporalcv.persistence import compute_move_threshold, compute_move_conditional_metrics
    threshold = compute_move_threshold(train_actuals)  # From training only!
    mc = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
    print(f"MC-SS: {mc.skill_score:.3f}")
@@ -41,6 +41,9 @@ Installation
 .. code-block:: bash
 
    pip install temporalcv
+
+   # With the plots of temporalcv.viz (matplotlib leaves the core dependencies in 3.0.0)
+   pip install temporalcv[viz]
 
    # With all optional dependencies
    pip install temporalcv[all]

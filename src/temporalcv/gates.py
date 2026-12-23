@@ -4035,5 +4035,4 @@ __all__ = [
     "run_gates",
     "run_gates_stratified",
     # Internal helpers (exposed for testing)
-    "_ljung_box_test",
 ]

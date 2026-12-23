@@ -27,7 +27,8 @@ intervals, and coverage rates.
 ### `check_against_ar1_bounds`
 
 ```python
-from temporalcv import check_against_ar1_bounds, GateStatus
+from temporalcv import GateStatus
+from temporalcv.validators import check_against_ar1_bounds
 
 result = check_against_ar1_bounds(model_mse=0.5, phi=0.9, sigma_sq=1.0)
 if result.status == GateStatus.HALT:
@@ -78,7 +79,7 @@ an inference boundary is an upstream bug, not a vacuous pass).
 ### `finite_se`
 
 ```python
-from temporalcv import finite_se
+from temporalcv.validators import finite_se
 
 se = finite_se(se)                      # passes: finite and > 0
 finite_se(-0.1, name="theta_se")        # raises ValueError
@@ -87,7 +88,7 @@ finite_se(-0.1, name="theta_se")        # raises ValueError
 ### `psd`
 
 ```python
-from temporalcv import psd
+from temporalcv.validators import psd
 
 cov = psd(cov)                          # symmetric PSD within tol
 psd([[1.0, 2.0], [2.0, 1.0]])           # raises: indefinite
@@ -96,7 +97,7 @@ psd([[1.0, 2.0], [2.0, 1.0]])           # raises: indefinite
 ### `ci_ordered`
 
 ```python
-from temporalcv import ci_ordered
+from temporalcv.validators import ci_ordered
 
 lo, hi = ci_ordered(lo, hi)             # elementwise lower <= upper
 ci_ordered(-np.inf, 1.96)               # one-sided intervals are fine
@@ -106,7 +107,7 @@ ci_ordered(2.0, 1.0)                    # raises: inverted bounds
 ### `coverage_in_unit`
 
 ```python
-from temporalcv import coverage_in_unit
+from temporalcv.validators import coverage_in_unit
 
 cov_rate = coverage_in_unit(0.95)       # in [0, 1] inclusive
 coverage_in_unit(1.05)                  # raises

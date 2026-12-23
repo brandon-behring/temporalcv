@@ -1556,7 +1556,7 @@ def compute_hac_variance(
        of 200 rows with 3 lags, this function's value is 1.003 times the
        other's. The default number of lags differs too:
        ``floor(4 * (n/100)^(2/9))`` here, the ``"newey_west"`` rule of
-       :func:`temporalcv.optimal_bandwidth` there.
+       :func:`temporalcv.hac.optimal_bandwidth` there.
 
     Parameters
     ----------

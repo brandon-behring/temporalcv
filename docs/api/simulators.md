@@ -32,7 +32,7 @@ structure (causal known-theta DGPs are a consumer concern, e.g. `dml_ts`).
 ### `simulate_arma`
 
 ```python
-from temporalcv import simulate_arma
+from temporalcv.simulators import simulate_arma
 
 paths = simulate_arma(
     ar=[0.5],          # phi coefficients
@@ -50,7 +50,7 @@ paths.shape  # (10, 500)
 Convenience wrapper with no MA part:
 
 ```python
-from temporalcv import simulate_ar
+from temporalcv.simulators import simulate_ar
 
 path = simulate_ar([0.9], n=1000, rng=42)[0]   # single AR(1) series
 panel = simulate_ar([0.6, -0.2], n=300, n_paths=50, rng=7)  # AR(2) panel
@@ -76,7 +76,7 @@ process, pass a burn-in long enough for the share you need:
 
 ```python
 import numpy as np
-from temporalcv import simulate_ar
+from temporalcv.simulators import simulate_ar
 
 phi = 0.99
 burn_in = int(np.ceil(np.log(0.01) / (2 * np.log(phi)) - 1))  # 229: a 99% share

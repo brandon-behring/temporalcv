@@ -282,11 +282,11 @@ def check_bootstrap_strategy(
     n_boot: int = 5,
 ) -> None:
     """Assert ``strategy`` satisfies the bootstrap-strategy contract for
-    :class:`~temporalcv.TimeSeriesBagger`.
+    :class:`~temporalcv.bagging.TimeSeriesBagger`.
 
     Invariants (each raises ``AssertionError`` on violation):
 
-    1. **Structural** — satisfies the :class:`~temporalcv.SupportsBootstrap` Protocol
+    1. **Structural** — satisfies the :class:`~temporalcv.protocols.SupportsBootstrap` Protocol
        (``generate_samples`` + ``transform_for_predict`` present).
     2. **Sample shape** — ``generate_samples`` returns exactly ``n_boot`` ``(X_boot, y_boot)``
        pairs; within each pair ``len(X_boot) == len(y_boot)`` and ``X_boot`` is 2-D with at
@@ -390,7 +390,7 @@ def check_forecast_adapter(
 
     Invariants (each raises ``AssertionError`` on violation):
 
-    1. **Structural** — satisfies the :class:`~temporalcv.SupportsForecast` Protocol
+    1. **Structural** — satisfies the :class:`~temporalcv.protocols.SupportsForecast` Protocol
        (``model_name`` + ``package_name`` + ``fit_predict`` + ``get_params`` present).
     2. **Metadata** — ``model_name`` / ``package_name`` are non-empty strings and
        ``get_params()`` returns a dict.

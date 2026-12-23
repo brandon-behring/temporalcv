@@ -23,16 +23,9 @@ import numpy as np
 import pytest
 
 import temporalcv
-from temporalcv import (
-    PurgedKFold,
-    compute_dm_influence,
-    compute_hac_variance,
-    cw_test,
-    dm_test,
-    long_run_covariance,
-    reality_check_test,
-    spa_test,
-)
+from temporalcv import PurgedKFold, compute_hac_variance, cw_test, dm_test, long_run_covariance
+from temporalcv.diagnostics import compute_dm_influence
+from temporalcv.statistical_tests import reality_check_test, spa_test
 
 
 def _ma1(n: int, seed: int) -> np.ndarray:
