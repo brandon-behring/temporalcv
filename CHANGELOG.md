@@ -264,6 +264,36 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Fixed
 
+- **`pt_test` with `move_threshold` (three classes) is the test of Pesaran and Timmermann (1992,
+  section 2)** ([#125](https://github.com/brandon-behring/temporalcv/issues/125); audit of
+  2026-12-08, 04 STAT-02 and STAT-24). Release 2.5.0 divided by an ad hoc variance,
+  `5 P*(1 - P*) / n`: on the paper's Table 1 (the INSEE survey, n = 1628) it gave s_n = 7.68,
+  where Table 2 prints s_n² = 285.6, and under independence it rejected in at most 0.03% of
+  samples at a nominal 5%. The statistic is now section 2's, `s_n = sqrt(n) S_n / sqrt(V_n)`,
+  with `S_n = sum_i (P_ii - P_i. P_.i)` over the 3-by-3 table of actual against predicted classes
+  and `V_n` its delta-method variance at the observed shares, computed from the counts in
+  integers. Table 1 gives s_n² = 284.68 (s_n = 16.87). Pearson's chi-square of the printed table,
+  409.5 against the 410.7 printed beside it, is off by the same 0.3%, so the printed counts are
+  not exactly those the figures came from; no change of one cell by up to 60, and no permutation
+  of one cell's digits, reproduces either figure. Under independence the size at 5% is 0.041 to 0.049 for n from 30 to 1,000 in three designs. The
+  script and both outputs are in `docs/audits/evidence_2.6.0/pt_three_class/`.
+  - Every three-class statistic and p-value changes. The two-class test is unchanged, and still
+    gives the paper's 5.44 on its CBI example.
+  - Where `V_n` is zero the statistic is undefined, and the test warns and returns `nan` with a
+    p-value of 1: a class that never changes, or every forecast right with the classes equally
+    frequent. Perfect forecasts with unequal class frequencies give a finite statistic.
+  - The two-class test applies its minimum of 30 after it leaves out the periods whose actual
+    value is zero, and raises `ValueError` below it. On the audit's case, 30 periods with 25 zero
+    actual values, release 2.5.0 tested 5 observations (z = 1.52, p = 0.064) without a warning;
+    when every actual value was zero it warned and returned `nan`.
+  - `move_threshold`, and the thresholds of `classify_moves`, `compute_move_conditional_metrics`,
+    `compute_direction_accuracy`, `compute_move_only_mae` and `compute_persistence_mae`, must be
+    real numbers, finite and at least 0: `TypeError` for a boolean or a non-number, `ValueError`
+    otherwise. In 2.5.0 a NaN or infinite threshold labelled every value flat without an error,
+    and `pt_test` and `compute_persistence_mae` accepted a negative one.
+  - The module docstring said that the test needs 20 observations and that the three-class mode
+    was unpublished. Both are corrected, and its tag moves from [T3] to [T1].
+
 - **`BootstrapUncertainty` covers its target**
   ([#129](https://github.com/brandon-behring/temporalcv/issues/129); audit of 2026-12-08, 16 G6, design E9a). Release
   2.5.0 took the `alpha / 2` and `1 - alpha / 2` percentiles of residuals drawn with replacement,

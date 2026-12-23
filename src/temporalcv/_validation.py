@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import math
+import numbers
 from typing import Any
 
 import numpy as np
@@ -39,6 +41,43 @@ def require_not_nan(**inputs: float) -> None:
     for name, value in inputs.items():
         if np.isnan(value):
             raise ValueError(f"{name} must be a number, got {value}.")
+
+
+def checked_threshold(value: object, name: str) -> float:
+    """
+    ``value`` as a float, after checking that it is a real number, finite and at least 0.
+
+    A NaN threshold is neither above nor below any value, and an infinite one classes every
+    value as flat: both would give an answer without a warning.
+
+    Examples
+    --------
+    >>> checked_threshold(0.25, "move_threshold")
+    0.25
+    >>> checked_threshold(-0.1, "threshold")
+    Traceback (most recent call last):
+        ...
+    ValueError: threshold must be non-negative, got -0.1.
+    >>> checked_threshold(float("nan"), "threshold")
+    Traceback (most recent call last):
+        ...
+    ValueError: threshold must be a finite number, got nan.
+    >>> checked_threshold(True, "move_threshold")
+    Traceback (most recent call last):
+        ...
+    TypeError: move_threshold must be a real number, got bool.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        raise TypeError(f"{name} must be a real number, got {type(value).__name__}.")
+    try:
+        threshold = float(value)
+    except OverflowError:  # an integer beyond the largest float
+        threshold = math.inf
+    if not math.isfinite(threshold):
+        raise ValueError(f"{name} must be a finite number, got {value}.")
+    if threshold < 0.0:
+        raise ValueError(f"{name} must be non-negative, got {value}.")
+    return threshold
 
 
 def check_option(name: str, value: object, allowed: tuple[str, ...]) -> None:

@@ -242,23 +242,30 @@ PT = (p_hat - p_star) / sqrt(V(p_hat) - V(p_star))
 
 `V(p_star)` is subtracted, because `p_star` is estimated from the same sample. If the
 predicted or the actual direction never changes the difference is zero: the test warns and
-returns a p-value of 1.
+returns a p-value of 1. A period whose actual value is zero has no direction and is left out;
+at least 30 periods must remain.
 
-**3-Class Mode** [T3] (ad-hoc extension, not published):
+**3-Class Mode** (`move_threshold` given; Pesaran & Timmermann 1992, section 2):
 ```
-p_star = sum_k(p_y^k * p_x^k) for k in {UP, DOWN, FLAT}
+P_ij = share of periods with actual class i and predicted class j   (classes up, flat, down)
+S_n  = sum_i (P_ii - P_i. P_.i)
+g_ij = [i = j] - P_.i - P_j.                       (the derivative of S_n with respect to P_ij)
+V_n  = sum_ij P_ij g_ij² - (sum_ij P_ij g_ij)²     (delta method, at the observed shares)
+s_n  = sqrt(n) S_n / sqrt(V_n)
 ```
 
-**Warning**: Use 2-class mode for rigorous statistical testing.
+Every observation counts: a value within the threshold is flat. `V_n` is computed from the
+counts in integers, so a zero variance is decided exactly; where it is zero (a class that never
+changes, or every forecast right with the classes equally frequent) the statistic is undefined,
+and the test warns and returns a p-value of 1. On the paper's Table 1 (the INSEE survey,
+n = 1628) the statistic gives s_n² = 284.68 against the 285.6 printed in Table 2; Pearson's
+chi-square of the printed table misses its printed 410.7 by the same 0.3%. Under independence
+the size at 5% is 0.041 to 0.049 for n from 30 to 1,000
+(`docs/audits/evidence_2.6.0/pt_three_class/`).
 
-**When to Use 3-Class Mode**:
-Use 3-class ONLY when ALL of these conditions are met:
-1. Your model explicitly predicts 3 categories (UP, DOWN, FLAT) — not thresholded probabilities
-2. You care about distinguishing FLAT from incorrect direction (not just UP vs DOWN)
-3. You accept the approximate variance formula (no formal asymptotic theory)
-4. Sample size is large (n ≥ 100) to mitigate approximation error
-
-**Otherwise**: Use 2-class mode (threshold predictions at 0, classify as UP if > 0, DOWN if ≤ 0).
+The 2-class variances are taken under independence and `V_n` at the observed shares: the two
+agree under the null and differ away from it, so on a table without flat values the 3-class
+statistic is not the 2-class one (5.91 against 5.44 on the paper's CBI counts).
 
 **Reference**: Pesaran & Timmermann (1992). *Simple nonparametric test*. JBES 10(4).
 
@@ -469,7 +476,7 @@ audit, source P4; the audit read the paper, not chapter 7 of the book).
 | Context | Enforced Min | Recommended Min | Justification |
 |---------|--------------|-----------------|---------------|
 | DM test | 30 | 50 | CLT requirement for asymptotic normality + Harvey adjustment |
-| PT test | 20 | 30 | Variance estimation stability |
+| PT test | 30 (2 classes: 30 actual values that are not zero) | 30 | Normal approximation; the 3-class size at 5% is 0.041 to 0.049 from n = 30 (#125) |
 | Conformal | 10 | 30-50 | Quantile estimation; below 10 `calibrate` raises. A finite interval also needs ceil((1 - alpha) / alpha) samples (19 at alpha = 0.05, see 4.1); 50 for reliable inference |
 
 ### 5.3 Nested Cross-Validation [T1]
@@ -683,6 +690,7 @@ Each change adds a row to the Amendment History below.
 | 2026-12-21 | 5.1 | `window_type` default is "expanding"; fold count and size rule; purge and embargo rule | The table named a default the code never had. Folds were dropped or shortened without an error, and the embargo lay inside the purge band (2026-12-08 audit, E15; #62) |
 | 2026-12-21 | 5.2 | Conformal row: a finite interval needs ceil((1-alpha)/alpha) calibration samples | Follows from 4.1: 10 samples at alpha = 0.05 give an unbounded interval |
 | 2026-12-21 | Header, Amendment Process | The amendment process is stated in this document | The header pointed at `AI_CONTEXT.md`, a file removed from the repository; its five requirements are restored here unchanged |
+| 2026-12-23 | 3.5, 5.2 | 3-class PT: the statistic of Pesaran & Timmermann (1992, section 2) replaces the ad hoc variance, [T3] to [T1]. The minimum of 30 counts the actual values that are not zero in the 2-class mode, and the table's enforced minimum is 30, as the code has it | The ad hoc variance gave s_n² = 59.0 where Table 2 prints 285.6, and rejected in at most 0.03% of samples at a nominal 5%; five non-zero actual values passed a minimum of 30 (2026-12-08 audit, STAT-02, STAT-24; #125) |
 | 2026-12-22 | 6.1, 6.2, 9.1, 9.2 | n^(1/3) is the optimal order, its constant 1 a convention [T3]; `"politis_white"` added; 6.1 and 6.2 name the parameters the code has | The rule was tagged [T1] optimal and credited to Politis & Romano (1994); its interval covered 62% at φ = 0.9 in the 2026-12-08 audit (STAT-21, LIT-06), and 57% in the check of #135 |
 
 ---

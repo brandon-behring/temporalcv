@@ -218,7 +218,6 @@ These are documented limitations, not bugs:
 
 | Caveat | Location | Mitigation |
 |--------|----------|------------|
-| 3-class PT test variance is heuristic | `statistical_tests.py` | Runtime warning emitted |
 | Conformal coverage is approximate for time series | `conformal.py` | Documented in docstring |
 | `gate_signal_verification` HALT is expected for valid models | `gates.py` | Interpretation guide in docstring |
 

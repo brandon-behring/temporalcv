@@ -1,0 +1,23 @@
+Part 1: the paper
+  Table 1, three classes: s_n = 16.8726, s_n**2 = 284.6834
+    (Table 2: s_n**2 = 285.6)
+  Table 1, Pearson's chi-square: 409.5450 (Table 2: 410.7)
+  CBI, two classes: s_n = 5.4436 (the paper: 5.44)
+
+Part 2: size at 5%, 20000 draws per cell
+  design          n    size   undefined
+  balanced        30   0.0477   0.0000
+  balanced        50   0.0461   0.0000
+  balanced       100   0.0469   0.0000
+  balanced       300   0.0467   0.0000
+  balanced      1000   0.0469   0.0000
+  flat-heavy      30   0.0411   0.0000
+  flat-heavy      50   0.0408   0.0000
+  flat-heavy     100   0.0439   0.0000
+  flat-heavy     300   0.0459   0.0000
+  flat-heavy    1000   0.0467   0.0000
+  skewed          30   0.0486   0.0000
+  skewed          50   0.0480   0.0000
+  skewed         100   0.0478   0.0000
+  skewed         300   0.0473   0.0000
+  skewed        1000   0.0457   0.0000

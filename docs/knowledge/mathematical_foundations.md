@@ -147,17 +147,27 @@ PT = (p̂ - p*) / √(V(p̂) - V(p*))
 V(p*) is subtracted, because p* is estimated from the same sample (Pesaran and Timmermann
 1992). Under H₀, PT → N(0,1) asymptotically. One-sided test: reject if PT > z_α.
 
-### 3.5 Three-Class Extension [T3]
+### 3.5 Three-Class Extension [T1]
 
-**Warning**: The 3-class mode (UP/DOWN/FLAT) is an ad-hoc extension not published in the academic literature.
-
-For 3 classes with marginal probabilities p_y^k and p_x^k for k ∈ {UP, DOWN, FLAT}:
+Section 2 of Pesaran and Timmermann (1992) generalizes the test to an m × m table. With P_ij the
+share of periods whose actual class is i and predicted class j (classes UP, FLAT, DOWN):
 
 ```
-p* = Σₖ p_y^k × p_x^k
+S_n  = Σᵢ (P_ii − P_i· P_·i)
+g_ij = [i = j] − P_·i − P_j·
+V_n  = Σᵢⱼ P_ij g_ij² − (Σᵢⱼ P_ij g_ij)²
+s_n  = √n S_n / √V_n
 ```
 
-The variance formulas are approximations. Use 2-class mode for rigorous testing.
+g_ij is the derivative of S_n with respect to P_ij, so V_n is the delta-method variance, taken
+at the observed shares. Under H₀, s_n → N(0,1). On the paper's Table 1 (the INSEE survey,
+n = 1628) the formula gives s_n² = 284.68 against the 285.6 printed in Table 2; Pearson's χ² of
+the same printed table is 409.5 against the printed 410.7, so the printed counts are not exactly
+those the figures came from.
+
+The two-class statistic of 3.4 takes its variances under independence instead: the two agree
+under H₀ and differ away from it (5.91 against 5.44 on the paper's CBI counts, read as a table
+without flat values).
 
 ---
 
@@ -364,7 +374,7 @@ HALT if: model_MAE < (1/1.5) × theoretical_MAE
 | DM Test | T1 | Academically validated |
 | HAC Variance | T1 | Academically validated |
 | PT Test (2-class) | T1 | Academically validated |
-| PT Test (3-class) | T3 | Ad-hoc extension |
+| PT Test (3-class) | T1 | Pesaran & Timmermann (1992), section 2 |
 | Conformal | T1 | Academically validated |
 | MC-SS | T2 | Empirical (v2) |
 | AR(1) Bounds | T1 | Standard statistics |

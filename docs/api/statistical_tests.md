@@ -352,22 +352,34 @@ def pt_test(
 |-----------|------|---------|-------------|
 | `actual` | `np.ndarray` | required | Actual values (changes) |
 | `predicted` | `np.ndarray` | required | Predicted values (changes) |
-| `move_threshold` | `float` | `None` | Threshold for 3-class mode |
+| `move_threshold` | `float` | `None` | Three classes (up, flat, down) when given: a real number, finite and at least 0 |
 
 **Returns**: `PTTestResult`
 
 **Statistic** (2 classes): `(p_hat - p_star) / sqrt(V(p_hat) - V(p_star))`, as in Pesaran and
-Timmermann (1992). If the predicted or the actual direction never changes, the variance is
-zero: the function warns and returns a p-value of 1.
+Timmermann (1992), section 1, with both variances taken under independence. A period whose
+actual value is zero has no direction and is left out. If the predicted or the actual direction
+never changes, the variance is zero: the function warns and returns a p-value of 1.
 
-**Raises**: `ValueError` if fewer than 20 samples
+**Statistic** (3 classes): section 2 of the same paper, `s_n = sqrt(n) S_n / sqrt(V_n)`, with
+`S_n = sum_i (P_ii - P_i. P_.i)` over the 3-by-3 table of actual against predicted classes and
+`V_n` its delta-method variance at the observed shares. On the paper's Table 1 it gives
+`s_n² = 284.68` against the printed 285.6; Pearson's chi-square of the printed table misses its
+printed value by the same 0.3%. Where `V_n` is zero (a class that never changes, or every
+forecast right with the classes equally frequent) the function warns and returns a p-value of 1.
+Until 2.6.0 the three-class variance was ad hoc, and the test rejected in at most 0.03% of
+samples at a nominal 5%.
+
+**Raises**: `ValueError` if there are fewer than 30 observations, or, with 2 classes, fewer
+than 30 whose actual value is not zero, and if `move_threshold` is negative, NaN or infinite;
+`TypeError` if `move_threshold` is not a real number (a boolean included).
 
 **Modes**:
 
-| Mode | Condition | Classes |
-|------|-----------|---------|
-| 2-class | `move_threshold=None` | Positive/Negative sign |
-| 3-class | `move_threshold` provided | UP/DOWN/FLAT |
+| Mode | Condition | Classes | Statistic |
+|------|-----------|---------|-----------|
+| 2-class | `move_threshold=None` | Positive/Negative sign; zero actual values left out | Section 1 |
+| 3-class | `move_threshold` provided | UP/DOWN/FLAT; every observation | Section 2 |
 
 **Example**:
 

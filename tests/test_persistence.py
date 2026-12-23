@@ -492,3 +492,74 @@ class TestPersistenceIntegration:
             assert mc.skill_score <= 1.0, f"{name} exceeded upper bound"
             # Very bad models can go negative but not infinitely
             assert mc.skill_score > -10, f"{name} too negative"
+
+
+# =============================================================================
+# Threshold checks
+# =============================================================================
+
+
+def _with_threshold(name: str, threshold: object) -> object:
+    """Call one public function of the module with the given threshold."""
+    rng = np.random.default_rng(5)
+    actuals = rng.normal(0, 0.1, 50)
+    predictions = actuals + rng.normal(0, 0.05, 50)
+    calls = {
+        "classify_moves": lambda: classify_moves(actuals, threshold),
+        "compute_move_conditional_metrics": lambda: compute_move_conditional_metrics(
+            predictions, actuals, threshold=threshold
+        ),
+        "compute_direction_accuracy": lambda: compute_direction_accuracy(
+            predictions, actuals, move_threshold=threshold
+        ),
+        "compute_move_only_mae": lambda: compute_move_only_mae(predictions, actuals, threshold),
+        "compute_persistence_mae": lambda: compute_persistence_mae(actuals, threshold=threshold),
+    }
+    return calls[name]()
+
+
+FUNCTIONS = [
+    "classify_moves",
+    "compute_move_conditional_metrics",
+    "compute_direction_accuracy",
+    "compute_move_only_mae",
+    "compute_persistence_mae",
+]
+
+
+class TestThresholdIsChecked:
+    """
+    A threshold must be a real number, finite and at least 0.
+
+    Until 2.6.0 a NaN threshold was neither above nor below any value: classify_moves labelled
+    every value FLAT and compute_persistence_mae returned NaN, without an error.
+    """
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize("threshold", [np.nan, np.inf])
+    def test_not_finite_is_refused(self, name: str, threshold: float) -> None:
+        with pytest.raises(ValueError, match="threshold must be a finite number"):
+            _with_threshold(name, threshold)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_negative_is_refused(self, name: str) -> None:
+        with pytest.raises(ValueError, match="threshold must be non-negative"):
+            _with_threshold(name, -0.01)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize("threshold", [True, "0.05"])
+    def test_not_a_real_number_is_refused(self, name: str, threshold: object) -> None:
+        with pytest.raises(TypeError, match="threshold must be a real number"):
+            _with_threshold(name, threshold)
+
+    def test_the_message_names_the_parameter(self) -> None:
+        with pytest.raises(ValueError, match="^move_threshold must be"):
+            _with_threshold("compute_direction_accuracy", np.nan)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_numpy_and_python_numbers_give_the_same_answer(self, name: str) -> None:
+        reference = _with_threshold(name, 0.05)
+
+        result = _with_threshold(name, np.float64(0.05))
+
+        assert repr(result) == repr(reference)
