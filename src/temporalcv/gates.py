@@ -31,7 +31,7 @@ Example
 >>> from sklearn.linear_model import Ridge
 >>> from temporalcv.gates import (
 ...     run_gates,
-...     gate_signal_verification,
+...     predictive_signal_test,
 ...     gate_suspicious_improvement,
 ...     gate_temporal_boundary,
 ... )
@@ -45,9 +45,9 @@ Example
 >>> y = series[1:]
 >>> model = Ridge()
 >>>
->>> # Does the model have signal? HALT is expected of a model that works: read it by itself
->>> gate_signal_verification(model, X, y, random_state=0).status.name
-'HALT'
+>>> # Does the model have signal? A model that works has it: read the finding by itself
+>>> predictive_signal_test(model, X, y, random_state=0).has_signal
+True
 >>>
 >>> # The report to stop on: is the gain over persistence plausible, and the gap long enough?
 >>> report = run_gates(gates=[
@@ -386,7 +386,6 @@ class SignalTestResult:
     See Also
     --------
     predictive_signal_test : Runs the test.
-    gate_signal_verification : The same test as a gate that HALTs on signal.
 
     Notes
     -----
@@ -478,7 +477,7 @@ class SignalTestResult:
     def _to_halting_gate(
         self, metric_value: float, threshold: float, details: dict[str, Any]
     ) -> GateResult:
-        """The gate of ``gate_signal_verification``: HALT on signal, PASS without."""
+        """The gate ``signal_verification``: HALT on signal, PASS without (ADR 0003, decision 6)."""
         if self.method == "permutation":
             message = (
                 f"Permutation test: p={self.pvalue:.4f} < α={self.alpha} (model has signal)"
@@ -766,6 +765,14 @@ def gate_signal_verification(
     """
     Signal verification test: confirm model has predictive power.
 
+    .. deprecated:: 2.6.0
+       ``gate_signal_verification`` is removed in temporalcv 3.0.0 (ADR 0003,
+       decision 6). ``predictive_signal_test(model, X, y).to_gate(on_signal="halt")``
+       returns the same gate; ``.to_gate()`` returns one that passes when the model
+       has signal. Pass the other arguments to :func:`predictive_signal_test` by
+       keyword. Until then this function warns with ``FutureWarning``, and its
+       results do not change.
+
     Tests whether a model significantly outperforms a shuffled-target
     baseline. HALT indicates the model has learned signal — this could
     be legitimate temporal patterns OR data leakage.
@@ -915,6 +922,7 @@ def gate_signal_verification(
     --------
     Build an AR(1) series with a lag-1 feature so the model has genuine signal:
 
+    >>> import warnings
     >>> import numpy as np
     >>> from sklearn.linear_model import Ridge
     >>> rng = np.random.default_rng(0)
@@ -925,30 +933,21 @@ def gate_signal_verification(
     >>> y = series[1:]
     >>> model = Ridge()
 
-    Quick check during development (effect size mode):
+    The gate warns, and the replacement returns the same gate:
 
-    >>> result = gate_signal_verification(model, X, y, method="effect_size", random_state=0)
-    >>> bool(np.isfinite(result.metric_value))
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     old = gate_signal_verification(model, X, y, n_shuffles=99, random_state=0)
+    >>> [w.category.__name__ for w in caught]
+    ['FutureWarning']
+    >>> new = predictive_signal_test(model, X, y, n_shuffles=99, random_state=0)
+    >>> new.to_gate(on_signal="halt").to_dict() == old.to_dict()
     True
+    >>> old.status.name, new.to_gate().status.name
+    ('HALT', 'PASS')
 
-    Rigorous testing for publication (permutation mode, default):
-
-    >>> result = gate_signal_verification(
-    ...     model, X, y, method="permutation", n_shuffles=99, random_state=0
-    ... )
-    >>> bool(0.0 < result.details["pvalue"] <= 1.0)
-    True
-
-    Interpreting results:
-
-    >>> if result.status == GateStatus.HALT:
-    ...     # Model has signal - could be legitimate or leakage
-    ...     msg = "Model has signal - investigate source"
-    ... else:
-    ...     # Model has NO signal - concerning
-    ...     msg = "Model learned nothing from features"
-    >>> isinstance(msg, str)
-    True
+    HALT means that the model has signal, legitimate or leaked; ``to_gate()`` reports
+    the same finding as PASS, and WARN when the model has none.
 
     See Also
     --------
@@ -957,6 +956,13 @@ def gate_signal_verification(
     gate_suspicious_improvement : Check for implausible improvement ratios.
     WalkForwardCV : The CV strategy used internally.
     """
+    warnings.warn(
+        "gate_signal_verification is deprecated and will be removed in temporalcv 3.0.0. "
+        'predictive_signal_test(model, X, y).to_gate(on_signal="halt") returns the same '
+        "gate; .to_gate() returns one that passes when the model has signal.",
+        FutureWarning,
+        stacklevel=2,
+    )
     return _shuffled_target_test(
         model,
         X,
@@ -1004,11 +1010,11 @@ def predictive_signal_test(
     target and once on each of ``n_shuffles`` shuffled copies of it. If it does
     reliably better on the real target, it has signal.
 
-    This is the test inside :func:`gate_signal_verification`, with the same
-    arguments and the same numbers. The gate reports signal as HALT; this function
-    reports it as ``has_signal`` and leaves the meaning to the caller. Signal is
-    expected of a model that works, and a model that sees the future has it too:
-    the test cannot tell the two apart. Compare with persistence
+    This is the test inside :func:`gate_signal_verification`, deprecated since 2.6.0,
+    with the same arguments and the same numbers. That gate reports signal as HALT;
+    this function reports it as ``has_signal`` and leaves the meaning to the caller.
+    Signal is expected of a model that works, and a model that sees the future has it
+    too: the test cannot tell the two apart. Compare with persistence
     (``gate_suspicious_improvement``) for that.
 
     Parameters
@@ -1072,7 +1078,7 @@ def predictive_signal_test(
 
     See Also
     --------
-    gate_signal_verification : The same test as a gate that HALTs on signal.
+    SignalTestResult.to_gate : The finding as a gate, for a report.
     gate_suspicious_improvement : Is the gain over a baseline plausible?
     run_gates : Aggregates gate results into a report.
 
@@ -1215,7 +1221,7 @@ def gate_synthetic_ar1(
 
     See Also
     --------
-    gate_signal_verification : Signal verification via permutation test.
+    predictive_signal_test : Does the model beat a shuffled target?
     gate_theoretical_bounds : Test against an autoregression fitted to real data.
     """
     require_finite(sigma=sigma)
@@ -1704,7 +1710,7 @@ def gate_suspicious_improvement(
 
     See Also
     --------
-    gate_signal_verification : Tests whether the model has any signal.
+    predictive_signal_test : Tests whether the model has any signal.
     gate_theoretical_bounds : Check against the bound of a fitted autoregression.
     """
     require_finite(model_metric=model_metric, baseline_metric=baseline_metric)
@@ -2905,7 +2911,7 @@ def gate_residual_diagnostics(
 
     See Also
     --------
-    gate_signal_verification : Run before residual diagnostics for signal check.
+    predictive_signal_test : Run before residual diagnostics for signal check.
     dm_test : Uses similar autocorrelation concepts via HAC variance.
     """
     from scipy import stats

@@ -94,10 +94,10 @@ Visualize a single validation gate result (HALT/WARN/PASS).
 **Example:**
 
 ```python
-from temporalcv.gates import gate_signal_verification
+from temporalcv.gates import predictive_signal_test
 from temporalcv.viz import GateResultDisplay
 
-result = gate_signal_verification(model, X, y, n_shuffles=100)
+result = predictive_signal_test(model, X, y, n_shuffles=100).to_gate()
 display = GateResultDisplay.from_gate(result)
 display.plot()
 ```

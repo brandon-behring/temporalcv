@@ -16,11 +16,18 @@ Reference: See SPECIFICATION.md for threshold definitions
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from temporalcv.gates import (
     GateStatus,
     gate_signal_verification,
 )
+
+# The deprecated gate, tested here, is checked against its replacement on every call (#166)
+pytestmark = [
+    pytest.mark.filterwarnings("ignore:gate_signal_verification is deprecated:FutureWarning"),
+    pytest.mark.usefixtures("signal_gate_checked_against_its_replacement"),
+]
 
 
 class MockMeanPredictor:

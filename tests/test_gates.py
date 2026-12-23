@@ -28,9 +28,14 @@ from temporalcv.gates import (
 )
 
 # The calls below are of the rule without ``actuals``, which gives a FutureWarning from 2.6.0
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:gate_suspicious_improvement was called without actuals:FutureWarning"
-)
+pytestmark = [
+    pytest.mark.filterwarnings(
+        "ignore:gate_suspicious_improvement was called without actuals:FutureWarning"
+    ),
+    # The deprecated gate, tested here, is checked against its replacement on every call (#166)
+    pytest.mark.filterwarnings("ignore:gate_signal_verification is deprecated:FutureWarning"),
+    pytest.mark.usefixtures("signal_gate_checked_against_its_replacement"),
+]
 
 # =============================================================================
 # Fixtures

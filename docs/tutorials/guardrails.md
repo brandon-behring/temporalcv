@@ -15,9 +15,9 @@ A PASS says that the check found nothing; it is not clearance to deploy.
 
 ```{mermaid}
 graph TD
-    A[Walk-forward errors of the model and of persistence] --> B[gate_signal_verification]
-    B -->|PASS| C[No detectable signal: check features and horizon]
-    B -->|HALT| D[Signal: is it plausible?]
+    A[Walk-forward errors of the model and of persistence] --> B[predictive_signal_test]
+    B -->|no signal| C[No detectable signal: check features and horizon]
+    B -->|signal| D[Signal: is it plausible?]
     D --> E[gate_suspicious_improvement]
     D --> F[gate_temporal_boundary]
     E -->|HALT| G[Look for a feature that sees the future]
@@ -30,7 +30,7 @@ graph TD
 
 ## Gate Reference
 
-### `gate_signal_verification` — Is There Signal?
+### `predictive_signal_test` — Is There Signal?
 
 **What it tests**: Whether the model predicts better than it does on shuffled targets.
 
@@ -40,23 +40,24 @@ graph TD
 3. The p-value is the share of shuffled runs that do as well
 
 ```python
-from temporalcv.gates import gate_signal_verification
+from temporalcv.gates import predictive_signal_test
 
-result = gate_signal_verification(model, X, y, random_state=0)
+result = predictive_signal_test(model, X, y, random_state=0)
 
-print(f"Status: {result.status}")
-print(f"p-value: {result.details['pvalue']:.4f}")
+print(f"Signal: {result.has_signal}")
+print(f"p-value: {result.pvalue:.4f}")
 ```
 
 **Interpretation**:
 
-| Status | p-value | Meaning |
-|--------|---------|---------|
-| HALT | < 0.05 | The model has signal: expected of a model that works. Check that it is plausible |
-| PASS | >= 0.05 | No detectable signal: check the features and the horizon |
+| `has_signal` | p-value | `to_gate()` | Meaning |
+|--------------|---------|-------------|---------|
+| `True` | < 0.05 | PASS | The model has signal: expected of a model that works. Check that it is plausible |
+| `False` | >= 0.05 | WARN | No detectable signal: check the features and the horizon |
 
-Useful lags and leaked future values both HALT, so this gate cannot tell them apart. It never returns
-WARN or SKIP.
+Useful lags and leaked future values both have signal, so this test cannot tell them apart.
+`gate_signal_verification`, which reported signal as HALT, is deprecated since 2.6.0 and is removed in
+3.0.0: `predictive_signal_test(...).to_gate(on_signal="halt")` returns its gate.
 
 ---
 
@@ -120,23 +121,23 @@ be the real persistence forecast, `y[t-h]`.
 
 ## Running Gates in Sequence
 
-Read the signal gate by itself, and put in the report the gates whose HALT means that something is wrong:
+Put in the report the signal test as a gate, under which signal is a pass, and the gates whose HALT
+means that something is wrong:
 
 ```python
 from temporalcv import run_gates
 from temporalcv.gates import (
-    gate_signal_verification,
     gate_suspicious_improvement,
     gate_temporal_boundary,
+    predictive_signal_test,
 )
 
-# 1. Is there signal?
-signal = gate_signal_verification(model, X, y, random_state=0)
-if signal.status == "PASS":
-    print("No detectable signal: check the features before going on")
+# 1. Is there signal? No signal is a WARN
+signal = predictive_signal_test(model, X, y, random_state=0)
 
 # 2. Is the result plausible, and the gap long enough?
 report = run_gates([
+    signal.to_gate(),
     gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),
     gate_temporal_boundary(train[-1], test[0], horizon=1),
 ])
@@ -154,7 +155,7 @@ A report of skipped gates, or of none, has the status `SKIP`: nothing was checke
 
 | Phase | Gates to Run | Why |
 |-------|--------------|-----|
-| **Initial exploration** | `gate_signal_verification` | Did the model learn anything? |
+| **Initial exploration** | `predictive_signal_test` | Did the model learn anything? |
 | **Before CV** | `gate_temporal_boundary` | Verify the gap |
 | **After CV** | `gate_suspicious_improvement` | Is the result plausible? |
 

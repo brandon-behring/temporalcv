@@ -60,7 +60,7 @@ gate then measures the model against a forecast from the series' own past and no
 Check that the baseline is the real persistence forecast, `y[t-h]`, on the same test rows.
 Then leave the features out one at a time: the
 [leakage tutorial](tutorials/leakage_detection.md#finding-the-leaky-feature) shows the code.
-`gate_signal_verification()` does not answer this question, because it HALTs on honest signal too.
+`predictive_signal_test()` does not answer this question, because honest signal is signal too.
 
 ### "A gate gives WARN and says the series depends on values further back"
 
@@ -81,21 +81,23 @@ them before reading any test of their mean.
 
 **Not a problem**: the model has signal, which is expected of a model that works. The gate compares the
 model with itself on shuffled targets; it cannot tell honest signal from leakage. Do not stop a pipeline
-on it.
+on it. The gate is deprecated since 2.6.0 for this reason, and is removed in 3.0.0:
+`predictive_signal_test(model, X, y).to_gate()` gives a gate that passes when the model has signal,
+and `.to_gate(on_signal="halt")` the gate of today.
 
-### "gate_signal_verification can never HALT"
+### "predictive_signal_test can never find signal"
 
-**Problem**: Too few shuffles. The gate warns when this is so.
+**Problem**: Too few shuffles. The test warns when this is so.
 
 **Explanation**:
-- Minimum p-value is `1/(n_shuffles+1)`, and a HALT needs a p-value below `alpha`
+- Minimum p-value is `1/(n_shuffles+1)`, and signal needs a p-value below `alpha`
 - For `alpha=0.05`, use `n_shuffles >= 20`
 - For `alpha=0.01`, use `n_shuffles >= 100`
 
 **Solution**: Use more shuffles:
 ```python
 # Default is 100, which allows p-values down to ~0.01
-result = gate_signal_verification(model, X, y, n_shuffles=100)
+result = predictive_signal_test(model, X, y, n_shuffles=100)
 ```
 
 ### "A gate raises ValueError: X contains NaN values"
@@ -344,17 +346,17 @@ print(f"DM statistic: {result.statistic:.3f} (p={result.pvalue:.3f})")
 
 ## Performance
 
-### "gate_signal_verification is slow"
+### "predictive_signal_test is slow"
 
 **Problem**: Permutation test requires fitting model many times.
 
 **Solution**: Use effect_size method for development, permutation for production:
 ```python
 # Fast development check (heuristic)
-result = gate_signal_verification(model, X, y, method="effect_size")
+result = predictive_signal_test(model, X, y, method="effect_size")
 
 # Rigorous production check (statistical p-value)
-result = gate_signal_verification(model, X, y, method="permutation", n_shuffles=100)
+result = predictive_signal_test(model, X, y, method="permutation", n_shuffles=100)
 ```
 
 ### "Conformal prediction is slow"

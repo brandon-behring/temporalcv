@@ -15,6 +15,11 @@ from temporalcv.bagging import (
 from temporalcv.conformal import AdaptiveConformalPredictor, SplitConformalPredictor
 from temporalcv.gates import gate_signal_verification, gate_synthetic_ar1
 
+# The deprecated gate is tested here until 3.0.0 removes it (#166)
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:gate_signal_verification is deprecated:FutureWarning"
+)
+
 
 class DummyModel:
     """Simple model for testing."""

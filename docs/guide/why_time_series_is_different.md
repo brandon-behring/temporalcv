@@ -145,7 +145,7 @@ if report.status == "HALT":
 | `gate_temporal_boundary` | Is the gap long enough for the horizon? | Gap shorter than `horizon + extra_gap` |
 | `gate_suspicious_improvement` | Is the result too good to be true? | More than 20% better than persistence |
 | `gate_synthetic_ar1` | Does the model beat a bound that no model can beat? | Far below the best possible error on generated data |
-| `gate_signal_verification` | Does the model have signal? | Whenever it does: expected of a model that works |
+| `predictive_signal_test(...).to_gate()` | Does the model have signal? | Never: signal is a PASS, and no signal a WARN |
 
 No gate shows that a pipeline is free of leakage.
 

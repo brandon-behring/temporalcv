@@ -477,7 +477,7 @@ def test_with_random_data():
 Functions that use randomness accept `random_state` parameter:
 
 ```python
-def gate_signal_verification(model, X, y, n_shuffles=100, random_state=None):
+def predictive_signal_test(model, X, y, *, n_shuffles=None, random_state=None):
     """
     Parameters
     ----------

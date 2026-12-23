@@ -17,17 +17,16 @@ Example
 >>> import numpy as np
 >>> from sklearn.linear_model import Ridge
 >>> from temporalcv import run_gates
->>> from temporalcv.gates import gate_signal_verification, gate_suspicious_improvement
+>>> from temporalcv.gates import gate_suspicious_improvement, predictive_signal_test
 >>>
 >>> # A model with genuine predictive power (synthetic, fixed seed)
 >>> rng = np.random.default_rng(0)
 >>> X = rng.standard_normal((120, 3))
 >>> y = X @ np.array([1.0, -0.5, 0.25]) + 0.1 * rng.standard_normal(120)
 >>>
->>> # Signal verification: does the model have predictive power?
->>> result = gate_signal_verification(model=Ridge(), X=X, y=y, random_state=42)
->>> result.status.name  # HALT: the model has signal, honest or leaked
-'HALT'
+>>> # Does the model have predictive power? Signal is expected, honest or leaked
+>>> predictive_signal_test(Ridge(), X, y, random_state=42).has_signal
+True
 >>>
 >>> # The report to stop on: is the gain over the baseline plausible?
 >>> report = run_gates(

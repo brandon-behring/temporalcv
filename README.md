@@ -38,7 +38,7 @@ import numpy as np
 from sklearn.linear_model import Ridge
 
 from temporalcv import WalkForwardCV
-from temporalcv.gates import gate_signal_verification, gate_suspicious_improvement
+from temporalcv.gates import gate_suspicious_improvement, predictive_signal_test
 
 # A persistent series: forecast s[t]. The naive (persistence) forecast is s[t-1].
 rng = np.random.default_rng(0)
@@ -62,8 +62,8 @@ def walk_forward_mae(X):
     return np.mean(model_errors), np.mean(naive_errors)
 
 
-signal_lags = gate_signal_verification(Ridge(), lags, y, random_state=0)
-signal_leaky = gate_signal_verification(Ridge(), leaky, y, random_state=0)
+signal_lags = predictive_signal_test(Ridge(), lags, y, random_state=0).to_gate()
+signal_leaky = predictive_signal_test(Ridge(), leaky, y, random_state=0).to_gate()
 # actuals=y lets the gate estimate what the series' own past predicts
 improvement_lags = gate_suspicious_improvement(*walk_forward_mae(lags), actuals=y)
 improvement_leaky = gate_suspicious_improvement(*walk_forward_mae(leaky), actuals=y)
@@ -73,18 +73,18 @@ for result in (signal_lags, signal_leaky, improvement_lags, improvement_leaky):
 ```
 
 ```text
-[HALT] signal_verification: Permutation test: p=0.0099 < α=0.05 (model has signal)
-[HALT] signal_verification: Permutation test: p=0.0099 < α=0.05 (model has signal)
+[PASS] predictive_signal: Signal present (p=0.0099 < α=0.05)
+[PASS] predictive_signal: Signal present (p=0.0099 < α=0.05)
 [PASS] suspicious_improvement: Improvement 1.5% is reasonable (a forecast from the series' own past is expected to be 1.4% better than persistence)
 [HALT] suspicious_improvement: Model 38.1% better than baseline (max: 21.1%; a forecast from the series' own past is expected to be 1.4% better than persistence)
 ```
 
-Both models carry signal, so the signal gate HALTs on both: it cannot tell a useful lag from
-a leak. The comparison with the naive forecast can.
+Both models carry signal, so the signal test passes both: it cannot tell a useful lag from a
+leak. The comparison with the naive forecast can.
 
 | Gate | HALT means | PASS means |
 |------|------------|------------|
-| `gate_signal_verification` | The model predicts better than it does on shuffled targets. Expected of a model that works; find out where the signal comes from | No detectable signal: check the features |
+| `predictive_signal_test(...).to_gate()` | Never HALTs; no detectable signal is a WARN: check the features | The model predicts better than it does on shuffled targets. Expected of a model that works; find out where the signal comes from |
 | `gate_suspicious_improvement` | An error more than 20% below that of a forecast from the series' own past (which `actuals` lets the gate estimate): look for a leak | The improvement is plausible |
 | `gate_temporal_boundary` | The gap between training and test is shorter than the horizon | The gap is long enough |
 
@@ -176,7 +176,7 @@ if report.status == "HALT":
     raise ValueError(report.summary())
 ```
 
-A report HALTs when any of its gates does. Leave the signal gate out of a report that stops a pipeline: it would stop every model that works.
+A report HALTs when any of its gates does. The signal test can join it as `to_gate()`, which passes on signal. `gate_signal_verification`, which HALTs on signal and so would stop every model that works, is deprecated since 2.6.0 and is removed in 3.0.0.
 
 ### High-Persistence Metrics
 
@@ -212,9 +212,9 @@ MC-SS is not a proper score: a forecast scaled up beyond its best fit scores hig
 ```mermaid
 flowchart TD
     A[Data + Model] --> B[Walk-Forward CV, gap from the horizon]
-    B --> C[Signal gate: does the model carry signal?]
-    C -->|PASS: no signal| D[Check features and horizon]
-    C -->|HALT: signal| E[Improvement and boundary gates]
+    B --> C[Signal test: does the model carry signal?]
+    C -->|no signal| D[Check features and horizon]
+    C -->|signal| E[Improvement and boundary gates]
     E -->|HALT| F[Stop: look for a leak]
     E -->|WARN or PASS| G[Statistical tests against the naive forecast]
 ```

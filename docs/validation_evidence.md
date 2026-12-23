@@ -143,7 +143,7 @@ Tests of the two gates on pipelines built to break them.
 | **Overlapping train and test** | `gate_temporal_boundary` | HALT |
 | **No gap, or a gap below the horizon** | `gate_temporal_boundary` | HALT |
 | **Valid gap** | `gate_temporal_boundary` | PASS |
-| **Features that predict the target strongly** | `gate_signal_verification` | HALT (signal, not a verdict of leakage) |
+| **Features that predict the target strongly** | `predictive_signal_test`; the deprecated `gate_signal_verification` | Signal, not a verdict of leakage: `to_gate()` PASS, and HALT from the deprecated gate |
 
 These tests do not cover thresholds, feature selection or regime labels computed on the full series.
 No gate detects those.
@@ -219,7 +219,7 @@ These are documented limitations, not bugs:
 | Caveat | Location | Mitigation |
 |--------|----------|------------|
 | Conformal coverage is approximate for time series | `conformal.py` | Documented in docstring |
-| `gate_signal_verification` HALT is expected for valid models | `gates.py` | Interpretation guide in docstring |
+| Signal from `predictive_signal_test` is expected for valid models | `gates.py` | Interpretation guide in docstring; `gate_signal_verification`, which HALTs on it, is deprecated |
 
 ---
 

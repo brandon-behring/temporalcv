@@ -339,7 +339,7 @@ df['sector_mean'] = (
 | #7 center=True rolling | `gate_suspicious_improvement`, when the leak is large | HALT or WARN |
 | #8 GroupBy with test data | None: compute on the training data | — |
 
-`gate_signal_verification` is not in this table. It HALTs whenever the model has signal, with or
+`predictive_signal_test` is not in this table. It finds signal whenever the model has some, with or
 without a leak.
 
 ## Running All Gates

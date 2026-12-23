@@ -18,9 +18,9 @@ from temporalcv.cv import WalkForwardCV
 from temporalcv.gates import (
     GateResult,
     GateStatus,
-    gate_signal_verification,
     gate_suspicious_improvement,
     gate_temporal_boundary,
+    predictive_signal_test,
     run_gates,
 )
 
@@ -67,7 +67,9 @@ class TestFullValidationPipeline:
 
         # Run all gates
         gate_results = [
-            gate_signal_verification(model, X, y, n_shuffles=3, random_state=42),
+            predictive_signal_test(model, X, y, n_shuffles=3, random_state=42).to_gate(
+                on_signal="halt"
+            ),
             gate_suspicious_improvement(
                 model_metric=1.05,  # Worse than baseline
                 baseline_metric=1.0,
@@ -99,7 +101,7 @@ class TestFullValidationPipeline:
 
         # Run shuffled target gate (should catch leakage)
         gate_results = [
-            gate_signal_verification(
+            predictive_signal_test(
                 model,
                 X,
                 y,
@@ -107,7 +109,7 @@ class TestFullValidationPipeline:
                 threshold=0.05,
                 method="effect_size",  # Use effect_size mode for this test
                 random_state=42,
-            ),
+            ).to_gate(on_signal="halt"),
         ]
 
         report = run_gates(gate_results)
@@ -295,9 +297,9 @@ class TestSyntheticDataValidation:
         model = SimpleLSModel()
 
         # This should pass - legitimate temporal model
-        shuffled_result = gate_signal_verification(
+        shuffled_result = predictive_signal_test(
             model, X, y, n_shuffles=5, threshold=0.05, random_state=42
-        )
+        ).to_gate(on_signal="halt")
 
         # Might trigger warn/halt due to strong lag relationship
         # but shouldn't be a definitive "leakage" - it's legitimate

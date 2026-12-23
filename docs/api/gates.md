@@ -8,7 +8,7 @@ Checks that return HALT, WARN, PASS or SKIP, and a report that combines them.
 
 | Question | Gate |
 |----------|------|
-| Does the model carry signal at all? | `predictive_signal_test` (`has_signal`), or `gate_signal_verification` (a HALT means yes) |
+| Does the model carry signal at all? | `predictive_signal_test`: `has_signal`, and `to_gate()` for a report |
 | Is the result too good to be true? | `gate_suspicious_improvement`, against persistence |
 | Is the gap long enough for the horizon? | `gate_temporal_boundary` |
 | Does the model beat a bound that no model can beat? | `gate_synthetic_ar1` |
@@ -19,9 +19,10 @@ Checks that return HALT, WARN, PASS or SKIP, and a report that combines them.
   - The smallest p-value is 1/11 ≈ 0.09, so the gate can never HALT at `alpha=0.05`; it warns
   - Use at least 20 at `alpha=0.05` and at least 100 at `alpha=0.01`
 
-- **Stopping a pipeline when `gate_signal_verification` HALTs**
-  - It HALTs on every model that works
-  - Use it to ask where the signal comes from; stop on the other gates
+- **Stopping a pipeline on signal**
+  - A model that works has signal: `predictive_signal_test(...).to_gate(on_signal="halt")`, like
+    the deprecated `gate_signal_verification`, HALTs on every model that works
+  - Use the finding to ask where the signal comes from; stop on the other gates
   - To put the signal test in a report, use `predictive_signal_test(...).to_gate()`: there, signal
     is PASS
 
@@ -43,7 +44,7 @@ Validation gate status enumeration.
 
 | Value | Meaning |
 |-------|---------|
-| `HALT` | Needs an explanation before going on. From the signal gate: the model has signal |
+| `HALT` | Needs an explanation before going on |
 | `WARN` | Caution - continue but verify |
 | `PASS` | The check found nothing. Not clearance to deploy |
 | `SKIP` | Insufficient data to run gate |
@@ -101,104 +102,19 @@ class ValidationReport:
 
 ## Gate Functions
 
-### `gate_signal_verification`
+### `predictive_signal_test`
 
-**Does the model have signal?** The gate compares the model's walk-forward MAE with the MAE it gets
-when the target is shuffled.
+**Does the model have signal?** The test compares the model's walk-forward MAE with the MAE it gets
+when the target is shuffled, and returns a `SignalTestResult`: `has_signal` is the finding, and
+`to_gate()` turns it into a gate for a report, under which signal is a pass. Added in 2.5.0.
 
-- **HALT**: the model has signal. This is expected of a model that works, and is *not* evidence of
-  leakage by itself. Check that the result is plausible with `gate_suspicious_improvement` against
-  persistence.
-- **PASS**: no detectable signal. Check the features and the horizon.
-
-This gate never returns WARN or SKIP.
+- **Signal**: expected of a model that works, and *not* evidence of leakage by itself. Check that
+  the result is plausible with `gate_suspicious_improvement` against persistence.
+- **No signal**: check the features and the horizon.
 
 Every fit is made on a fresh copy of `model` (`sklearn.base.clone`, or `copy.deepcopy` for an object
 without `get_params`): the object you pass is not fitted. Through 2.4.1 a model that `clone` refused
 was fitted in place, 33 times for 10 shuffles.
-
-```python
-def gate_signal_verification(
-    model: SupportsFitPredict,
-    X: ArrayLike,
-    y: ArrayLike,
-    n_shuffles: Optional[int] = None,
-    threshold: float = 0.05,
-    n_cv_splits: int = 3,
-    permutation: Literal["iid", "block"] = "block",
-    block_size: Union[int, Literal["auto"]] = "auto",
-    random_state: Optional[int] = None,
-    *,
-    method: Literal["effect_size", "permutation"] = "permutation",
-    alpha: float = 0.05,
-    strict: bool = False,
-    # Bootstrap CI parameters
-    bootstrap_ci: bool = False,
-    n_bootstrap: int = 100,
-    bootstrap_alpha: float = 0.05,
-    bootstrap_block_length: Union[int, Literal["auto"]] = "auto",
-) -> GateResult
-```
-
-**Parameters**:
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `model` | `SupportsFitPredict` | required | Model with `fit(X, y)` and `predict(X)` methods |
-| `X` | `ArrayLike` | required | Feature matrix (n_samples, n_features) |
-| `y` | `ArrayLike` | required | Target vector (n_samples,) |
-| `n_shuffles` | `int` | `None` | Number of shuffles. Defaults to 100 for permutation mode, 5 for effect_size mode |
-| `threshold` | `float` | `0.05` | Maximum allowed improvement ratio (effect_size mode only) |
-| `n_cv_splits` | `int` | `3` | Number of CV splits for evaluation |
-| `permutation` | `str` | `"block"` | Shuffle type: "iid" (random) or "block" (preserves autocorrelation) |
-| `block_size` | `int\|"auto"` | `"auto"` | Block size for block permutation |
-| `random_state` | `int` | `None` | Random seed for reproducibility |
-| `method` | `str` | `"permutation"` | Decision method: "permutation" (p-value) or "effect_size" (improvement ratio) |
-| `alpha` | `float` | `0.05` | Significance level for permutation mode (HALT if p < alpha) |
-| `strict` | `bool` | `False` | In permutation mode, use at least 199 shuffles (smallest p-value 0.005) |
-| `bootstrap_ci` | `bool` | `False` | Enable block bootstrap confidence intervals |
-| `n_bootstrap` | `int` | `100` | Number of bootstrap replications |
-| `bootstrap_alpha` | `float` | `0.05` | Significance level for CI (0.05 = 95% CI) |
-| `bootstrap_block_length` | `int\|"auto"\|"politis_white"` | `"auto"` | Block length for MBB; "auto" is floor(n^(1/3)), "politis_white" estimates it from the errors |
-
-**Methods**:
-
-| Method | `metric_value` | HALT condition |
-|--------|----------------|----------------|
-| `"permutation"` | p-value | `pvalue < alpha` |
-| `"effect_size"` | improvement ratio | `improvement > threshold` |
-
-**Important**: For permutation mode, keep `n_shuffles >= 100`, the default. The smallest achievable p-value is 1/(n_shuffles+1), so below 20 shuffles at `alpha=0.05` the gate can never HALT, and it warns.
-
-**Returns**: `GateResult` with status HALT if the model beats the shuffled baseline, else PASS
-
-**Details dict**:
-- `mae_real`: MAE on real target
-- `mae_shuffled_avg`: Mean MAE on shuffled targets
-- `mae_shuffled_all`: List of all shuffled MAEs
-- `n_shuffles`: Number of shuffles performed
-- `improvement_ratio`: 1 - mae_real/mae_shuffled_avg
-- `pvalue`: permutation p-value, `(1 + k) / (1 + n_shuffles)`; computed in both modes
-- `signal_detected`: `True` when the gate HALTs (added in 2.5.0)
-- `interpretation`: what the finding means and what to check next (added in 2.5.0)
-
-**Additional fields when `bootstrap_ci=True`**:
-- `ci_lower`: Lower bound of confidence interval for MAE
-- `ci_upper`: Upper bound of confidence interval for MAE
-- `ci_alpha`: Significance level used (e.g., 0.05)
-- `bootstrap_std`: Bootstrap standard error
-- `n_bootstrap`: Number of bootstrap samples
-- `bootstrap_block_length`: Block length used
-
----
-
-### `predictive_signal_test`
-
-**The same test, returned as a finding.** `gate_signal_verification` reports signal as HALT, so a
-report that contains it is HALT for every model that works. `predictive_signal_test` runs the same
-computation with the same arguments and returns a `SignalTestResult`: `has_signal` is the finding,
-and `to_gate()` turns it into a gate under which signal is a pass. Added in 2.5.0;
-`gate_signal_verification` is unchanged.
 
 ```python
 def predictive_signal_test(
@@ -222,7 +138,37 @@ def predictive_signal_test(
 ) -> SignalTestResult
 ```
 
-The parameters are those of `gate_signal_verification`. Everything after `y` is keyword-only.
+**Parameters** (everything after `y` is keyword-only):
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `model` | `SupportsFitPredict` | required | Model with `fit(X, y)` and `predict(X)` methods |
+| `X` | `ArrayLike` | required | Feature matrix (n_samples, n_features) |
+| `y` | `ArrayLike` | required | Target vector (n_samples,) |
+| `n_shuffles` | `int` | `None` | Number of shuffles. Defaults to 100 for permutation mode, 5 for effect_size mode |
+| `threshold` | `float` | `0.05` | Improvement ratio above which the model has signal (effect_size mode only) |
+| `n_cv_splits` | `int` | `3` | Number of CV splits for evaluation |
+| `permutation` | `str` | `"block"` | Shuffle type: "iid" (random) or "block" (preserves autocorrelation) |
+| `block_size` | `int\|"auto"` | `"auto"` | Block size for block permutation |
+| `random_state` | `int` | `None` | Random seed for reproducibility |
+| `method` | `str` | `"permutation"` | Decision method: "permutation" (p-value) or "effect_size" (improvement ratio) |
+| `alpha` | `float` | `0.05` | Significance level for permutation mode (signal if p < alpha) |
+| `strict` | `bool` | `False` | In permutation mode, use at least 199 shuffles (smallest p-value 0.005) |
+| `bootstrap_ci` | `bool` | `False` | Enable block bootstrap confidence intervals |
+| `n_bootstrap` | `int` | `100` | Number of bootstrap replications |
+| `bootstrap_alpha` | `float` | `0.05` | Significance level for CI (0.05 = 95% CI) |
+| `bootstrap_block_length` | `int\|"auto"\|"politis_white"` | `"auto"` | Block length for MBB; "auto" is floor(n^(1/3)), "politis_white" estimates it from the errors |
+
+**Methods**:
+
+| Method | Statistic | Signal when |
+|--------|-----------|-------------|
+| `"permutation"` | p-value | `pvalue < alpha` |
+| `"effect_size"` | improvement ratio | `improvement_ratio > threshold` |
+
+**Important**: For permutation mode, keep `n_shuffles >= 100`, the default. The smallest achievable
+p-value is 1/(n_shuffles+1), so below 20 shuffles at `alpha=0.05` the test can never find signal,
+and it warns.
 
 **`SignalTestResult`**:
 
@@ -232,9 +178,27 @@ The parameters are those of `gate_signal_verification`. Everything after `y` is 
 | `pvalue` | `(1 + k) / (1 + n_shuffles)`, with `k` the shuffles on which the model did at least as well |
 | `improvement_ratio` | `1 - mae_model / mae_shuffled` |
 | `mae_model`, `mae_shuffled` | Walk-forward MAE on the target, and its mean over the shuffled targets |
-| `method`, `alpha`, `threshold`, `n_shuffles` | The rule and its settings |
-| `details` | The `details` of the gate |
+| `method`, `alpha`, `threshold`, `n_shuffles` | The rule and its settings; `n_shuffles` is the number run |
+| `details` | Every other quantity, listed below |
 | `interpretation` | Property: what the finding means and what to check next |
+
+**`details`**:
+- `mae_real`: MAE on real target
+- `mae_shuffled_avg`: Mean MAE on shuffled targets
+- `mae_shuffled_all`: List of all shuffled MAEs
+- `n_shuffles`: Number of shuffles performed
+- `improvement_ratio`: 1 - mae_real/mae_shuffled_avg
+- `pvalue`: permutation p-value, `(1 + k) / (1 + n_shuffles)`; computed in both modes
+- `signal_detected`: `has_signal`
+- `interpretation`: what the finding means and what to check next
+
+**Additional fields when `bootstrap_ci=True`**:
+- `ci_lower`: Lower bound of confidence interval for MAE
+- `ci_upper`: Upper bound of confidence interval for MAE
+- `ci_alpha`: Significance level used (e.g., 0.05)
+- `bootstrap_std`: Bootstrap standard error
+- `n_bootstrap`: Number of bootstrap samples
+- `bootstrap_block_length`: Block length used
 
 **`to_gate(on_signal="pass")`**:
 
@@ -243,9 +207,11 @@ The parameters are those of `gate_signal_verification`. Everything after `y` is 
 | `"pass"` (default) | `predictive_signal` | PASS | WARN |
 | `"halt"` | `signal_verification` | HALT | PASS |
 
-`"halt"` gives exactly what `gate_signal_verification` returns. Under `"pass"`, no signal is WARN
-and not HALT: a test with few shuffles or little data can miss signal that is there, and a model
-without signal is of no use but leaks nothing.
+`metric_value` and `threshold` of the gate are the p-value and `alpha` in permutation mode, the
+improvement ratio and `threshold` in effect-size mode. Under `"pass"`, no signal is WARN and not
+HALT: a test with few shuffles or little data can miss signal that is there, and a model without
+signal is of no use but leaks nothing. `"halt"` gives exactly what the deprecated
+`gate_signal_verification` returns.
 
 The test cannot tell a model that works from a model that sees the future: both have signal. The
 second gate below does that.
@@ -288,7 +254,44 @@ clean    has_signal=True  p=0.01  report=PASS
 leaking  has_signal=True  p=0.01  report=HALT
 ```
 
-With `gate_signal_verification` in the report, both reports are HALT.
+With `to_gate(on_signal="halt")` in the report, as with the deprecated
+`gate_signal_verification`, both reports are HALT.
+
+---
+
+### `gate_signal_verification` (deprecated)
+
+Deprecated since 2.6.0, and removed in 3.0.0 (ADR 0003, decision 6). It warns with
+`FutureWarning`; its results do not change.
+
+`predictive_signal_test(model, X, y, ...).to_gate(on_signal="halt")` returns the same gate: HALT
+when the model has signal, PASS when it has none, never WARN or SKIP. Pass the arguments after `y`
+by keyword. `.to_gate()` returns a gate that passes when the model has signal. A HALT from this gate
+is expected of a model that works, which is why it is deprecated: a report that contains it is HALT
+for every model that works.
+
+```python
+def gate_signal_verification(
+    model: SupportsFitPredict,
+    X: ArrayLike,
+    y: ArrayLike,
+    n_shuffles: Optional[int] = None,
+    threshold: float = 0.05,
+    n_cv_splits: int = 3,
+    permutation: Literal["iid", "block"] = "block",
+    block_size: Union[int, Literal["auto"]] = "auto",
+    random_state: Optional[int] = None,
+    *,
+    method: Literal["effect_size", "permutation"] = "permutation",
+    alpha: float = 0.05,
+    strict: bool = False,
+    # Bootstrap CI parameters
+    bootstrap_ci: bool = False,
+    n_bootstrap: int = 100,
+    bootstrap_alpha: float = 0.05,
+    bootstrap_block_length: Union[int, Literal["auto"]] = "auto",
+) -> GateResult
+```
 
 ---
 
@@ -871,12 +874,12 @@ Gates that support `bootstrap_ci=True` provide uncertainty quantification for th
 ### Usage Example
 
 ```python
-from temporalcv.gates import gate_signal_verification
+from temporalcv.gates import predictive_signal_test
 
-result = gate_signal_verification(
-    model=my_model,
-    X=X_train,
-    y=y_train,
+found = predictive_signal_test(
+    my_model,
+    X_train,
+    y_train,
     bootstrap_ci=True,
     n_bootstrap=200,
     bootstrap_alpha=0.05,  # 95% CI
@@ -884,9 +887,9 @@ result = gate_signal_verification(
 )
 
 # Access CI from details
-print(f"MAE: {result.details['mae_real']:.3f}")
-print(f"95% CI: [{result.details['ci_lower']:.3f}, {result.details['ci_upper']:.3f}]")
-print(f"SE: {result.details['bootstrap_std']:.3f}")
+print(f"MAE: {found.mae_model:.3f}")
+print(f"95% CI: [{found.details['ci_lower']:.3f}, {found.details['ci_upper']:.3f}]")
+print(f"SE: {found.details['bootstrap_std']:.3f}")
 ```
 
 ### When to Use

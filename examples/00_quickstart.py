@@ -21,7 +21,7 @@ import numpy as np
 from sklearn.linear_model import Ridge
 
 from temporalcv.cv import WalkForwardCV
-from temporalcv.gates import gate_signal_verification, gate_suspicious_improvement, run_gates
+from temporalcv.gates import gate_suspicious_improvement, predictive_signal_test, run_gates
 from temporalcv.viz import apply_tufte_style
 
 # Generate simple time series data
@@ -53,9 +53,9 @@ print(f"\nModel MAE: {model_mae:.4f}")
 print(f"Baseline MAE: {baseline_mae:.4f}")
 print(f"Improvement: {(1 - model_mae / baseline_mae) * 100:.1f}%")
 
-# Step 3: Does the model have signal? A HALT says yes: expected of a model that works
+# Step 3: Does the model have signal? A PASS says yes: expected of a model that works
 print("\n--- Signal ---")
-print(gate_signal_verification(model, X, y, random_state=42))
+print(predictive_signal_test(model, X, y, random_state=42).to_gate())
 
 # Step 4: Is the result too good to be true? This is the report to stop on
 print("\n--- Validation Gates ---")

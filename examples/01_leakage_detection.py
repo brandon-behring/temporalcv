@@ -14,8 +14,8 @@ centred rolling mean, which averages values from after the forecast is made.
 
 Key Insight
 -----------
-A model that works beats a shuffled target, so a HALT from
-``gate_signal_verification`` is expected: it asks where the signal comes from.
+A model that works beats a shuffled target, so ``predictive_signal_test`` is
+expected to find signal: the finding asks where the signal comes from.
 On a persistent series, an improvement over persistence that is too large is
 the symptom of a leak, and ``gate_suspicious_improvement`` checks for it.
 
@@ -44,8 +44,8 @@ from sklearn.linear_model import Ridge
 
 from temporalcv import WalkForwardCV
 from temporalcv.gates import (
-    gate_signal_verification,
     gate_suspicious_improvement,
+    predictive_signal_test,
     run_gates,
 )
 
@@ -197,7 +197,7 @@ def walk_forward_mae(X: np.ndarray, y: np.ndarray) -> tuple[float, float]:
 
 
 def demonstrate_leakage_detection():
-    """Run the signal gate and the improvement gate on honest and leaky features."""
+    """Run the signal test and the improvement gate on honest and leaky features."""
     print("=" * 70)
     print("TEMPORALCV: What the Shuffled Target Test Can and Cannot Tell You")
     print("=" * 70)
@@ -216,9 +216,9 @@ def demonstrate_leakage_detection():
     print("CHECK 1: Does the model have signal? (shuffled target)")
     print("=" * 70)
     for name, (X, y) in feature_sets.items():
-        result = gate_signal_verification(Ridge(alpha=1.0), X, y, random_state=42)
-        print(f"{name:>7}: {result}")
-    print("\nBoth HALT: both models have signal. This check cannot tell them apart.")
+        found = predictive_signal_test(Ridge(alpha=1.0), X, y, random_state=42)
+        print(f"{name:>7}: {found.to_gate()}")
+    print("\nBoth have signal. This check cannot tell them apart.")
 
     print("\n" + "=" * 70)
     print("CHECK 2: Is the result too good to be true? (against persistence)")
@@ -237,9 +237,9 @@ def demonstrate_leakage_detection():
     print("=" * 70)
     print(
         """
-1. A HALT from the shuffled target test means that the model has signal.
-   - It is expected of a model that works, and is not a verdict of leakage.
-   - A PASS is the result to worry about: the model learned nothing.
+1. The shuffled target test says whether the model has signal.
+   - Signal is expected of a model that works, and is not a verdict of leakage.
+   - No signal (WARN) is the result to worry about: the model learned nothing.
 
 2. Compare with persistence, y[t-1], on the same walk-forward test rows.
    - More than 20% better on a persistent series needs an explanation.
