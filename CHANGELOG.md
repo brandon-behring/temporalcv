@@ -326,9 +326,10 @@ For the three tests delegated to arch, the scripts and their outputs are in
   twelve modules that no top-level name of 3.0.0 needs (`bagging`, `changepoint`, `diagnostics`,
   `guardrails`, `inference`, `lag_selection`, `metrics`, `persistence`, `regimes`, `simulators`,
   `stationarity` and `validators`) load when they are first used, as `temporalcv.metrics` or
-  through an import; `dir(temporalcv)` still lists them. `import temporalcv` now loads 14 of the
-  package's modules where it loaded 44, without statsmodels and patsy; on the machine where it was
-  measured it took 1.13 s where it took 1.42 s (median of five runs of `python -X importtime`).
+  through an import; `dir(temporalcv)` still lists them. `import temporalcv` now loads 15 of the
+  package's modules where 2.5.0 loaded 43, without statsmodels and patsy; on the machine where it
+  was measured it took 0.97 s where 2.5.0 took 1.24 s (median of five runs of
+  `python -X importtime`, with the bytecode cached).
 
 ### Deprecated
 
