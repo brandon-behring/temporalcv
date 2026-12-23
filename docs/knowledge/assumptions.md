@@ -119,7 +119,7 @@ These assumptions apply across all modules:
 | Assumption | Required For | Violation Consequence | Validation |
 |------------|--------------|----------------------|------------|
 | n_up ≥ 10, n_down ≥ 10 | Reliable estimates | High variance | Check `is_reliable` property |
-| Threshold from training | No leakage | Optimistic MC-SS | Pass explicit threshold |
+| Threshold from training | No leakage | Optimistic MC-SS | Pass explicit threshold; without one, a `FutureWarning` since 2.6.0, and required from 3.0.0 |
 | Same-length arrays | Paired comparison | Cannot compute | Raises `ValueError` |
 
 ---

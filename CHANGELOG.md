@@ -298,6 +298,17 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Deprecated
 
+- **`compute_move_conditional_metrics` and `mc_skill_score` warn when called without `threshold`,
+  which 3.0.0 requires; `threshold_percentile` warns and will be removed in 3.0.0**
+  ([#153](https://github.com/brandon-behring/temporalcv/issues/153); audit of 2026-12-08, 05
+  CVG-11). Without a threshold, both took it from the actuals they score, the 70th percentile of
+  their absolute values, so which rows count as moves depended on the outcomes being evaluated:
+  the largest 30% of them, however volatile the test period. A `FutureWarning` now names the fix,
+  `threshold=compute_move_threshold(train_actuals)`, and points at the caller's line; the results
+  are those of 2.5.0. `threshold_percentile`, given at all, warns too: beside a `threshold` it has
+  no effect, as in 2.5.0. The library, its examples, notebooks and documentation pages pass a
+  threshold.
+  ADR 0003 is amended to list both changes for 3.0.0.
 - **`BootstrapUncertainty(n_bootstrap=...)` and `BootstrapUncertainty(random_state=...)` warn with
   `FutureWarning` and will be removed in 3.0.0** ([#129](https://github.com/brandon-behring/temporalcv/issues/129)). The bounds are ranks of the calibration
   residuals (see Fixed), so neither argument has an effect. Any value passed warns, `None` included,

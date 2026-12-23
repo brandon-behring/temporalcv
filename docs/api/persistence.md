@@ -169,7 +169,7 @@ def compute_move_conditional_metrics(
     predictions: np.ndarray,
     actuals: np.ndarray,
     threshold: Optional[float] = None,
-    threshold_percentile: float = 70.0,
+    threshold_percentile: float = ...,  # deprecated; 70 when not given
     target_mode: Literal["change", "level"] = "change",
 ) -> MoveConditionalResult
 ```
@@ -180,8 +180,8 @@ def compute_move_conditional_metrics(
 |-----------|------|---------|-------------|
 | `predictions` | `np.ndarray` | required | Predicted changes |
 | `actuals` | `np.ndarray` | required | Actual changes |
-| `threshold` | `float` | `None` | Pre-computed threshold (recommended) |
-| `threshold_percentile` | `float` | `70.0` | Percentile if computing from data |
+| `threshold` | `float` | `None` | Move threshold computed on the training data with `compute_move_threshold`. `None` computes it from the `actuals` being scored, with a `FutureWarning` since 2.6.0: which rows count as moves then depends on the outcomes evaluated. Required from 3.0.0 |
+| `threshold_percentile` | `float` | not given | Deprecated in 2.6.0: the percentile of `|actuals|` taken when `threshold` is `None`, 70 when not given. Passing it issues a `FutureWarning`, also beside a `threshold`, where it has no effect. Removed in 3.0.0 |
 | `target_mode` | `str` | `"change"` | What the data are. `"level"` raises: difference the levels first |
 
 **Returns**: `MoveConditionalResult`
@@ -189,6 +189,10 @@ def compute_move_conditional_metrics(
 **Raises**: `ValueError` if an array is not one-dimensional, is empty or contains NaN, if the
 two differ in length, or if `target_mode` is `"level"` or unknown. (Until 2.4.1 an empty input
 returned a result whose fields were NaN.) A given threshold is checked as in `classify_moves`.
+
+**Warns**: `FutureWarning` if `threshold` is `None` or `threshold_percentile` is given
+([#153](https://github.com/brandon-behring/temporalcv/issues/153)). `mc_skill_score` in
+`temporalcv.metrics` warns in the same cases.
 
 **MC-SS Formula**:
 ```
