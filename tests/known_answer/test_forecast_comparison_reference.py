@@ -580,7 +580,7 @@ class TestClarkWestLoss:
         y = np.linspace(0.0, 1.0, 40)
         pred = np.zeros(40)
 
-        with pytest.warns(UserWarning, match="zero or negative variance"):
+        with pytest.warns(UserWarning, match="CW test variance is zero"):
             result = cw_test(y, y, pred, pred, h=1)
 
         assert result.harvey_adjusted is False

@@ -171,13 +171,13 @@ The CW test adjusts the DM test for the bias caused by estimating extra paramete
 | `pvalue` | `float` | P-value for the test |
 | `h` | `int` | Forecast horizon used |
 | `n` | `int` | Number of observations |
-| `loss` | `str` | Loss function ("squared" or "absolute") |
+| `loss` | `str` | Loss function ("squared", the only one supported) |
 | `alternative` | `str` | Alternative hypothesis |
 | `harvey_adjusted` | `bool` | Whether Harvey correction was applied |
 | `mean_loss_diff` | `float` | Mean unadjusted loss differential E[d_t] |
 | `mean_loss_diff_adjusted` | `float` | Mean adjusted loss differential E[d*_t] |
 | `adjustment_magnitude` | `float` | Mean of (ŷ_r - ŷ_u)² — noise removed |
-| `variance_method` | `str` | "hac" or "self_normalized" |
+| `variance_method` | `str` | "hac", "self_normalized" or "clark_west" |
 
 **Properties:**
 
@@ -599,7 +599,7 @@ def cw_test(
     loss: Literal["squared"] = "squared",
     alternative: Literal["two-sided", "less", "greater"] = "two-sided",
     harvey_correction: bool = True,
-    variance_method: Literal["hac", "self_normalized"] = "hac",
+    variance_method: Literal["hac", "self_normalized", "clark_west"] = "hac",
 ) -> CWTestResult
 ```
 
@@ -611,11 +611,11 @@ def cw_test(
 | `errors_restricted` | `np.ndarray` | required | Errors from restricted model (nested) |
 | `predictions_unrestricted` | `np.ndarray` | required | Forecasts from unrestricted model |
 | `predictions_restricted` | `np.ndarray` | required | Forecasts from restricted model |
-| `h` | `int` | `1` | Forecast horizon |
+| `h` | `int` | `1` | Forecast horizon, a whole number from 1 to `n − 1`, checked under every variance method. It sets the lags of the `"hac"` and `"clark_west"` variances and, under `"hac"`, the small-sample factor |
 | `loss` | `str` | `"squared"` | Loss function. Only `"squared"` is supported: the Clark–West adjustment is derived for squared error, and `"absolute"` raises `ValueError` |
 | `alternative` | `str` | `"two-sided"` | Alternative hypothesis |
-| `harvey_correction` | `bool` | `True` | Small-sample adjustment |
-| `variance_method` | `str` | `"hac"` | Variance estimation method |
+| `harvey_correction` | `bool` | `True` | The factor of Harvey, Leybourne and Newbold (1997) at `h > 1`, with `variance_method="hac"` only |
+| `variance_method` | `str` | `"hac"` | `"hac"`: the variance of `dm_test`. `"self_normalized"`: bandwidth-free, with the critical values of the self-normalized statistic, as in `dm_test` (two-sided from Lobato 2001, one-sided and in the far tail from recorded simulations, the p-value interpolated). `"clark_west"`: the estimator of Clark and West (2007), for replicating their results (below) |
 
 **Returns**: `CWTestResult`
 
@@ -626,6 +626,39 @@ d*_t = d_t - (ŷ_restricted - ŷ_unrestricted)²
 ```
 
 The term `(ŷ_r - ŷ_u)²` captures the noise cost of estimating extra parameters with true value zero.
+
+**The variance of the mean adjusted differential** (`c` its centred values):
+
+| `variance_method` | `h = 1` | `h > 1` | Small-sample factor | Critical values |
+|---|---|---|---|---|
+| `"hac"` (default) | `Σc² / n²` | autocovariances up to lag `h − 1`, weight one, divisor `n`, as in `dm_test`, their sum over `n`; Bartlett weights `1 − k/h`, with a warning, if that sum is not positive | at `h > 1`, unless `harvey_correction=False` | normal |
+| `"clark_west"` | `Σc² / (n(n − 1))`: the t-statistic of a regression on a constant (Clark and West 2007, section 2) | Newey and West (1987) with `L = ⌊1.5h⌋` lags (at most `n − 1`), lag `j` weighted `1 − j/(L + 1)` (section 5): `long_run_covariance(d, bandwidth=L)[0, 0] / n` | none | normal |
+| `"self_normalized"` | self-normalizer | self-normalizer | none | that of the self-normalized statistic, as in `dm_test` |
+
+Rejection rates when the hypothesis holds, one-sided at 5%, on the design of [#175](https://github.com/brandon-behring/temporalcv/issues/175) (2,000 samples; script and outputs in `docs/audits/evidence_2.6.0/cw_test/`):
+
+| `h` | forecasts | 2.5.0 | `"hac"` | `"clark_west"` |
+|---:|---:|---:|---:|---:|
+| 4 | 100 | 0.080 | 0.049 | 0.075 |
+| 4 | 400 | 0.073 | 0.042 | 0.059 |
+| 8 | 100 | 0.068 | 0.049 | 0.078 |
+| 8 | 400 | 0.065 | 0.036 | 0.059 |
+
+On the DGP 2 of Clark and West (80 observations in each regression, `h = 4`, 10,000 samples),
+`"clark_west"` rejects at nominal 0.10 in 0.150, 0.110, 0.103 and 0.096 of samples with P = 40, 80,
+120 and 160 (37, 77, 117 and 157 forecasts), where their Table 6 reports 0.156, 0.118, 0.106 and
+0.105. Their bandwidth `1.5h` is read as Newey and West's number of lags, a whole number: at the
+even horizons of their tables `L = 1.5h`, and at an odd horizon the integer part keeps the
+estimate from going negative. Reading it as weights `1 − j/(1.5h)` instead changes no rate by
+more than 0.006. With few forecasts the default rejects too often as well: on DGP 2 with P = 40,
+in 0.072 of samples at 5% and 0.123 at 10%.
+
+**Changed in 2.6.0** ([#175](https://github.com/brandon-behring/temporalcv/issues/175), [#179](https://github.com/brandon-behring/temporalcv/issues/179)): the default variance at `h > 1` is that of `dm_test`;
+2.5.0 weighted the autocovariances `1 − k/h` with divisors `n − k`. The errors and forecasts are
+divided by a power of two before any square, the mean is removed in two passes, and an adjusted
+differential that does not vary beyond the precision of its inputs has zero variance, as in
+`dm_test`: a constant differential of −0.18 gave −3.55e16 with p = 0, and now warns and returns
+`nan` with p = 1. Infinite inputs raise `ValueError`, and `h` must be a whole number below `n`.
 
 **Example: Comparing AR(2) vs AR(1)**:
 
@@ -652,7 +685,7 @@ print(f"DM p-value: {dm_result.pvalue:.4f} (may be biased for nested models)")
 print(f"CW p-value: {result.pvalue:.4f} (corrected)")
 ```
 
-**Key Insight**: When predictions are identical (zero adjustment), CW equals DM. For nested models with extra parameters, CW removes the bias that makes the unrestricted model appear worse.
+**Key Insight**: With equal forecasts the adjustment is zero, and under `"hac"` the statistic is that of `dm_test`: of `dm_test(..., harvey_correction=False)` at `h = 1`, and with the factor at `h > 1`. The p-values of `cw_test` come from the normal distribution under `"hac"` and `"clark_west"` and from Lobato's (2001) under `"self_normalized"`; those of `dm_test` come from Student's t when `harvey_correction` is true. For nested models with extra parameters, CW removes the bias that makes the unrestricted model appear worse.
 
 **Reference**: Clark, T.E. & West, K.D. (2007). *Approximately normal tests for equal predictive accuracy in nested models*. Journal of Econometrics 138(1), 291-311.
 
@@ -688,9 +721,9 @@ The two are not equal:
 | Value on the series above, `m = 3` | 0.012220 | 0.012187 |
 | Default number of lags | `floor(4 · (n/100)^(2/9))`, at least 1 | the `"newey_west"` rule of `optimal_bandwidth` |
 
-`cw_test` keeps using the first estimator internally through 2.x, and raises no warning.
-`dm_test` and `compute_dm_influence` used it through 2.5.0; since 2.6.0 they use the variance
-described under [`dm_test`](#dm_test), which is neither.
+`dm_test`, `cw_test` and `compute_dm_influence` used the first estimator through 2.5.0; since
+2.6.0 they use the variance described under [`dm_test`](#dm_test), which is neither. `cw_test`
+also offers the estimator of Clark and West (2007) as `variance_method="clark_west"`.
 `reality_check_test` and `spa_test` used it through 2.5.0; they are delegated to arch now and
 use neither.
 

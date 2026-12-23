@@ -62,6 +62,19 @@ For the three tests delegated to arch, the scripts and their outputs are in
   81.8% against 74.0% with 200 rows, and in 89.5% against 84.0% with 800. The
   default stays `"auto"`, `floor(n ** (1/3))`, until a major version.
 
+- **`cw_test(variance_method="clark_west")`**, the variance that Clark and West (2007) used, for
+  replicating their results ([#175](https://github.com/brandon-behring/temporalcv/issues/175)). At `h = 1` the variance of the mean is the sum of squares over
+  `n (n - 1)`, which makes the statistic the t-statistic of a regression on a constant (their
+  section 2). At `h > 1` Newey and West (1987) with `L = floor(1.5h)` lags (at most `n - 1`), lag
+  `j` weighted `1 - j/(L + 1)`, without the small-sample factor:
+  `long_run_covariance(d, bandwidth=L)[0, 0] / n`.
+  At an odd horizon `1.5h` is not a whole number, and the integer part keeps the estimate from going
+  negative. On their DGP 2 (80 observations in each regression, `h = 4`, 10,000 samples) it rejects
+  at nominal 0.10 in 0.150, 0.110, 0.103 and 0.096 of samples with P = 40, 80, 120 and 160 (37, 77,
+  117 and 157 forecasts), where their Table 6 reports 0.156, 0.118, 0.106 and 0.105. Like theirs,
+  it rejects too often with few forecasts: in 0.075 of samples at 5% on the design of #175 with 100
+  forecasts at `h = 4`.
+
 ### Changed
 
 - **`dm_test`: what happens when the variance is not positive, and a limit on `h`.**
@@ -319,6 +332,50 @@ For the three tests delegated to arch, the scripts and their outputs are in
   and when every actual value was zero it warned and returned `nan`. A forecast that never
   changes class, such as persistence, gives the test no evidence; compare its losses with
   `dm_test`.
+
+- **`cw_test` holds its level at a horizon above 1 on the design of #175** ([#175](https://github.com/brandon-behring/temporalcv/issues/175)). Its default variance is now that
+  of `dm_test`: the autocovariances up to lag `h - 1`, each with weight one and divisor `n`
+  (Bartlett weights `1 - k/h`, with a warning, where that sum is not positive), and the factor of
+  Harvey, Leybourne and Newbold. Release 2.5.0 weighted them `1 - k/h` with divisors `n - k`. When
+  the larger model's extra predictor is irrelevant (the design of #175; 2,000 samples, one-sided,
+  5%), it rejected in 0.080 and 0.073 of samples at `h = 4` with 100 and 400 forecasts, and in 0.068
+  and 0.065 at `h = 8`; it now rejects in 0.049, 0.042, 0.049 and 0.036. At `h = 1` nothing changes
+  (0.033 and 0.036). With few forecasts it still rejects too often: on DGP 2 of Clark and West with
+  P = 40 (37 forecasts at `h = 4`), in 0.072 of samples at 5% and 0.123 at 10%. The script and both
+  outputs are in `docs/audits/evidence_2.6.0/cw_test/`.
+  - `h` must be a whole number below the number of observations, as in `dm_test`. For `h = n`
+    release 2.5.0 returned -0.0 with p = 1, and for `h = 2.5` NumPy's `TypeError`.
+  - The function warns when the variance needs more autocovariances than a quarter of the
+    observations, as `dm_test` does.
+
+- **`cw_test` forms the adjusted differential in a unit of its own** ([#179](https://github.com/brandon-behring/temporalcv/issues/179)). The errors and
+  forecasts are divided by one power of two before any square, the mean is removed in two passes,
+  and a differential that does not vary beyond the precision of its inputs has zero variance, the
+  convention of `dm_test`. On release 2.5.0:
+  - A constant adjusted differential of -0.18 (restricted errors of 0.3, unrestricted errors of 0,
+    forecasts the negatives of the errors) gave -3.55e16 with p = 0 (HAC) and -1.10e16 with
+    p = 0.001 (self-normalized). Both now warn of a zero variance and return `nan` with p = 1.
+  - Restricted errors of 1e-100 and 2e-100 gave `nan` with a warning of zero variance, and raised
+    `FloatingPointError` under `np.errstate(under="raise")`. Errors of `2**-538` lost their squares
+    (`nan`, where the statistic is 0). Restricted errors of `[1, 2] * 2**510` gave the statistic
+    `nan` and the means `-inf`. Each now gives the statistic of its rescaled copy, and the means are
+    finite where they are floats.
+  - Errors of `1 + k * eps` against zeros, whose squared losses differ only in their last digits,
+    gave 4.91e15 with p = 0 (HAC, in either order) and the self-normalized statistic 1.04e16,
+    6.15e15 in reverse order. They are now taken as equal, as `dm_test` takes them.
+  - Integer forecasts beyond `2**53` that round to one double while the errors show that they
+    differ (forecasts of `2**54 - 1` and `2**54 + 1`, errors of 1 and -1): 2.5.0 took them as
+    equal and returned 6.32 with p = 2.5e-10, where the exact adjusted differential is -4 and 4 in
+    turn. Two equal forecasts are now exact only where the errors are equal too, and two equal
+    errors of the same sign only where the forecasts are, since errors of the same actual values
+    satisfy `e_u - e_r = yhat_r - yhat_u`. Otherwise they keep the uncertainty of their last
+    place, and here the test warns and returns `nan`.
+  - An infinite error or forecast raises `ValueError` (2.5.0 returned `nan` with p = 1), and so
+    does a gap between the forecasts beyond the largest float, or a long double whose conversion
+    to double overflows, under any error setting (2.5.0 raised `FloatingPointError` under
+    `np.errstate(over="raise")`). The warning of a zero variance now
+    reads "CW test variance is zero, or too small to be told from zero at the precision of the
+    errors and forecasts".
 
 - **`BootstrapUncertainty` covers its target**
   ([#129](https://github.com/brandon-behring/temporalcv/issues/129); audit of 2026-12-08, 16 G6, design E9a). Release
