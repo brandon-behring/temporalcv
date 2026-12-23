@@ -308,15 +308,28 @@ For the three tests delegated to arch, the scripts and their outputs are in
   data of complex numbers, durations or dates.** Release 2.5.0 cast them to floats: a complex
   number lost its imaginary part, with only a `ComplexWarning`; a duration became a count of its
   unit, and a date a count of its unit since 1970.
+- **Every warning of the library names the line of the caller's code**, also when one public
+  function calls another (part of [#162](https://github.com/brandon-behring/temporalcv/issues/162),
+  which needs it: the keyword-only calls of ADR 0003, decision 2, put a wrapper's frame between
+  the caller and each function). Each warning counted a fixed number of frames from the function
+  that warns; it now takes the first frame outside the package, as pandas does. The warnings
+  of `dm_test` called by `compare_horizons` or `compare_multiple_models`, of
+  `SplitConformalPredictor.calibrate` called by `walk_forward_conformal`, of the deprecated
+  `TimeSeriesCrossValidator` split by `check_temporal_splitter` or `get_split_info`, and of a
+  checkpoint without a key read by `run_benchmark_suite` named a line of temporalcv: 310
+  warnings in the test suite, and none now. A filter that selects
+  these warnings by the module they are shown in (`warnings.filterwarnings(..., module=...)`)
+  now sees the caller's module, as for the library's other warnings.
 
 - **`import temporalcv` no longer loads statsmodels**
   ([#140](https://github.com/brandon-behring/temporalcv/issues/140); ADR 0003, decision 1). The
   twelve modules that no top-level name of 3.0.0 needs (`bagging`, `changepoint`, `diagnostics`,
   `guardrails`, `inference`, `lag_selection`, `metrics`, `persistence`, `regimes`, `simulators`,
   `stationarity` and `validators`) load when they are first used, as `temporalcv.metrics` or
-  through an import; `dir(temporalcv)` still lists them. `import temporalcv` now loads 14 of the
-  package's modules where it loaded 44, without statsmodels and patsy; on the machine where it was
-  measured it took 1.13 s where it took 1.42 s (median of five runs of `python -X importtime`).
+  through an import; `dir(temporalcv)` still lists them. `import temporalcv` now loads 15 of the
+  package's modules where 2.5.0 loaded 43, without statsmodels and patsy; on the machine where it
+  was measured it took 0.97 s where 2.5.0 took 1.24 s (median of five runs of
+  `python -X importtime`, with the bytecode cached).
 
 ### Deprecated
 

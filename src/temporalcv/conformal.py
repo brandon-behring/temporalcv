@@ -75,6 +75,7 @@ from typing import Any, ClassVar, Literal, cast
 import numpy as np
 
 from temporalcv._serialization import result_to_dict
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import DEPRECATED
 
@@ -486,7 +487,7 @@ class SplitConformalPredictor:
             "SplitConformalPredictor assumes exchangeability (i.i.d. data). "
             "For time series, consider AdaptiveConformalPredictor instead.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
         predictions = np.asarray(predictions)
@@ -525,14 +526,14 @@ class SplitConformalPredictor:
                 f"n>=50 recommended for reliable inference. "
                 f"See SPECIFICATION.md Section 5.2 for guidance.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
         elif n_cal < 50:
             warnings.warn(
                 f"Calibration set size n={n_cal} is adequate but below optimal. "
                 f"n>=50 recommended for stable quantile estimation.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
 
         # Nonconformity scores: absolute residuals
@@ -549,7 +550,7 @@ class SplitConformalPredictor:
                 f"intervals are unbounded (-inf, inf). A finite interval at this alpha "
                 f"needs at least {_min_calibration_size(self.alpha)} calibration samples.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
 
         return self
@@ -1024,7 +1025,7 @@ class AdaptiveConformalPredictor:
                 f"of errors in the window has grown enough. A finite first interval needs at "
                 f"least {_min_calibration_size(self.alpha)} errors in the window.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
 
         self._errors = errors
@@ -1742,7 +1743,7 @@ class BootstrapUncertainty:
                 "the calibration residuals, and no residuals are drawn (#129). It will be "
                 "removed in temporalcv 3.0.0.",
                 FutureWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
         if random_state is not DEPRECATED:
             warnings.warn(
@@ -1750,7 +1751,7 @@ class BootstrapUncertainty:
                 "the calibration residuals, which involve no randomness (#129). It will be "
                 "removed in temporalcv 3.0.0.",
                 FutureWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
 
         self.n_bootstrap = n_bootstrap if given_draws else None
@@ -1820,7 +1821,7 @@ class BootstrapUncertainty:
                 f"{unbounded}. Both bounds are finite from "
                 f"{_min_signed_calibration_size(self.alpha)} residuals.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
         self.residuals_ = residuals
         return self

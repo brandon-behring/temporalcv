@@ -89,6 +89,7 @@ from scipy.linalg import solve_triangular
 
 from temporalcv._optional import arch_scale, import_arch
 from temporalcv._serialization import _jsonify, result_to_dict
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike, as_array
 from temporalcv._validation import as_vector, checked_threshold
 from temporalcv._validation import check_option as _check_option
@@ -622,8 +623,8 @@ def _underflow_ignored(function: _F) -> _F:
 
     Values that fall below the smallest float are part of the arithmetic of this module:
     the bounds on its rounding allow for them. A caller's ``np.errstate(under="raise")``
-    should not turn them into errors. It is for functions that emit no warning: the frame
-    it adds would move the line a warning names by one.
+    should not turn them into errors. The frame it adds is the package's, so a warning of
+    the function still names the caller's line (``find_stack_level``).
     """
 
     @functools.wraps(function)
@@ -1585,7 +1586,7 @@ def compute_hac_variance(
         "this function divides the lag-j autocovariance by n - j, long_run_covariance by n, "
         "and their default numbers of lags differ.",
         FutureWarning,
-        stacklevel=2,
+        stacklevel=find_stack_level(),
     )
     return _dm_hac_variance(d, bandwidth=bandwidth)
 
@@ -2112,7 +2113,7 @@ def dm_test(
                 "Loss differences are constant, or differ only in the last digits of the "
                 "losses. Returning pvalue=1.0. Check that predictions differ.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
             return DMTestResult(
                 statistic=float("nan"),
@@ -2155,7 +2156,7 @@ def dm_test(
             "the test can reject a true hypothesis far more often than its level. "
             "Consider a larger sample or a shorter horizon.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     var_d, used_bartlett_weights = _dm_variance_of_mean(d, h, differential, centring)
@@ -2167,7 +2168,7 @@ def dm_test(
             "more often than its nominal level. variance_method='self_normalized' cannot "
             "give a negative variance.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     # Handle degenerate case - warn instead of failing silently
@@ -2179,7 +2180,7 @@ def dm_test(
             "Returning pvalue=1.0 (cannot reject null). "
             "Consider checking for identical predictions.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         return DMTestResult(
             statistic=float("nan"),
@@ -3785,7 +3786,7 @@ def gw_test(
                 "of the losses, in every period tested, so the loss differential is taken as "
                 "zero. Returning statistic=0.0 and pvalue=1.0, as for identical errors.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
         return GWTestResult(
             statistic=0.0,
@@ -3832,7 +3833,7 @@ def gw_test(
             "Bartlett weights are used instead; with them the test tends to reject more "
             "often than its nominal level.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
     if math.isinf(gw_stat):
         warnings.warn(
@@ -3840,7 +3841,7 @@ def gw_test(
             "infinity: the mean of the products of instruments and loss differential is "
             "that far from zero for their long-run covariance.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
     if rank < q:
         freedom = "1 degree" if rank == 1 else f"{rank} degrees"
@@ -3851,7 +3852,7 @@ def gw_test(
             "differential is not), or have no variance in the covariance used. The statistic "
             f"has {freedom} of freedom, not {q}.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     # Compute p-value from chi-squared distribution
@@ -4469,7 +4470,7 @@ def cw_test(
                 "the test can reject a true hypothesis far more often than its level. "
                 "Consider a larger sample or a shorter horizon.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
         if multistep_clark_west:
             # Newey and West with L lags: Bartlett weights 1 - j / (L + 1), with the
@@ -4490,7 +4491,7 @@ def cw_test(
                     "the inputs. Bartlett weights are used instead; with them the test tends "
                     "to reject more often than its nominal level.",
                     UserWarning,
-                    stacklevel=2,
+                    stacklevel=find_stack_level(),
                 )
 
     if not variance > 0.0:  # also NaN
@@ -4499,7 +4500,7 @@ def cw_test(
             "the errors and forecasts. This occurs when the adjusted loss differential is "
             "constant, or differs only in its last digits. Returning pvalue=1.0.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         statistic, pvalue = float("nan"), 1.0
     elif variance_method == "self_normalized":
@@ -4934,7 +4935,7 @@ def pt_test(
             f"{n_effective} periods kept; with move_threshold, values within it form a class of "
             "their own.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
     actual_up = actual[directed] > 0.0
     predicted_up = predicted[directed] > 0.0
@@ -4973,7 +4974,7 @@ def pt_test(
             "so the sample holds no evidence about directional skill. "
             "Returning pvalue=1.0 (cannot reject null).",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         return PTTestResult(
             statistic=float("nan"),
@@ -4997,7 +4998,6 @@ def pt_test(
                 ],
             ]
         ),
-        stacklevel=3,
     )
 
     # PT statistic (z-score)
@@ -5112,7 +5112,7 @@ def _correct_forecast_step(counts: np.ndarray) -> int:
     return 2 if used <= 2 else 1
 
 
-def _warn_if_coarse(counts: np.ndarray, stacklevel: int) -> None:
+def _warn_if_coarse(counts: np.ndarray) -> None:
     """
     Warn where the number of correct forecasts varies by less than one of its steps.
 
@@ -5126,8 +5126,6 @@ def _warn_if_coarse(counts: np.ndarray, stacklevel: int) -> None:
     ----------
     counts : np.ndarray
         A square table of counts summing to 2 or more, rows actual and columns predicted.
-    stacklevel : int
-        Passed to ``warnings.warn``, to point at the caller of ``pt_test``.
 
     Warns
     -----
@@ -5141,7 +5139,7 @@ def _warn_if_coarse(counts: np.ndarray, stacklevel: int) -> None:
     >>> import warnings
     >>> with warnings.catch_warnings(record=True) as caught:
     ...     warnings.simplefilter("always")
-    ...     _warn_if_coarse(np.array([[1, 0], [13, 16]]), stacklevel=2)
+    ...     _warn_if_coarse(np.array([[1, 0], [13, 16]]))
     >>> "standard deviation, 0.99 periods, is below one step of 2" in str(caught[0].message)
     True
     """
@@ -5170,7 +5168,7 @@ def _warn_if_coarse(counts: np.ndarray, stacklevel: int) -> None:
         "so the normal p-value can be far from an exact one in either direction; "
         f"{exact}.",
         UserWarning,
-        stacklevel=stacklevel,
+        stacklevel=find_stack_level(),
     )
 
 
@@ -5247,7 +5245,7 @@ def _pt_three_classes(
     p_hat, p_star, statistic = _pt_general_statistic(counts, variance_method)
     if math.isfinite(statistic):
         pvalue = float(stats.norm.sf(statistic))
-        _warn_if_coarse(counts, stacklevel=4)
+        _warn_if_coarse(counts)
     else:
         constant = (
             np.count_nonzero(counts.sum(axis=1)) == 1 or np.count_nonzero(counts.sum(axis=0)) == 1
@@ -5275,10 +5273,10 @@ def _pt_three_classes(
             f"PT test variance is zero: {reason}. The statistic is undefined: returning "
             f"statistic=nan and pvalue={pvalue}.",
             UserWarning,
-            stacklevel=3,
+            stacklevel=find_stack_level(),
         )
         if not constant:
-            _warn_if_coarse(counts, stacklevel=4)  # of the default's p-value, quoted above
+            _warn_if_coarse(counts)  # of the default's p-value, quoted above
     return PTTestResult(
         statistic=float(statistic),
         pvalue=pvalue,
@@ -6378,7 +6376,7 @@ def _mhln_statistic(error_a: np.ndarray, error_b: np.ndarray, h: int) -> float:
             f"is non-positive ({variance:.2e}). Using Bartlett weights instead, which "
             "makes the test reject more often than its nominal level.",
             UserWarning,
-            stacklevel=3,
+            stacklevel=find_stack_level(),
         )
         weights = 1.0 - np.arange(1, h) / h
         variance = float(gamma[0] + 2.0 * np.dot(weights, gamma[1:]))
@@ -6532,7 +6530,7 @@ def forecast_encompassing_test(
             "statistic is infinite and the p-value is 0 or 1. Check the inputs: "
             "real forecast errors do not give a constant product.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
     if np.isnan(t_stat):
         warnings.warn(
@@ -6540,7 +6538,7 @@ def forecast_encompassing_test(
             "variance, so the statistic is undefined. The two forecasts may be "
             "identical. Returning pvalue=1.0.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         return EncompassingTestResult(
             lambda_coef=lambda_coef,
@@ -7214,7 +7212,7 @@ def _warn_about_ties(inputs: _SnoopingInputs) -> None:
             "Such ties are counted as not exceeding it, so the p-value leaves them out and "
             "can change with the rounding of the data.",
             UserWarning,
-            stacklevel=4,
+            stacklevel=find_stack_level(),
         )
 
 

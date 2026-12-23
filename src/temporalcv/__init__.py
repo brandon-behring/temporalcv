@@ -72,6 +72,8 @@ import sys as _sys
 import typing as _stdlib_typing  # not _typing: the package has a module of that name
 import warnings as _warnings
 
+from temporalcv._stacklevel import find_stack_level as _find_stack_level
+
 __version__ = "2.5.0"
 
 # Tier 1 (ADR 0003, decision 1, appendix A): the names that stay at the top level, and the
@@ -535,7 +537,7 @@ def _getattr(name: str) -> Any:
             f"Importing {name} from temporalcv is deprecated and will stop working in "
             f"temporalcv 3.0.0. Import it from its module: from {module} import {name}.",
             FutureWarning,
-            stacklevel=2,
+            stacklevel=_find_stack_level(),
         )
     return getattr(_importlib.import_module(module), name)
 

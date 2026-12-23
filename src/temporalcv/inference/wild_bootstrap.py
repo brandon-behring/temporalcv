@@ -53,6 +53,7 @@ import numpy as np
 from scipy import stats
 
 from temporalcv._serialization import result_to_dict
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
 
@@ -342,7 +343,7 @@ def wild_cluster_bootstrap(
             f"Only {n_folds} folds/clusters. Wild bootstrap inference may be "
             f"unreliable. Consider using more folds or reporting results with caution.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     # Original estimate

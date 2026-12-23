@@ -84,6 +84,7 @@ from typing import Any, ClassVar, Literal, cast
 import numpy as np
 
 from temporalcv._serialization import result_to_dict
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import (
     check_option,
@@ -536,9 +537,8 @@ def _shuffled_target_test(
     n_bootstrap: int,
     bootstrap_alpha: float,
     bootstrap_block_length: int | Literal["auto", "politis_white"],
-    stacklevel: int,
 ) -> SignalTestResult:
-    """Run the shuffled-target test; ``stacklevel`` points warnings at the public caller."""
+    """Run the shuffled-target test of the two public functions that call it."""
     X = np.asarray(X)
     y = np.asarray(y)
 
@@ -591,7 +591,7 @@ def _shuffled_target_test(
             f"1/{effective_n_shuffles + 1} ≈ {1 / (effective_n_shuffles + 1):.3f}, and HALT needs "
             f"p < alpha. Use n_shuffles >= {smallest_n}. See Phipson & Smyth (2010).",
             UserWarning,
-            stacklevel=stacklevel,
+            stacklevel=find_stack_level(),
         )
 
     n = len(y)
@@ -672,7 +672,7 @@ def _shuffled_target_test(
             "Check: (1) constant target values, (2) data preprocessing issues, "
             "(3) model memorization.",
             UserWarning,
-            stacklevel=stacklevel,
+            stacklevel=find_stack_level(),
         )
         improvement_ratio = 0.0
 
@@ -961,7 +961,7 @@ def gate_signal_verification(
         'predictive_signal_test(model, X, y).to_gate(on_signal="halt") returns the same '
         "gate; .to_gate() returns one that passes when the model has signal.",
         FutureWarning,
-        stacklevel=2,
+        stacklevel=find_stack_level(),
     )
     return _shuffled_target_test(
         model,
@@ -980,7 +980,6 @@ def gate_signal_verification(
         n_bootstrap=n_bootstrap,
         bootstrap_alpha=bootstrap_alpha,
         bootstrap_block_length=bootstrap_block_length,
-        stacklevel=3,
     ).to_gate(on_signal="halt")
 
 
@@ -1136,7 +1135,6 @@ def predictive_signal_test(
         n_bootstrap=n_bootstrap,
         bootstrap_alpha=bootstrap_alpha,
         bootstrap_block_length=bootstrap_block_length,
-        stacklevel=3,
     )
 
 
@@ -1741,7 +1739,7 @@ def gate_suspicious_improvement(
             "best forecast from the series' own past; on a series with less persistence "
             "they HALT a correct model. Pass actuals=...; it will be required in 3.0.0.",
             FutureWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         return _improvement_against_thresholds(
             model_metric, baseline_metric, threshold, warn_threshold, details
@@ -3116,7 +3114,7 @@ def _tolerance_ratio(tolerance: float) -> float:
         f"pass tolerance={ratio!r} for the same rule. A value below 1 will raise "
         f"ValueError in 3.0.0.",
         FutureWarning,
-        stacklevel=3,
+        stacklevel=find_stack_level(),
     )
     return ratio
 
@@ -3439,7 +3437,7 @@ def gate_theoretical_bounds(
             "and the gate HALTs too often when the test period is short. Pass n_test=...; "
             "it will be required in 3.0.0.",
             FutureWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     # The residuals of an autoregression, its order by AIC, stand for the innovations
@@ -3609,7 +3607,7 @@ def gate_theoretical_bounds(
             f"HALT; pass tolerance=float('inf') to switch the HALT off. This notice is "
             f"given until 3.0.0.",
             FutureWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
     return result
 
