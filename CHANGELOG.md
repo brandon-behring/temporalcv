@@ -105,6 +105,18 @@ For the three tests delegated to arch, the scripts and their outputs are in
   the limit. In regression mode `ewc_se` computes the sandwich from a QR decomposition of `X`,
   never forming `X'X`, and a constant series has standard error 0.
 
+- **`__all__` in the seven modules that had none**
+  ([#161](https://github.com/brandon-behring/temporalcv/issues/161); ADR 0003, decision 1): the
+  supported modules `temporalcv.cv_financial`, `temporalcv.lag_selection`,
+  `temporalcv.stationarity` and `temporalcv.changepoint`, and the submodules
+  `temporalcv.diagnostics.influence`, `temporalcv.diagnostics.sensitivity` and
+  `temporalcv.bagging.strategies.residual_bootstrap`. Each lists the module's public names. The
+  `__all__` of each of the 24 supported modules is its contract, and `tests/test_public_api.py`
+  keeps a snapshot of each.
+- **The `viz` extra**, `pip install "temporalcv[viz]"`, with matplotlib (#161). matplotlib is
+  still a core dependency; 3.0.0 makes the extra the way to get it (#169), and an install that
+  names the extra now keeps the plots then.
+
 ### Changed
 
 - **`dm_test`: what happens when the variance is not positive, and a limit on `h`.**
@@ -296,6 +308,15 @@ For the three tests delegated to arch, the scripts and their outputs are in
   number lost its imaginary part, with only a `ComplexWarning`; a duration became a count of its
   unit, and a date a count of its unit since 1970.
 
+- **`import temporalcv` no longer loads statsmodels**
+  ([#140](https://github.com/brandon-behring/temporalcv/issues/140); ADR 0003, decision 1). The
+  twelve modules that no top-level name of 3.0.0 needs (`bagging`, `changepoint`, `diagnostics`,
+  `guardrails`, `inference`, `lag_selection`, `metrics`, `persistence`, `regimes`, `simulators`,
+  `stationarity` and `validators`) load when they are first used, as `temporalcv.metrics` or
+  through an import. `import temporalcv` now loads 14 of the package's modules where it loaded
+  44, without statsmodels and patsy; on the machine where it was measured it took 1.13 s where
+  it took 1.42 s (median of five runs of `python -X importtime`).
+
 ### Deprecated
 
 - **`compute_move_conditional_metrics` and `mc_skill_score` warn when called without `threshold`,
@@ -342,6 +363,21 @@ For the three tests delegated to arch, the scripts and their outputs are in
   replacement beside it and compare the two. The docstrings, examples, notebooks and
   documentation pages use `predictive_signal_test`, whose model card replaces the gate's.
   `SPECIFICATION.md` is amended in §1.2 and §9.3.
+- **140 names warn when they are imported from the top level; import them from their modules**
+  ([#161](https://github.com/brandon-behring/temporalcv/issues/161); ADR 0003, decision 1 and
+  appendix A). The top level keeps 48 names: the splitters, walk-forward evaluation and
+  cross-fitting, and their results; the gates, their reports and the signal test; the tests DM,
+  CW, GW and PT and their results; split, adaptive and walk-forward conformal prediction and the
+  interval type; the HAC entry points; the splitter protocols with `TemporalTags` and
+  `check_temporal_splitter`; and `__version__`. The other 140 come from their modules, one level
+  down: `from temporalcv.metrics import compute_mae`.
+  Until 3.0.0 the top level still gives them, with a `FutureWarning` that names the import; Python
+  shows it once for each name at each line that imports it, and `from temporalcv import *` warns
+  once for each of the 140.
+  They stay in `temporalcv.__all__` and `dir(temporalcv)`, and type checkers still find them.
+  The documentation, the examples, the notebooks and the tests import them from their modules,
+  and the documentation scan (`scripts/check_doc_signatures.py`) reports an import or attribute
+  of one of them from the top level.
 
 ### Fixed
 

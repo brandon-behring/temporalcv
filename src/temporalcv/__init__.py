@@ -12,6 +12,12 @@ including:
 - Conformal prediction intervals with coverage guarantees
 - Time-series-aware bagging with bootstrap strategies
 
+The top level holds the splitters, the gates and the signal test, the four
+forecast-comparison tests, conformal prediction and the HAC entry points (ADR 0003,
+decision 1). Every other name is imported from its module, such as
+``from temporalcv.metrics import compute_mae``. Until 3.0.0 those names can still be
+imported from the top level, with a ``FutureWarning``; their modules load on first use.
+
 Example
 -------
 >>> import numpy as np
@@ -36,7 +42,7 @@ True
 'PASS'
 
 >>> # Move-conditional metrics for high-persistence series
->>> from temporalcv import compute_move_threshold, compute_move_conditional_metrics
+>>> from temporalcv.persistence import compute_move_threshold, compute_move_conditional_metrics
 >>> train_actuals = rng.standard_normal(100)
 >>> threshold = compute_move_threshold(train_actuals)  # From training only!
 >>> predictions = rng.standard_normal(50)
@@ -60,57 +66,23 @@ True
 
 from __future__ import annotations
 
+import importlib
+import sys
+import warnings
+from typing import TYPE_CHECKING, Any
+
 __version__ = "2.5.0"
 
-# Gates module exports
-# Bagging exports
-from temporalcv.bagging import (
-    BootstrapStrategy,
-    FeatureBagging,
-    MovingBlockBootstrap,
-    ResidualBootstrap,
-    StationaryBootstrap,
-    TimeSeriesBagger,
-    create_block_bagger,
-    create_feature_bagger,
-    create_residual_bagger,
-    create_stationary_bagger,
-)
-
-# Changepoint detection exports
-from temporalcv.changepoint import (
-    Changepoint,
-    ChangepointResult,
-    classify_regimes_from_changepoints,
-    create_regime_indicators,
-    detect_changepoints,
-    detect_changepoints_pelt,
-    detect_changepoints_variance,
-    get_segment_boundaries,
-)
-
-# Conformal prediction exports
+# Tier 1 (ADR 0003, decision 1, appendix A): the names that stay at the top level, and the
+# three that 3.0.0 removes (TimeSeriesCrossValidator, gate_signal_verification and
+# compute_hac_variance), which warn when they are used.
 from temporalcv.conformal import (
     AdaptiveConformalPredictor,
-    BellmanConformalPredictor,
-    BootstrapUncertainty,
-    CoverageDiagnostics,
     PredictionInterval,
     SplitConformalPredictor,
-    compute_coverage_diagnostics,
-    evaluate_interval_quality,
     walk_forward_conformal,
 )
-
-# Conformance suite (the seam contract, executable — see conformance.py / STYLE.md)
-from temporalcv.conformance import (
-    check_bootstrap_strategy,
-    check_forecast_adapter,
-    check_temporal_estimator,
-    check_temporal_splitter,
-)
-
-# Cross-validation exports
+from temporalcv.conformance import check_temporal_splitter
 from temporalcv.cv import (
     BlockedTimeSeriesCV,
     CrossFitCV,
@@ -124,23 +96,11 @@ from temporalcv.cv import (
     cross_fit_residualize,
     walk_forward_evaluate,
 )
-
-# Financial CV exports
 from temporalcv.cv_financial import (
     CombinatorialPurgedCV,
     PurgedKFold,
     PurgedSplit,
     PurgedWalkForward,
-    compute_label_overlap,
-    estimate_purge_gap,
-)
-
-# Diagnostics exports
-from temporalcv.diagnostics import (
-    GapSensitivityResult,
-    InfluenceDiagnostic,
-    compute_dm_influence,
-    gap_sensitivity_analysis,
 )
 from temporalcv.gates import (
     GateResult,
@@ -158,182 +118,404 @@ from temporalcv.gates import (
     run_gates,
     run_gates_stratified,
 )
-
-# Guardrails exports (unified validation)
-from temporalcv.guardrails import (
-    GuardrailResult,
-    check_forecast_horizon_consistency,
-    check_minimum_sample_size,
-    check_residual_autocorrelation,
-    check_stratified_sample_size,
-    check_suspicious_improvement,
-    run_all_guardrails,
-)
-
-# HAC exports (kernels, bandwidth, long-run covariance, Newey-West SEs)
 from temporalcv.hac import (
     HACResult,
-    bartlett_kernel,
     long_run_covariance,
-    newey_west_covariance,
     newey_west_se,
-    optimal_bandwidth,
-    parzen_kernel,
-    quadratic_spectral_kernel,
 )
-
-# Inference exports
-from temporalcv.inference import (
-    WildBootstrapResult,
-    wild_cluster_bootstrap,
-)
-
-# Lag selection exports
-from temporalcv.lag_selection import (
-    LagSelectionResult,
-    auto_select_lag,
-    select_lag_aic,
-    select_lag_bic,
-    select_lag_pacf,
-    suggest_cv_gap,
-)
-
-# Core metrics exports
-# Quantile/interval metrics exports
-# Financial/trading metrics exports
-# Asymmetric loss exports
-# Volatility-weighted metrics exports
-from temporalcv.metrics import (
-    EWMAVolatility,
-    RollingVolatility,
-    VolatilityEstimator,
-    VolatilityStratifiedResult,
-    compute_asymmetric_mape,
-    compute_bias,
-    compute_calmar_ratio,
-    compute_crps,
-    compute_cumulative_return,
-    compute_directional_loss,
-    compute_forecast_correlation,
-    compute_hit_rate,
-    compute_huber_loss,
-    compute_information_ratio,
-    compute_interval_score,
-    compute_linex_loss,
-    compute_local_volatility,
-    compute_mae,
-    compute_mape,
-    compute_mase,
-    compute_max_drawdown,
-    compute_mrae,
-    compute_mse,
-    compute_naive_error,
-    compute_pinball_loss,
-    compute_profit_factor,
-    compute_quantile_coverage,
-    compute_r_squared,
-    compute_rmse,
-    compute_sharpe_ratio,
-    compute_smape,
-    compute_squared_log_error,
-    compute_theils_u,
-    compute_volatility_normalized_mae,
-    compute_volatility_stratified_metrics,
-    compute_volatility_weighted_mae,
-    compute_winkler_score,
-)
-
-# High-persistence metrics exports
-from temporalcv.persistence import (
-    MoveConditionalResult,
-    MoveDirection,
-    classify_moves,
-    compute_direction_accuracy,
-    compute_move_conditional_metrics,
-    compute_move_only_mae,
-    compute_move_threshold,
-    compute_persistence_mae,
-)
-
-# Typed seams (static @runtime_checkable Protocols — see protocols.py / STYLE.md)
 from temporalcv.protocols import (
     CrossFitter,
     Splitter,
-    SupportsBootstrap,
     SupportsFitPredict,
-    SupportsForecast,
 )
-
-# Regime classification exports
-from temporalcv.regimes import (
-    StratifiedMetricsResult,
-    classify_direction_regime,
-    classify_volatility_regime,
-    compute_stratified_metrics,
-    get_combined_regimes,
-    get_regime_counts,
-    mask_low_n_regimes,
-)
-
-# Simulators exports (generic AR/ARMA path generators)
-from temporalcv.simulators import (
-    simulate_ar,
-    simulate_arma,
-)
-
-# Stationarity tests exports
-from temporalcv.stationarity import (
-    JointStationarityResult,
-    StationarityConclusion,
-    StationarityTestResult,
-    adf_test,
-    check_stationarity,
-    difference_until_stationary,
-    kpss_test,
-    pp_test,
-)
-
-# Statistical tests exports
 from temporalcv.statistical_tests import (
-    BidirectionalEncompassingResult,
     CWTestResult,
     DMTestResult,
-    EncompassingTestResult,
     GWTestResult,
-    MultiHorizonResult,
-    MultiModelComparisonResult,
-    MultiModelHorizonResult,
     PTTestResult,
-    RealityCheckResult,
-    SPATestResult,
-    compare_horizons,
-    compare_models_horizons,
-    compare_multiple_models,
     compute_hac_variance,
     cw_test,
     dm_test,
-    forecast_encompassing_bidirectional,
-    forecast_encompassing_test,
     gw_test,
     pt_test,
-    reality_check_test,
-    spa_test,
 )
 from temporalcv.tags import TemporalTags
 
-# Validators exports (theoretical bounds + numeric output guards)
-from temporalcv.validators import (
-    check_against_ar1_bounds,
-    ci_ordered,
-    coverage_in_unit,
-    finite_se,
-    generate_ar1_series,
-    generate_ar2_series,
-    psd,
-    theoretical_ar1_mae_bound,
-    theoretical_ar1_mse_bound,
-    theoretical_ar2_mse_bound,
+if TYPE_CHECKING:
+    from temporalcv.bagging import (
+        BootstrapStrategy,
+        FeatureBagging,
+        MovingBlockBootstrap,
+        ResidualBootstrap,
+        StationaryBootstrap,
+        TimeSeriesBagger,
+        create_block_bagger,
+        create_feature_bagger,
+        create_residual_bagger,
+        create_stationary_bagger,
+    )
+    from temporalcv.changepoint import (
+        Changepoint,
+        ChangepointResult,
+        classify_regimes_from_changepoints,
+        create_regime_indicators,
+        detect_changepoints,
+        detect_changepoints_pelt,
+        detect_changepoints_variance,
+        get_segment_boundaries,
+    )
+    from temporalcv.conformal import (
+        BellmanConformalPredictor,
+        BootstrapUncertainty,
+        CoverageDiagnostics,
+        compute_coverage_diagnostics,
+        evaluate_interval_quality,
+    )
+    from temporalcv.conformance import (
+        check_bootstrap_strategy,
+        check_forecast_adapter,
+        check_temporal_estimator,
+    )
+    from temporalcv.cv_financial import (
+        compute_label_overlap,
+        estimate_purge_gap,
+    )
+    from temporalcv.diagnostics import (
+        GapSensitivityResult,
+        InfluenceDiagnostic,
+        compute_dm_influence,
+        gap_sensitivity_analysis,
+    )
+    from temporalcv.guardrails import (
+        GuardrailResult,
+        check_forecast_horizon_consistency,
+        check_minimum_sample_size,
+        check_residual_autocorrelation,
+        check_stratified_sample_size,
+        check_suspicious_improvement,
+        run_all_guardrails,
+    )
+    from temporalcv.hac import (
+        bartlett_kernel,
+        newey_west_covariance,
+        optimal_bandwidth,
+        parzen_kernel,
+        quadratic_spectral_kernel,
+    )
+    from temporalcv.inference import (
+        WildBootstrapResult,
+        wild_cluster_bootstrap,
+    )
+    from temporalcv.lag_selection import (
+        LagSelectionResult,
+        auto_select_lag,
+        select_lag_aic,
+        select_lag_bic,
+        select_lag_pacf,
+        suggest_cv_gap,
+    )
+    from temporalcv.metrics import (
+        EWMAVolatility,
+        RollingVolatility,
+        VolatilityEstimator,
+        VolatilityStratifiedResult,
+        compute_asymmetric_mape,
+        compute_bias,
+        compute_calmar_ratio,
+        compute_crps,
+        compute_cumulative_return,
+        compute_directional_loss,
+        compute_forecast_correlation,
+        compute_hit_rate,
+        compute_huber_loss,
+        compute_information_ratio,
+        compute_interval_score,
+        compute_linex_loss,
+        compute_local_volatility,
+        compute_mae,
+        compute_mape,
+        compute_mase,
+        compute_max_drawdown,
+        compute_mrae,
+        compute_mse,
+        compute_naive_error,
+        compute_pinball_loss,
+        compute_profit_factor,
+        compute_quantile_coverage,
+        compute_r_squared,
+        compute_rmse,
+        compute_sharpe_ratio,
+        compute_smape,
+        compute_squared_log_error,
+        compute_theils_u,
+        compute_volatility_normalized_mae,
+        compute_volatility_stratified_metrics,
+        compute_volatility_weighted_mae,
+        compute_winkler_score,
+    )
+    from temporalcv.persistence import (
+        MoveConditionalResult,
+        MoveDirection,
+        classify_moves,
+        compute_direction_accuracy,
+        compute_move_conditional_metrics,
+        compute_move_only_mae,
+        compute_move_threshold,
+        compute_persistence_mae,
+    )
+    from temporalcv.protocols import (
+        SupportsBootstrap,
+        SupportsForecast,
+    )
+    from temporalcv.regimes import (
+        StratifiedMetricsResult,
+        classify_direction_regime,
+        classify_volatility_regime,
+        compute_stratified_metrics,
+        get_combined_regimes,
+        get_regime_counts,
+        mask_low_n_regimes,
+    )
+    from temporalcv.simulators import (
+        simulate_ar,
+        simulate_arma,
+    )
+    from temporalcv.stationarity import (
+        JointStationarityResult,
+        StationarityConclusion,
+        StationarityTestResult,
+        adf_test,
+        check_stationarity,
+        difference_until_stationary,
+        kpss_test,
+        pp_test,
+    )
+    from temporalcv.statistical_tests import (
+        BidirectionalEncompassingResult,
+        EncompassingTestResult,
+        MultiHorizonResult,
+        MultiModelComparisonResult,
+        MultiModelHorizonResult,
+        RealityCheckResult,
+        SPATestResult,
+        compare_horizons,
+        compare_models_horizons,
+        compare_multiple_models,
+        forecast_encompassing_bidirectional,
+        forecast_encompassing_test,
+        reality_check_test,
+        spa_test,
+    )
+    from temporalcv.validators import (
+        check_against_ar1_bounds,
+        ci_ordered,
+        coverage_in_unit,
+        finite_se,
+        generate_ar1_series,
+        generate_ar2_series,
+        psd,
+        theoretical_ar1_mae_bound,
+        theoretical_ar1_mse_bound,
+        theoretical_ar2_mse_bound,
+    )
+
+# Tier 2: the 140 names that leave the top level in 3.0.0, by the module that keeps them.
+# They are not bound here: __getattr__ (PEP 562) imports the module on first use and warns.
+_MOVED: dict[str, str] = {
+    "BootstrapStrategy": "temporalcv.bagging",
+    "FeatureBagging": "temporalcv.bagging",
+    "MovingBlockBootstrap": "temporalcv.bagging",
+    "ResidualBootstrap": "temporalcv.bagging",
+    "StationaryBootstrap": "temporalcv.bagging",
+    "TimeSeriesBagger": "temporalcv.bagging",
+    "create_block_bagger": "temporalcv.bagging",
+    "create_feature_bagger": "temporalcv.bagging",
+    "create_residual_bagger": "temporalcv.bagging",
+    "create_stationary_bagger": "temporalcv.bagging",
+    "Changepoint": "temporalcv.changepoint",
+    "ChangepointResult": "temporalcv.changepoint",
+    "classify_regimes_from_changepoints": "temporalcv.changepoint",
+    "create_regime_indicators": "temporalcv.changepoint",
+    "detect_changepoints": "temporalcv.changepoint",
+    "detect_changepoints_pelt": "temporalcv.changepoint",
+    "detect_changepoints_variance": "temporalcv.changepoint",
+    "get_segment_boundaries": "temporalcv.changepoint",
+    "BellmanConformalPredictor": "temporalcv.conformal",
+    "BootstrapUncertainty": "temporalcv.conformal",
+    "CoverageDiagnostics": "temporalcv.conformal",
+    "compute_coverage_diagnostics": "temporalcv.conformal",
+    "evaluate_interval_quality": "temporalcv.conformal",
+    "check_bootstrap_strategy": "temporalcv.conformance",
+    "check_forecast_adapter": "temporalcv.conformance",
+    "check_temporal_estimator": "temporalcv.conformance",
+    "compute_label_overlap": "temporalcv.cv_financial",
+    "estimate_purge_gap": "temporalcv.cv_financial",
+    "GapSensitivityResult": "temporalcv.diagnostics",
+    "InfluenceDiagnostic": "temporalcv.diagnostics",
+    "compute_dm_influence": "temporalcv.diagnostics",
+    "gap_sensitivity_analysis": "temporalcv.diagnostics",
+    "GuardrailResult": "temporalcv.guardrails",
+    "check_forecast_horizon_consistency": "temporalcv.guardrails",
+    "check_minimum_sample_size": "temporalcv.guardrails",
+    "check_residual_autocorrelation": "temporalcv.guardrails",
+    "check_stratified_sample_size": "temporalcv.guardrails",
+    "check_suspicious_improvement": "temporalcv.guardrails",
+    "run_all_guardrails": "temporalcv.guardrails",
+    "bartlett_kernel": "temporalcv.hac",
+    "newey_west_covariance": "temporalcv.hac",
+    "optimal_bandwidth": "temporalcv.hac",
+    "parzen_kernel": "temporalcv.hac",
+    "quadratic_spectral_kernel": "temporalcv.hac",
+    "WildBootstrapResult": "temporalcv.inference",
+    "wild_cluster_bootstrap": "temporalcv.inference",
+    "LagSelectionResult": "temporalcv.lag_selection",
+    "auto_select_lag": "temporalcv.lag_selection",
+    "select_lag_aic": "temporalcv.lag_selection",
+    "select_lag_bic": "temporalcv.lag_selection",
+    "select_lag_pacf": "temporalcv.lag_selection",
+    "suggest_cv_gap": "temporalcv.lag_selection",
+    "EWMAVolatility": "temporalcv.metrics",
+    "RollingVolatility": "temporalcv.metrics",
+    "VolatilityEstimator": "temporalcv.metrics",
+    "VolatilityStratifiedResult": "temporalcv.metrics",
+    "compute_asymmetric_mape": "temporalcv.metrics",
+    "compute_bias": "temporalcv.metrics",
+    "compute_calmar_ratio": "temporalcv.metrics",
+    "compute_crps": "temporalcv.metrics",
+    "compute_cumulative_return": "temporalcv.metrics",
+    "compute_directional_loss": "temporalcv.metrics",
+    "compute_forecast_correlation": "temporalcv.metrics",
+    "compute_hit_rate": "temporalcv.metrics",
+    "compute_huber_loss": "temporalcv.metrics",
+    "compute_information_ratio": "temporalcv.metrics",
+    "compute_interval_score": "temporalcv.metrics",
+    "compute_linex_loss": "temporalcv.metrics",
+    "compute_local_volatility": "temporalcv.metrics",
+    "compute_mae": "temporalcv.metrics",
+    "compute_mape": "temporalcv.metrics",
+    "compute_mase": "temporalcv.metrics",
+    "compute_max_drawdown": "temporalcv.metrics",
+    "compute_mrae": "temporalcv.metrics",
+    "compute_mse": "temporalcv.metrics",
+    "compute_naive_error": "temporalcv.metrics",
+    "compute_pinball_loss": "temporalcv.metrics",
+    "compute_profit_factor": "temporalcv.metrics",
+    "compute_quantile_coverage": "temporalcv.metrics",
+    "compute_r_squared": "temporalcv.metrics",
+    "compute_rmse": "temporalcv.metrics",
+    "compute_sharpe_ratio": "temporalcv.metrics",
+    "compute_smape": "temporalcv.metrics",
+    "compute_squared_log_error": "temporalcv.metrics",
+    "compute_theils_u": "temporalcv.metrics",
+    "compute_volatility_normalized_mae": "temporalcv.metrics",
+    "compute_volatility_stratified_metrics": "temporalcv.metrics",
+    "compute_volatility_weighted_mae": "temporalcv.metrics",
+    "compute_winkler_score": "temporalcv.metrics",
+    "MoveConditionalResult": "temporalcv.persistence",
+    "MoveDirection": "temporalcv.persistence",
+    "classify_moves": "temporalcv.persistence",
+    "compute_direction_accuracy": "temporalcv.persistence",
+    "compute_move_conditional_metrics": "temporalcv.persistence",
+    "compute_move_only_mae": "temporalcv.persistence",
+    "compute_move_threshold": "temporalcv.persistence",
+    "compute_persistence_mae": "temporalcv.persistence",
+    "SupportsBootstrap": "temporalcv.protocols",
+    "SupportsForecast": "temporalcv.protocols",
+    "StratifiedMetricsResult": "temporalcv.regimes",
+    "classify_direction_regime": "temporalcv.regimes",
+    "classify_volatility_regime": "temporalcv.regimes",
+    "compute_stratified_metrics": "temporalcv.regimes",
+    "get_combined_regimes": "temporalcv.regimes",
+    "get_regime_counts": "temporalcv.regimes",
+    "mask_low_n_regimes": "temporalcv.regimes",
+    "simulate_ar": "temporalcv.simulators",
+    "simulate_arma": "temporalcv.simulators",
+    "JointStationarityResult": "temporalcv.stationarity",
+    "StationarityConclusion": "temporalcv.stationarity",
+    "StationarityTestResult": "temporalcv.stationarity",
+    "adf_test": "temporalcv.stationarity",
+    "check_stationarity": "temporalcv.stationarity",
+    "difference_until_stationary": "temporalcv.stationarity",
+    "kpss_test": "temporalcv.stationarity",
+    "pp_test": "temporalcv.stationarity",
+    "BidirectionalEncompassingResult": "temporalcv.statistical_tests",
+    "EncompassingTestResult": "temporalcv.statistical_tests",
+    "MultiHorizonResult": "temporalcv.statistical_tests",
+    "MultiModelComparisonResult": "temporalcv.statistical_tests",
+    "MultiModelHorizonResult": "temporalcv.statistical_tests",
+    "RealityCheckResult": "temporalcv.statistical_tests",
+    "SPATestResult": "temporalcv.statistical_tests",
+    "compare_horizons": "temporalcv.statistical_tests",
+    "compare_models_horizons": "temporalcv.statistical_tests",
+    "compare_multiple_models": "temporalcv.statistical_tests",
+    "forecast_encompassing_bidirectional": "temporalcv.statistical_tests",
+    "forecast_encompassing_test": "temporalcv.statistical_tests",
+    "reality_check_test": "temporalcv.statistical_tests",
+    "spa_test": "temporalcv.statistical_tests",
+    "check_against_ar1_bounds": "temporalcv.validators",
+    "ci_ordered": "temporalcv.validators",
+    "coverage_in_unit": "temporalcv.validators",
+    "finite_se": "temporalcv.validators",
+    "generate_ar1_series": "temporalcv.validators",
+    "generate_ar2_series": "temporalcv.validators",
+    "psd": "temporalcv.validators",
+    "theoretical_ar1_mae_bound": "temporalcv.validators",
+    "theoretical_ar1_mse_bound": "temporalcv.validators",
+    "theoretical_ar2_mse_bound": "temporalcv.validators",
+}
+
+# The modules that were attributes of the package after ``import temporalcv`` in 2.5.0.
+# Those that no top-level name needs now load on first use (issue #140).
+_LAZY_MODULES = frozenset(
+    {
+        "bagging",
+        "changepoint",
+        "diagnostics",
+        "guardrails",
+        "inference",
+        "lag_selection",
+        "metrics",
+        "persistence",
+        "regimes",
+        "simulators",
+        "stationarity",
+        "validators",
+    }
 )
+
+
+def __getattr__(name: str) -> Any:
+    """Load a module, or a name that leaves the top level in 3.0.0, when it is first used."""
+    if name in _LAZY_MODULES:
+        return importlib.import_module(f"{__name__}.{name}")
+    module = _MOVED.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    if not _the_import_system_is_asking():
+        warnings.warn(
+            f"Importing {name} from temporalcv is deprecated and will stop working in "
+            f"temporalcv 3.0.0. Import it from its module: from {module} import {name}.",
+            FutureWarning,
+            stacklevel=2,
+        )
+    return getattr(importlib.import_module(module), name)
+
+
+def _the_import_system_is_asking() -> bool:
+    """
+    Whether ``__getattr__`` was called by importlib, to see that the name exists.
+
+    ``from temporalcv import name`` looks the name up twice: importlib's
+    ``_handle_fromlist`` asks ``hasattr`` first, and the statement then reads it. Only
+    the second lookup warns, so that each statement warns once whatever the filter.
+    """
+    caller = sys._getframe(2).f_code
+    return caller.co_name == "_handle_fromlist" and "importlib" in caller.co_filename
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_MOVED))
+
 
 __all__ = [
     "__version__",

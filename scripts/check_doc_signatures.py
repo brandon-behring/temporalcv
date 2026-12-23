@@ -7,6 +7,9 @@ package as it is. This script reads every Python code block of the README and of
 pages Sphinx builds, and every docstring example that the doctests skip, and reports
 
 - an import of a ``temporalcv`` name that does not exist;
+- an import or attribute of a name that leaves the top level in 3.0.0
+  (``from temporalcv import compute_mae``): it is imported from its module
+  (ADR 0003, decision 1);
 - a call to a ``temporalcv`` function, class or method whose arguments the signature
   does not accept (``inspect.signature(...).bind``);
 - an attribute that a ``temporalcv`` module, class or result dataclass does not have;
@@ -336,13 +339,23 @@ def public_api() -> dict[str, list[object]]:
         except ImportError:  # an optional dependency is absent
             continue
         for name in getattr(module, "__all__", []):
+            if module_name == PACKAGE and name in moved_names():
+                continue  # its own module lists it, and reading it here would warn
             obj = getattr(module, name, None)
             if obj is not None and all(obj is not other for other in found.get(name, [])):
                 found.setdefault(name, []).append(obj)
     return found
 
 
+def moved_names() -> dict[str, str]:
+    """The names that leave the top level in 3.0.0, and the module of each (ADR 0003)."""
+    moved: dict[str, str] = getattr(importlib.import_module(PACKAGE), "_MOVED", {})
+    return moved
+
+
 def resolve_import(module: str, name: str) -> object:
+    if module == PACKAGE and name in moved_names():
+        module = moved_names()[name]  # read from its module: the top level would warn
     mod = importlib.import_module(module)
     if hasattr(mod, name):
         return getattr(mod, name)
@@ -528,6 +541,13 @@ class BlockChecker:
                         )
                         self.scope.forget(alias.asname or alias.name)
                         continue
+                    if node.module == PACKAGE and alias.name in moved_names():
+                        self.flag(
+                            node,
+                            "import",
+                            f"{alias.name!r} leaves the top level in 3.0.0: import it from "
+                            f"{moved_names()[alias.name]!r} (ADR 0003, decision 1)",
+                        )
                     self.scope.forget(alias.asname or alias.name)
                     self.scope.objects[alias.asname or alias.name] = obj
             elif isinstance(node, ast.Import):
@@ -563,6 +583,18 @@ class BlockChecker:
         for part in parts[1:]:
             if not (isinstance(obj, types.ModuleType) or inspect.isclass(obj)):
                 return None
+            if getattr(obj, "__name__", None) == PACKAGE and part in moved_names():
+                home = moved_names()[part]
+                if report:
+                    self.flag(
+                        node,
+                        "attribute",
+                        f"{path}.{part} leaves the top level in 3.0.0: use {home}.{part} "
+                        "(ADR 0003, decision 1)",
+                    )
+                obj = getattr(importlib.import_module(home), part)
+                path = f"{path}.{part}"
+                continue
             if not hasattr(obj, part):
                 if isinstance(obj, types.ModuleType):
                     try:

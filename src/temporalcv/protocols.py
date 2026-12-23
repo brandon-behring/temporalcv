@@ -88,7 +88,7 @@ class SupportsFitPredict(Protocol):
     :func:`~temporalcv.cross_fit_residualize`), bagging base estimators, and gate models
     all annotate against this one Protocol. ``@runtime_checkable`` checks member
     *presence* only (a static aid; never a hot-path validator) — use
-    :func:`~temporalcv.check_temporal_estimator` for the behavioral contract.
+    :func:`~temporalcv.conformance.check_temporal_estimator` for the behavioral contract.
 
     Inputs are typed ``ArrayLike`` (consumers may pass arrays, lists, or frames);
     ``predict`` returns a concrete ``np.ndarray`` as scikit-learn estimators do.
@@ -106,17 +106,17 @@ class SupportsFitPredict(Protocol):
 @runtime_checkable
 class SupportsBootstrap(Protocol):
     """A time-series bootstrap resampling strategy — the accept-seam for
-    :class:`~temporalcv.TimeSeriesBagger`.
+    :class:`~temporalcv.bagging.TimeSeriesBagger`.
 
     This Protocol is the typed seam consumers annotate against. Our own strategies additionally
-    subclass the owned shared-impl base :class:`~temporalcv.BootstrapStrategy` (which supplies the
+    subclass the owned shared-impl base :class:`~temporalcv.bagging.BootstrapStrategy` (which supplies the
     default :meth:`transform_for_predict` and instantiation fail-fast); a third party may instead
     satisfy this Protocol structurally, without importing temporalcv.
 
     Inputs are concrete ``np.ndarray`` because this is an **internal** seam: ``TimeSeriesBagger``
     normalizes its public ``ArrayLike`` input via ``np.asarray`` *before* delegating to the
     strategy, so a strategy always receives a materialized array. The ``ArrayLike`` boundary lives
-    on the bagger, not here. Use :func:`~temporalcv.check_bootstrap_strategy` for the behavioral
+    on the bagger, not here. Use :func:`~temporalcv.conformance.check_bootstrap_strategy` for the behavioral
     contract (``@runtime_checkable`` verifies member *presence* only).
     """
 
@@ -139,7 +139,7 @@ class SupportsBootstrap(Protocol):
         """Transform ``X`` for the ``estimator_idx``-th estimator at predict time (default: identity).
 
         The index is **positional-only**: the contract is the argument position, not its name (the
-        shared base names it ``_estimator_idx``; :class:`~temporalcv.FeatureBagging` names it
+        shared base names it ``_estimator_idx``; :class:`~temporalcv.bagging.FeatureBagging` names it
         ``estimator_idx``).
         """
         ...
@@ -153,7 +153,7 @@ class SupportsForecast(Protocol):
     This Protocol is the typed seam consumers annotate against. Our own adapters additionally
     subclass the owned shared-impl base :class:`~temporalcv.ForecastAdapter` (which supplies the
     default :meth:`get_params` and instantiation fail-fast); a third party may instead satisfy this
-    Protocol structurally. Use :func:`~temporalcv.check_forecast_adapter` for the behavioral
+    Protocol structurally. Use :func:`~temporalcv.conformance.check_forecast_adapter` for the behavioral
     contract (``@runtime_checkable`` verifies member *presence* only).
     """
 

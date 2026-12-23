@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from temporalcv import ci_ordered, coverage_in_unit, finite_se, psd
+from temporalcv.validators import ci_ordered, coverage_in_unit, finite_se, psd
 
 # ---------------------------------------------------------------------------
 # finite_se

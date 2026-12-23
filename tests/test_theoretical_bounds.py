@@ -13,8 +13,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from temporalcv import (
-    GateStatus,
+from temporalcv import GateStatus
+from temporalcv.validators import (
     check_against_ar1_bounds,
     generate_ar1_series,
     generate_ar2_series,

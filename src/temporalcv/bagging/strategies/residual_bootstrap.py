@@ -325,3 +325,9 @@ def create_residual_bagger(
         aggregation=aggregation,  # type: ignore[arg-type]
         random_state=random_state,
     )
+
+
+__all__ = [
+    "ResidualBootstrap",
+    "create_residual_bagger",
+]

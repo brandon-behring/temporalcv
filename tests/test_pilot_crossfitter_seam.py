@@ -24,10 +24,10 @@ from temporalcv import (
     CrossFitter,
     Splitter,
     WalkForwardCV,
-    check_temporal_estimator,
     check_temporal_splitter,
     cross_fit_residualize,
 )
+from temporalcv.conformance import check_temporal_estimator
 
 # =============================================================================
 # Fixtures

@@ -51,7 +51,7 @@ MASE = Model MAE / Naive MAE (from training)
 
 **Code Example**:
 ```python
-from temporalcv import compute_mase, compute_naive_error
+from temporalcv.metrics import compute_mase, compute_naive_error
 
 # CRITICAL: Compute naive errors from TRAINING data only
 naive_mae = compute_naive_error(training_data)  # MAE of "predict the last value"
@@ -146,7 +146,7 @@ DA = proportion(sign(y - y_prev) == sign(ŷ - y_prev))
 
 **Code Example**:
 ```python
-from temporalcv import compute_direction_accuracy
+from temporalcv.persistence import compute_direction_accuracy
 
 # The function compares signs, so pass changes from the last known value, not levels
 predicted_changes = predictions - previous_values
@@ -218,7 +218,7 @@ IS = width + (2/α) × (lower - y) × I(y < lower) + (2/α) × (y - upper) × I(
 
 **Code Example**:
 ```python
-from temporalcv import evaluate_interval_quality
+from temporalcv.conformal import evaluate_interval_quality
 
 quality = evaluate_interval_quality(intervals, actuals)
 print(f"Coverage: {quality['coverage']:.1%} (target: {quality['target_coverage']:.1%})")
@@ -288,7 +288,7 @@ if result.pvalue < 0.05:
 When comparing 3+ models, use p-value correction:
 
 ```python
-from temporalcv import compare_multiple_models
+from temporalcv.statistical_tests import compare_multiple_models
 
 # forecast_errors: dict of model name -> error array (actuals - predictions)
 result = compare_multiple_models(
@@ -314,11 +314,8 @@ When persistence is very high (ACF > 0.95), most periods show "no significant ch
 
 ```python
 import numpy as np
-from temporalcv import (
-    compute_mae,
-    compute_move_threshold,
-    compute_move_conditional_metrics,
-)
+from temporalcv.metrics import compute_mae
+from temporalcv.persistence import compute_move_threshold, compute_move_conditional_metrics
 from temporalcv.persistence import compute_move_only_mae
 
 # These metrics work on CHANGES from the last known value, not on levels

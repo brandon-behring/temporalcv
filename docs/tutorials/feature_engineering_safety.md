@@ -223,7 +223,7 @@ If you're beating persistence by >20% on high-persistence data, investigate.
 
 ```python
 import numpy as np
-from temporalcv import compute_mase, compute_naive_error
+from temporalcv.metrics import compute_mase, compute_naive_error
 
 # Check persistence level
 acf1 = np.corrcoef(y_train[:-1], y_train[1:])[0, 1]  # ACF at lag 1

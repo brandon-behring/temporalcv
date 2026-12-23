@@ -37,23 +37,19 @@ from scipy import stats
 from scipy.signal import lfilter
 
 import temporalcv.hac as hac
-from temporalcv import (
-    HACResult,
-    bartlett_kernel,
-    long_run_covariance,
-    newey_west_covariance,
-    newey_west_se,
-    optimal_bandwidth,
-    parzen_kernel,
-    quadratic_spectral_kernel,
-)
+from temporalcv import HACResult, long_run_covariance, newey_west_se
 from temporalcv.hac import (
     EWCResult,
     _llsw_cosines,
     _llsw_truncation,
     _quadratic_spectral_sum,
+    bartlett_kernel,
     ewc_se,
     fixed_b_critical_value,
+    newey_west_covariance,
+    optimal_bandwidth,
+    parzen_kernel,
+    quadratic_spectral_kernel,
 )
 
 # ---------------------------------------------------------------------------
