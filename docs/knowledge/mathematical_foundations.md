@@ -103,6 +103,38 @@ For h-step forecasts, setting bandwidth = h - 1 is theoretically motivated (MA(h
 
 **Reference**: Andrews, D.W.K. (1991). Heteroskedasticity and autocorrelation consistent covariance matrix estimation. *Econometrica*, 59(3), 817-858.
 
+### 2.5 Fixed-b Critical Values and the EWC Estimator [T1]
+
+With a bandwidth that grows slowly with n and normal critical values, a test on persistent data
+rejects too often: the estimate of the long-run variance is biased down, and its sampling error
+is ignored. Kiefer and Vogelsang (2005) keep the bandwidth a fixed fraction of the sample,
+`b = (bandwidth + 1) / n` here, and derive the limit of the t-statistic for that `b`. Its
+critical values grow with `b`; `fixed_b_critical_value` reads their Table I for the Bartlett
+kernel and interpolates linearly in `b`.
+
+Lazarus, Lewis, Stock and Watson (2018) choose the bandwidth that trades size against power in
+that theory, and give two rules:
+
+```
+Newey-West:  S  = ceil(1.3 × n^(1/2)),  lag j weighted 1 - j/S  (bandwidth = S - 1),
+             fixed-b critical values
+EWC:         ν  = floor(0.4 × n^(2/3))
+             Λⱼ = √(2/n) Σₜ ẑₜ cos(πj(t - ½)/n),   j = 1, ..., ν
+             Ω̂  = (1/ν) Σⱼ ΛⱼΛⱼ′,                   t-statistic ~ t(ν)
+```
+
+For an i.i.d. Gaussian series the EWC t-statistic has exactly the t(ν) distribution: the cosines
+are orthonormal and orthogonal to the constant, so the Λⱼ are independent of the mean. For `q`
+restrictions on regression coefficients, the Wald statistic `W` gives
+`W (ν - q + 1) / (ν q) ~ F(q, ν - q + 1)` in the limit, Hotelling's T² (Müller 2004; Lazarus
+et al. 2018, equation 14), which needs `ν ≥ q`.
+
+Both limits assume stationary scores and, in a regression, regressors whose sample second
+moments settle, as in the model of Lazarus et al. (2018, equation 1). A deterministic trend
+among the regressors changes the limit.
+
+**References**: Kiefer, N.M. & Vogelsang, T.J. (2005). A new asymptotic theory for heteroskedasticity-autocorrelation robust tests. *Econometric Theory*, 21(6), 1130-1164. Lazarus, E., Lewis, D.J., Stock, J.H. & Watson, M.W. (2018). HAR inference: recommendations for practice. *Journal of Business & Economic Statistics*, 36(4), 541-559. Müller, U.K. (2004). A theory of robust long-run variance estimation. Working paper, Princeton University.
+
 ---
 
 ## 3. Pesaran-Timmermann Test [T1]

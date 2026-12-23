@@ -1,0 +1,18 @@
+hac.py sha256 a953b4dfdc3454b9
+10,000 series per cell; seed 56; nominal 0.05, standard error 0.0022
+
+n = 100: default bandwidth 4; llsw bandwidth 12 (b = 0.130, fixed-b critical value 2.325); EWC nu 8 (t critical value 2.306)
+n = 500: default bandwidth 7; llsw bandwidth 29 (b = 0.060, fixed-b critical value 2.125); EWC nu 25 (t critical value 2.060)
+n = 1000: default bandwidth 10; llsw bandwidth 41 (b = 0.042, fixed-b critical value 2.077); EWC nu 40 (t critical value 2.021)
+
+ rho     n    A default  B llsw, z  C fixed-b      D EWC
+ 0.0   100       0.0610     0.0873     0.0451     0.0465
+ 0.0   500       0.0516     0.0646     0.0465     0.0467
+ 0.0  1000       0.0536     0.0623     0.0501     0.0492
+ 0.6   100       0.1473     0.1303     0.0811     0.0605
+ 0.6   500       0.0951     0.0797     0.0599     0.0546
+ 0.6  1000       0.0788     0.0684     0.0543     0.0513
+ 0.9   100       0.4141     0.2869     0.2132     0.1787
+ 0.9   500       0.2712     0.1337     0.1043     0.1131
+ 0.9  1000       0.2247     0.1076     0.0881     0.0970
+exit 0

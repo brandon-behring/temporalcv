@@ -1106,10 +1106,10 @@ class TestEWC:
 
         X1 = [1 + d z, 1] and X2 = [d z, 1] = X1 M with M = [[1, 0], [-1, 1]] span the same
         space, so V1 = M V2 M'. At cond(X1) = 3.3e7 the QR form agrees with M V2 M' to 1.2e-8
-        of its norm, about cond * eps; through X'X the agreement was 1.6e-2, about
-        cond**2 * eps. The variance of the sum of X1's coefficients, X2's intercept, can be
-        no more exact than the rounding of V1's entries of order 1e12 allows, and it is
-        not negative.
+        of its norm, about cond * eps; the first commit's form through X'X agreed to 6.7e-3,
+        an error that grows with cond**2. The variance of the sum of X1's coefficients, X2's
+        intercept, can be no more exact than the rounding of V1's entries of order 1e12
+        allows, and it is not negative.
         """
         z = np.repeat([-1.0, 1.0], 10)
         x1 = np.column_stack([1 + 6e-8 * z, np.ones(20)])
