@@ -17,8 +17,9 @@ from typing import ClassVar
 import numpy as np
 import pytest
 from sklearn.base import BaseEstimator, RegressorMixin
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import Ridge, SGDRegressor
 from sklearn.model_selection import cross_val_score
+from sklearn.pipeline import Pipeline
 
 from temporalcv.cv import (
     NestedCVResult,
@@ -1021,6 +1022,32 @@ class TestNestedWalkForwardCV:
         # Simple linear relationship for predictable behavior
         y = 0.5 * X[:, 0] + 0.3 * X[:, 1] + rng.standard_normal(n) * 0.2
         return X, y
+
+    @pytest.mark.parametrize("size", [None, 120])
+    def test_grid_estimator_isolated_across_fits(
+        self, nested_cv_data: tuple, size: int | None
+    ) -> None:
+        """A later target must not affect an earlier inner validation score."""
+        X, y = nested_cv_data
+
+        def earlier_score(target: np.ndarray) -> float:
+            candidate = SGDRegressor(warm_start=True, max_iter=5, tol=None, random_state=0)
+            cv = NestedWalkForwardCV(
+                estimator=Pipeline([("model", Ridge())]),
+                param_grid={"model": [candidate]},
+                n_outer_splits=3,
+                n_inner_splits=3,
+                window_type="expanding" if size is None else "sliding",
+                window_size=size,
+            ).fit(X, target)
+            assert not hasattr(candidate, "coef_")
+            assert cv.best_estimator_.named_steps["model"] is not candidate
+            # Fold 1 trains through row 495. Fold 2 first validates on row 494.
+            return float(cv.cv_results_["inner_cv_results"][1]["results"][0]["scores"][0])
+
+        changed = y.copy()
+        changed[495] += 5
+        assert earlier_score(y) == earlier_score(changed)
 
     def test_basic_nested_cv(self, nested_cv_data: tuple) -> None:
         """NestedWalkForwardCV should run without error."""

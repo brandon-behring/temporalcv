@@ -2505,7 +2505,7 @@ class NestedWalkForwardCV:
             for train_idx, test_idx in inner_cv.split(X):
                 # Clone and configure model
                 model = fresh_copy(self.estimator)
-                model.set_params(**params)
+                model.set_params(**clone(params, safe=False))
 
                 # Fit and score
                 model.fit(X[train_idx], y[train_idx])
@@ -2610,7 +2610,7 @@ class NestedWalkForwardCV:
 
             # Evaluate on outer test with best params
             final_model = fresh_copy(self.estimator)
-            final_model.set_params(**fold_best_params)
+            final_model.set_params(**clone(fold_best_params, safe=False))
             final_model.fit(X_train_outer, y_train_outer)
             preds = final_model.predict(X_test_outer)
             score = scorer(y_test_outer, preds)
@@ -2648,7 +2648,7 @@ class NestedWalkForwardCV:
         # Refit on all data
         if self.refit:
             final_estimator = fresh_copy(self.estimator)
-            final_estimator.set_params(**best_params)
+            final_estimator.set_params(**clone(best_params, safe=False))
             final_estimator.fit(X_arr, y_arr)
             self._best_estimator = final_estimator
         else:
