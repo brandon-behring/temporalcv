@@ -155,7 +155,8 @@ def classify_moves(
 **Returns**: Array of `MoveDirection` enums, one per value (empty for an empty input)
 
 **Raises**: `ValueError` if `values` is not one-dimensional or contains NaN. A NaN is neither
-above nor below the threshold and would be labelled FLAT.
+above nor below the threshold and would be labelled FLAT. The threshold must be a real number, finite and at least 0: otherwise `TypeError` (a boolean or a
+non-number) or `ValueError`. (Until 2.6.0 a NaN threshold labelled every value FLAT without an error.)
 
 ---
 
@@ -187,7 +188,7 @@ def compute_move_conditional_metrics(
 
 **Raises**: `ValueError` if an array is not one-dimensional, is empty or contains NaN, if the
 two differ in length, or if `target_mode` is `"level"` or unknown. (Until 2.4.1 an empty input
-returned a result whose fields were NaN.)
+returned a result whose fields were NaN.) A given threshold is checked as in `classify_moves`.
 
 **MC-SS Formula**:
 ```
@@ -240,7 +241,8 @@ def compute_direction_accuracy(
 **Returns**: Direction accuracy (0-1)
 
 **Raises**: `ValueError` if an array is not one-dimensional, is empty or contains NaN, or if the
-two differ in length. (Until 2.4.1 an empty input returned 0.0.)
+two differ in length. (Until 2.4.1 an empty input returned 0.0.) A given `move_threshold` is
+checked as in `classify_moves`.
 
 **Modes**:
 
@@ -274,7 +276,7 @@ def compute_move_only_mae(
 **Returns**: `(mae, n_moves)` tuple; `(nan, 0)` when no actual exceeds the threshold
 
 **Raises**: `ValueError` if an array is not one-dimensional, is empty or contains NaN, or if the
-two differ in length.
+two differ in length. The threshold is checked as in `classify_moves`.
 
 ---
 
@@ -300,7 +302,8 @@ def compute_persistence_mae(
 exceeds it
 
 **Raises**: `ValueError` if `actuals` is not one-dimensional, is empty or contains NaN. (Until
-2.4.1 an empty input returned NaN.)
+2.4.1 an empty input returned NaN.) A given threshold is checked as in `classify_moves`; until
+2.6.0 a negative one counted every value as a move.
 
 ---
 

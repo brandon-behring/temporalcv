@@ -97,6 +97,9 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
     ("temporalcv.statistical_tests", "cw_test", "variance_method"): lambda v: st.cw_test(
         _E1, _E2, _Y - _E1, _Y - _E2, variance_method=v
     ),
+    ("temporalcv.statistical_tests", "pt_test", "variance_method"): lambda v: st.pt_test(
+        _Y, _Y - _E1, move_threshold=0.5, variance_method=v
+    ),
     ("temporalcv.statistical_tests", "gw_test", "alternative"): lambda v: st.gw_test(
         _E1, _E2, alternative=v
     ),

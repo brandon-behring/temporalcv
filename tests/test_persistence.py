@@ -5,9 +5,17 @@ Tests for move-conditional metrics, MC-SS skill score, and
 direction accuracy with thresholded signs.
 """
 
+import dataclasses
+import math
+import sys
+import warnings
+from fractions import Fraction
+from typing import Any
+
 import numpy as np
 import pytest
 
+from temporalcv._validation import checked_threshold
 from temporalcv.persistence import (
     MoveConditionalResult,
     MoveDirection,
@@ -492,3 +500,214 @@ class TestPersistenceIntegration:
             assert mc.skill_score <= 1.0, f"{name} exceeded upper bound"
             # Very bad models can go negative but not infinitely
             assert mc.skill_score > -10, f"{name} too negative"
+
+
+# =============================================================================
+# Threshold checks
+# =============================================================================
+
+
+def _with_threshold(name: str, threshold: Any, zeros: bool = False) -> object:
+    """
+    Call one public function of the module with the given threshold.
+
+    With ``zeros``, some actual values are exactly 0.0 or -0.0, and some predictions 0.0, so a
+    threshold of zero has FLAT periods.
+    """
+    rng = np.random.default_rng(5)
+    actuals = rng.normal(0, 0.1, 50)
+    predictions = actuals + rng.normal(0, 0.05, 50)
+    if zeros:
+        actuals[::5] = 0.0
+        actuals[1::10] = -0.0
+        predictions[::7] = 0.0
+    calls = {
+        "classify_moves": lambda: classify_moves(actuals, threshold),
+        "compute_move_conditional_metrics": lambda: compute_move_conditional_metrics(
+            predictions, actuals, threshold=threshold
+        ),
+        "compute_direction_accuracy": lambda: compute_direction_accuracy(
+            predictions, actuals, move_threshold=threshold
+        ),
+        "compute_move_only_mae": lambda: compute_move_only_mae(predictions, actuals, threshold),
+        "compute_persistence_mae": lambda: compute_persistence_mae(actuals, threshold=threshold),
+    }
+    return calls[name]()
+
+
+def _fields(result: object) -> object:
+    """A result's values, for ``_assert_identical``: a dataclass as a dict."""
+    if dataclasses.is_dataclass(result) and not isinstance(result, type):
+        return dataclasses.asdict(result)
+    return result
+
+
+def _assert_identical(actual: object, expected: object) -> None:
+    """
+    The same types and the same values: NaN equals NaN, and -0.0 differs from 0.0, in arrays too.
+
+    ``np.testing.assert_equal`` takes ``np.float64(0.05)`` for ``0.05``, and in arrays ``-0.0``
+    for ``0.0``; its ``strict`` keyword needs NumPy 2.
+    """
+    assert type(actual) is type(expected), (type(actual), type(expected))
+    if isinstance(actual, np.ndarray):
+        assert isinstance(expected, np.ndarray)
+        assert (actual.dtype, actual.shape) == (expected.dtype, expected.shape)
+        if actual.dtype.kind == "f":
+            assert np.array_equal(actual, expected, equal_nan=True)
+            assert np.array_equal(np.signbit(actual), np.signbit(expected))
+        else:
+            assert np.array_equal(actual, expected)
+    elif isinstance(actual, dict):
+        assert isinstance(expected, dict) and actual.keys() == expected.keys()
+        for key in actual:
+            _assert_identical(actual[key], expected[key])
+    elif isinstance(actual, (list, tuple)):
+        assert isinstance(expected, (list, tuple)) and len(actual) == len(expected)
+        for a, b in zip(actual, expected):
+            _assert_identical(a, b)
+    elif isinstance(actual, float):
+        assert isinstance(expected, float)
+        if math.isnan(actual):
+            assert math.isnan(expected)
+        else:
+            assert actual == expected and math.copysign(1, actual) == math.copysign(1, expected)
+    else:
+        assert actual == expected
+
+
+FUNCTIONS = [
+    "classify_moves",
+    "compute_move_conditional_metrics",
+    "compute_direction_accuracy",
+    "compute_move_only_mae",
+    "compute_persistence_mae",
+]
+
+
+class TestThresholdIsChecked:
+    """
+    A threshold must be a real number, finite and at least 0.
+
+    Until 2.6.0 a NaN threshold was neither above nor below any value: classify_moves labelled
+    every value FLAT and compute_persistence_mae returned NaN, without an error.
+    """
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize("threshold", [np.nan, np.inf])
+    def test_not_finite_is_refused(self, name: str, threshold: float) -> None:
+        with pytest.raises(ValueError, match="threshold must be a finite number"):
+            _with_threshold(name, threshold)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_negative_is_refused(self, name: str) -> None:
+        with pytest.raises(ValueError, match="threshold must be non-negative"):
+            _with_threshold(name, -0.01)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize("threshold", [True, "0.05"])
+    def test_not_a_real_number_is_refused(self, name: str, threshold: object) -> None:
+        with pytest.raises(TypeError, match="threshold must be a real number"):
+            _with_threshold(name, threshold)
+
+    def test_the_message_names_the_parameter(self) -> None:
+        with pytest.raises(ValueError, match="^move_threshold must be"):
+            _with_threshold("compute_direction_accuracy", np.nan)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            pytest.param(Fraction(-1, 10**400), id="-1/10**400"),
+            pytest.param(Fraction(-1, 10**5000), id="-1/10**5000"),
+        ],
+    )
+    def test_a_negative_value_that_rounds_to_zero_is_refused(
+        self, name: str, threshold: Fraction
+    ) -> None:
+        with pytest.raises(ValueError, match="non-negative, got a negative value that rounds"):
+            _with_threshold(name, threshold)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            pytest.param(-(int(sys.float_info.max) + 1), id="-(max+1)"),
+            pytest.param(-(10**5000), id="-10**5000"),
+        ],
+    )
+    def test_below_the_lowest_float_is_refused(self, name: str, threshold: int) -> None:
+        with pytest.raises(ValueError, match="non-negative, got a value below the lowest float"):
+            _with_threshold(name, threshold)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            pytest.param(int(sys.float_info.max) + 1, id="max+1"),
+            pytest.param(Fraction(int(sys.float_info.max)) + Fraction(1, 2), id="max+1/2"),
+            pytest.param(10**5000, id="10**5000"),
+        ],
+    )
+    def test_beyond_the_largest_float_is_refused(self, name: str, threshold: object) -> None:
+        """An integer or a fraction just above the largest float rounds down to it."""
+        with pytest.raises(ValueError, match="finite number, got a value beyond the largest float"):
+            _with_threshold(name, threshold)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_negative_zero_is_zero(self, name: str) -> None:
+        """On values with exact zeros of both signs, FLAT under either threshold."""
+        result = _with_threshold(name, -0.0, zeros=True)
+
+        _assert_identical(_fields(result), _fields(_with_threshold(name, 0.0, zeros=True)))
+        assert not np.signbit(checked_threshold(-0.0, "threshold"))
+
+    def test_exact_zeros_of_either_sign_are_flat_at_zero(self) -> None:
+        """The smallest numbers either side of zero are moves; zero itself, of either sign, not."""
+        tiny = 5e-324
+        values = np.array([0.0, -0.0, tiny, -tiny])
+        expected = [MoveDirection.FLAT, MoveDirection.FLAT, MoveDirection.UP, MoveDirection.DOWN]
+
+        for threshold in (0.0, -0.0, 0, Fraction(0)):
+            assert classify_moves(values, threshold).tolist() == expected
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            np.float16(0.05),
+            np.float32(0.05),
+            np.float64(0.05),
+            np.longdouble(0.05),
+            Fraction(1, 20),
+            np.int64(0),
+            np.uint8(0),
+            np.uint64(0),
+        ],
+        ids=repr,
+    )
+    def test_numpy_and_python_numbers_give_the_same_answer(
+        self, name: str, threshold: object
+    ) -> None:
+        """Every real type gives what its value as a Python float gives, of the same types."""
+        reference = _with_threshold(name, float(threshold))  # type: ignore[arg-type]
+
+        result = _with_threshold(name, threshold)
+
+        _assert_identical(_fields(result), _fields(reference))
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_the_least_int64_is_refused_without_overflow(self, name: str) -> None:
+        """Its absolute value does not exist in int64; nothing here takes it."""
+        with np.errstate(all="raise"), warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(ValueError, match="threshold must be non-negative"):
+                _with_threshold(name, np.int64(-(2**63)))
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold", [np.timedelta64(1, "D"), np.timedelta64("NaT")], ids=["one day", "NaT"]
+    )
+    def test_a_duration_is_refused(self, name: str, threshold: object) -> None:
+        with pytest.raises(TypeError, match="threshold must be a real number"):
+            _with_threshold(name, threshold)

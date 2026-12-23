@@ -343,6 +343,93 @@ For the three tests delegated to arch, the scripts and their outputs are in
     private `_current_quantile`, which is gone, and its shift fell inside the calibration; it now
     falls after 98 updates, and the notebook reports the coverage before and after it.
 
+- **`pt_test` with `move_threshold` (three classes) is the test of Pesaran and Timmermann (1992,
+  section 2)** ([#125](https://github.com/brandon-behring/temporalcv/issues/125); audit of
+  2026-12-08, 04 STAT-02). Release 2.5.0 divided by an ad hoc variance, `5 P*(1 - P*) / n`: on
+  the paper's Table 1 (the INSEE survey, n = 1628) it gave s_n = 7.68, where Table 2 prints
+  s_n² = 285.6, and under independence it rejected in at most 0.03% of samples at a nominal 5%.
+  The statistic is now section 2's, `s_n = sqrt(n) S_n / sqrt(V)`, with
+  `S_n = sum_i (P_ii - P_i. P_.i)` over the 3-by-3 table of actual against predicted classes and
+  `V` its delta-method variance, computed from the counts in integers. Every three-class
+  statistic and p-value changes.
+  - By default `V` is taken at the shares that independence implies, as section 1 takes the
+    two-class variances; on a table without flat values the three-class statistic is then the
+    two-class one times `sqrt((n - 1)/n)`. `V/(n - 1)` is then exactly the variance of `S_n`
+    over the permutations of the predicted classes with the counts of each class held fixed, so
+    the default is `sqrt(n/(n - 1))` times the number of correct forecasts standardized by its
+    permutation mean and standard deviation: a normal approximation to the exact conditional
+    test. The new option `variance_method="observed"` takes `V` at the observed shares, as the
+    paper did: Table 1 gives s_n² = 284.68 (s_n = 16.87), and
+    the default 336.90 (s_n = 18.35). Pearson's chi-square of the printed table, 409.5 against
+    the 410.7 printed beside it, is off by the same 0.3%, so the printed counts are not exactly
+    those the figures came from; no change of one cell by up to 60, and no permutation of one
+    cell's digits, reproduces either figure.
+  - The default is the variance with the better size, and the paper's is the option, as with
+    `cw_test` (#175). At the observed shares the variance is zero on tables that hold evidence:
+    ten periods in each class, all forecast right, have an exact conditional p-value of 1.8e-13
+    but no finite statistic, and so has `[[20, 0, 0], [0, 0, 5], [0, 5, 0]]` (exact p 0.020; by
+    default s_n = 2.449, p = 0.0072). Near such tables the variance is small, the statistic
+    large, and nothing warns: `[[19, 1, 0], [0, 0, 5], [0, 5, 0]]` gives p = 4.4e-20 at the
+    observed shares, against an exact 0.036 and 0.016 by default. With
+    opposed class shares and no flat values (80/0/20 against 20/0/80) it rejected in 20.5% of
+    samples at n = 30, where the default rejects in 2.0%.
+  - Size at 5% under independence, n from 30 to 1,000, 20,000 draws a cell: by default 0.048
+    to 0.057 with the same moderate class shares in both series, 0.049 to 0.056 with different
+    shares that include flat values, 0.020 to 0.049 with opposed shares and no flat values, and
+    0.076 at n = 30 falling to 0.056 with very skewed shares (85/10/5); with `"observed"`, in the
+    same order, 0.041 to 0.049, 0.047 to 0.066, 0.058 to 0.205, and 0.008 to 0.036. With 90/10
+    shares of up and down in both series and no flat values, the default rejects in 0.055 to
+    0.088, the two-class test in 0.055 to 0.089, and `"observed"` in 0.002 to 0.029. The
+    two-class statistic is larger by `sqrt(n/(n - 1))`, so near the level the two can decide
+    differently: `[[11, 31], [0, 8]]` gives p = 0.0489 with two classes and 0.0506 with three.
+    The script and both outputs are in `docs/audits/evidence_2.6.0/pt_three_class/`.
+  - Where one class dominates either series, the number of correct forecasts takes few values
+    over the permutations, and the normal p-value can be far from the exact one in either
+    direction: `[[24, 3, 1], [1, 0, 0], [0, 0, 1]]` gives 0.033 by default against an exact 1/6.
+    That number moves in steps of 2 where the two series use two classes between them, as with
+    two classes always, and of 1 otherwise. Where its permutation standard deviation is above 0
+    and below one step, the test warns, with two classes or three and with either variance, and
+    names an exact conditional test of that number (Fisher's, with two classes). That test is exact where, given the counts, every order of the predicted classes is equally likely, as under independence with class probabilities that do not change over time; where both series trend, neither its p-value nor the normal one holds. The
+    threshold is a heuristic: `[[1, 0, 0], [0, 1, 0], [9, 9, 10]]`, with a standard deviation of
+    1.14, gives 0.038 by default against an exact 0.115, without a warning (#200). In the
+    simulations the default rejected in 0 to 9.8% of the draws so warned (where those were at
+    least 1% of a cell; at most 13% in any cell) and in 0 to 7.2% of the others, and
+    `"observed"` in up to 28.8% of the draws so warned.
+  - Where the variance is zero the statistic is undefined, and the test warns. Under
+    independence that happens only where a class never changes, and the p-value is 1. With
+    `"observed"` it happens also on tables where both series change class, which can hold
+    strong evidence either way, such as every forecast right with the classes equally frequent:
+    the p-value is then `nan` too, not 1, and the warning gives the default's statistic and
+    p-value.
+  - `PTTestResult` has a field `variance_method`, the variance used, as `DMTestResult` and
+    `CWTestResult` have; its `SCHEMA_VERSION` is 2. `_pt_general_statistic` refuses a masked
+    table and a `timedelta64` one, and adds counts beyond the range of their integer type
+    exactly.
+  - `move_threshold`, and the thresholds of `classify_moves`, `compute_move_conditional_metrics`,
+    `compute_direction_accuracy`, `compute_move_only_mae` and `compute_persistence_mae`, must be
+    real numbers, finite and at least 0: `TypeError` for a boolean, a `numpy.timedelta64` or a
+    non-number, `ValueError` otherwise. The sign and the range are checked on the value itself,
+    so an integer or a fraction beyond the largest float is refused, even when it would round
+    down to it, and so is a negative value that rounds to -0.0. In 2.5.0 a NaN or infinite threshold labelled every value flat without an error,
+    and `pt_test` and `compute_persistence_mae` accepted a negative one.
+  - The module docstring said that the test needs 20 observations and that the three-class mode
+    was unpublished. Both are corrected, and its tag moves from [T3] to [T1].
+
+- **`pt_test` with two classes leaves out the periods whose actual or predicted value is zero,
+  and needs 30 of the rest** ([#196](https://github.com/brandon-behring/temporalcv/issues/196);
+  audit of 2026-12-08, 04 STAT-24). A behaviour change wherever a value is zero; without zeros
+  the statistic is unchanged and still gives the paper's 5.44 on its CBI example. Section 1
+  assumes that neither series is zero. Release 2.5.0 left out zero actual values but kept zero
+  predictions, counted as wrong in `P̂` but as "not up" in `P*`, so `P*` overstated the accuracy
+  that independence implies: at n = 200 it rejected in 1.0% of samples with 5% zero predictions,
+  0.1% with 10%, and none of 20,000 with 30%. It now rejects in 0.047 to 0.053, with balanced
+  signs and zero predictions drawn independently. The test warns when it leaves periods out, and
+  the result's `n` counts those kept. Below 30 remaining periods the test raises `ValueError`: on the audit's case, 30 periods with 25 zero
+  actual values, release 2.5.0 tested 5 observations (z = 1.52, p = 0.064) without a warning,
+  and when every actual value was zero it warned and returned `nan`. A forecast that never
+  changes class, such as persistence, gives the test no evidence; compare its losses with
+  `dm_test`.
+
 - **`cw_test` holds its level at a horizon above 1 on the design of #175** ([#175](https://github.com/brandon-behring/temporalcv/issues/175)). Its default variance is now that
   of `dm_test`: the autocovariances up to lag `h - 1`, each with weight one and divisor `n`
   (Bartlett weights `1 - k/h`, with a warning, where that sum is not positive), and the factor of
