@@ -21,11 +21,14 @@ then. Each supported module's ``__all__`` is its contract, snapshotted in
 
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
+import pkgutil
 import re
 import subprocess
 import sys
+import textwrap
 import warnings
 from pathlib import Path
 
@@ -411,7 +414,6 @@ EXPECTED_MODULE_API: dict[str, frozenset[str]] = {
             "SignalTestResult",
             "StratifiedValidationReport",
             "ValidationReport",
-            "_ljung_box_test",
             "gate_residual_diagnostics",
             "gate_signal_verification",
             "gate_suspicious_improvement",
@@ -679,10 +681,15 @@ def test_the_tiers_are_those_of_appendix_a() -> None:
 
 @pytest.mark.parametrize("module", sorted(EXPECTED_MODULE_API))
 def test_each_supported_module_keeps_its_contract(module: str) -> None:
-    actual = list(importlib.import_module(module).__all__)
+    loaded = importlib.import_module(module)
+    actual = list(loaded.__all__)
     expected = EXPECTED_MODULE_API[module]
 
     assert len(actual) == len(set(actual)), f"{module}.__all__ lists a name twice"
+    assert [n for n in actual if n.startswith("_")] == [], f"{module}.__all__ lists a private name"
+    assert [n for n in actual if not hasattr(loaded, n)] == [], (
+        f"{module}.__all__ lists a name it lacks"
+    )
     assert set(actual) == expected, (
         f"{module}.__all__ drifted from its snapshot.\n"
         f"  ADDED:   {sorted(set(actual) - expected)}\n"
@@ -713,7 +720,10 @@ def test_a_submodule_the_adr_names_lists_what_it_defines(module: str) -> None:
         and obj.__module__ == module
     }
 
+    parent = importlib.import_module(module.rsplit(".", 1)[0])
+
     assert sorted(loaded.__all__) == sorted(defined)
+    assert all(getattr(parent, name) is getattr(loaded, name) for name in loaded.__all__)
 
 
 def test_each_top_level_name_is_in_the_contract_of_a_supported_module() -> None:
@@ -752,11 +762,16 @@ def test_a_name_of_tier_2_warns_once_and_is_the_object_of_its_module(name: str) 
 def test_the_warning_points_at_the_line_that_imports() -> None:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
+        import_line = sys._getframe().f_lineno + 1
         from temporalcv import compute_mae  # noqa: F401
 
+        read_line = sys._getframe().f_lineno + 1
         mae = temporalcv.compute_mae  # noqa: F841
 
-    assert [w.filename for w in caught] == [__file__, __file__]
+    assert [(w.filename, w.lineno, w.category) for w in caught] == [
+        (__file__, import_line, FutureWarning),
+        (__file__, read_line, FutureWarning),
+    ]
 
 
 def test_the_names_of_tier_1_do_not_warn() -> None:
@@ -796,6 +811,99 @@ def test_importing_the_package_leaves_out_the_modules_of_tier_2() -> None:
     assert done.stdout.splitlines() == ["[]", "[]"]
 
 
-@pytest.mark.parametrize("name", sorted(temporalcv._LAZY_MODULES))
-def test_a_module_left_out_is_still_an_attribute_of_the_package(name: str) -> None:
-    assert getattr(temporalcv, name) is importlib.import_module(f"temporalcv.{name}")
+LAZY = (
+    "bagging",
+    "changepoint",
+    "diagnostics",
+    "guardrails",
+    "inference",
+    "lag_selection",
+    "metrics",
+    "persistence",
+    "regimes",
+    "simulators",
+    "stationarity",
+    "validators",
+)
+
+
+def test_the_modules_left_out_are_the_twelve_no_name_of_tier_1_needs() -> None:
+    assert frozenset(LAZY) == temporalcv._LAZY_MODULES
+
+
+def test_a_module_left_out_is_listed_and_loads_when_first_read() -> None:
+    """In a fresh interpreter, where no other test has imported the modules already.
+
+    Each is in ``dir(temporalcv)`` but neither loaded nor an attribute until it is read; read,
+    it is the module, without a warning.
+    """
+    code = textwrap.dedent(
+        """
+        import sys, warnings, temporalcv
+        names = sys.argv[1:]
+        print(all(n in dir(temporalcv) for n in names))
+        print([n for n in names if "temporalcv." + n in sys.modules or n in vars(temporalcv)])
+        warnings.simplefilter("error")
+        print(all(getattr(temporalcv, n) is sys.modules["temporalcv." + n] for n in names))
+        """
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code, *LAZY], capture_output=True, text=True, check=False
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == ["True", "[]", "True"]
+
+
+def _module_tree() -> ast.Module:
+    return ast.parse(Path(temporalcv.__file__).read_text(encoding="utf-8"))
+
+
+def test_the_names_a_type_checker_sees_are_the_table_of_tier_2() -> None:
+    """The imports under TYPE_CHECKING give each moved name from the module ``_MOVED`` names."""
+    block = [
+        node
+        for node in _module_tree().body
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "_stdlib_typing.TYPE_CHECKING"
+    ]
+    imported: dict[str, str] = {}
+    modules: set[str] = set()
+    for node in block[0].body:
+        if isinstance(node, ast.ImportFrom) and node.module == "temporalcv":
+            modules |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module != "typing":
+            imported |= {alias.asname or alias.name: str(node.module) for alias in node.names}
+
+    assert len(block) == 1
+    assert imported == temporalcv._MOVED
+    assert modules == set(LAZY)
+
+
+def test_a_type_checker_does_not_see_the_module_getattr() -> None:
+    """Seen, it would type every name the package lacks as Any, and a misspelling would pass."""
+    tree = _module_tree()
+    defined = [
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in ("__getattr__", "_getattr")
+    ]
+    guarded = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.If)
+        and ast.unparse(node.test) == "not _stdlib_typing.TYPE_CHECKING"
+        and [ast.unparse(statement) for statement in node.body] == ["__getattr__ = _getattr"]
+    ]
+
+    assert defined == ["_getattr"]
+    assert len(guarded) == 1
+    assert temporalcv.__getattr__ is temporalcv._getattr
+
+
+def test_the_package_exposes_no_name_of_its_machinery() -> None:
+    """Beyond ``__all__``, the public attributes are the package's modules (and ``annotations``,
+    which ``from __future__ import annotations`` has bound since 2.5.0)."""
+    modules = {info.name for info in pkgutil.iter_modules(temporalcv.__path__)}
+    public = {name for name in vars(temporalcv) if not name.startswith("_")}
+
+    assert public - set(temporalcv.__all__) - modules == {"annotations"}

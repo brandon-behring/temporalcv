@@ -51,6 +51,7 @@ import builtins
 import collections.abc
 import dataclasses
 import doctest
+import functools
 import importlib
 import inspect
 import pkgutil
@@ -347,9 +348,13 @@ def public_api() -> dict[str, list[object]]:
     return found
 
 
+@functools.cache
 def moved_names() -> dict[str, str]:
-    """The names that leave the top level in 3.0.0, and the module of each (ADR 0003)."""
-    moved: dict[str, str] = getattr(importlib.import_module(PACKAGE), "_MOVED", {})
+    """The names that leave the top level in 3.0.0, and the module of each (ADR 0003).
+
+    Read from the package's table, which must exist: a scan without it would pass every page.
+    """
+    moved: dict[str, str] = importlib.import_module(PACKAGE)._MOVED
     return moved
 
 
@@ -525,6 +530,14 @@ class BlockChecker:
                     continue
                 for alias in node.names:
                     if alias.name == "*":
+                        if node.module == PACKAGE:
+                            self.flag(
+                                node,
+                                "import",
+                                f"'from {PACKAGE} import *' takes the names that leave the top "
+                                "level in 3.0.0: import each name from its module "
+                                "(ADR 0003, decision 1)",
+                            )
                         continue
                     self.report.imports += 1
                     try:
@@ -545,8 +558,9 @@ class BlockChecker:
                         self.flag(
                             node,
                             "import",
-                            f"{alias.name!r} leaves the top level in 3.0.0: import it from "
-                            f"{moved_names()[alias.name]!r} (ADR 0003, decision 1)",
+                            f"{alias.name!r} leaves the top level in 3.0.0: "
+                            f"from {moved_names()[alias.name]} import {alias.name} "
+                            "(ADR 0003, decision 1)",
                         )
                     self.scope.forget(alias.asname or alias.name)
                     self.scope.objects[alias.asname or alias.name] = obj
@@ -583,14 +597,16 @@ class BlockChecker:
         for part in parts[1:]:
             if not (isinstance(obj, types.ModuleType) or inspect.isclass(obj)):
                 return None
-            if getattr(obj, "__name__", None) == PACKAGE and part in moved_names():
+            is_package = isinstance(obj, types.ModuleType) and obj.__name__ == PACKAGE
+            if is_package and part in moved_names():
                 home = moved_names()[part]
                 if report:
+                    self.report.attributes += 1
                     self.flag(
                         node,
                         "attribute",
-                        f"{path}.{part} leaves the top level in 3.0.0: use {home}.{part} "
-                        "(ADR 0003, decision 1)",
+                        f"{path}.{part} leaves the top level in 3.0.0: "
+                        f"from {home} import {part} (ADR 0003, decision 1)",
                     )
                 obj = getattr(importlib.import_module(home), part)
                 path = f"{path}.{part}"

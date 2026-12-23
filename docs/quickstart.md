@@ -201,8 +201,10 @@ from temporalcv import WalkForwardCV, dm_test, run_gates  # the top level
 from temporalcv.metrics import compute_mae, compute_mase  # a module
 ```
 
-Until 3.0.0 the top level still gives the other names, with a `FutureWarning` that names the
-module to import them from. The API guides are organised by module.
+Until 3.0.0 a name that the top level gave in 2.5.0, such as `compute_mae`, still comes from it,
+with a `FutureWarning` that names the module to import it from. A name that was only ever in its
+module, such as `temporalcv.metrics.mase`, comes only from there. The API guides are organised
+by module.
 
 ---
 

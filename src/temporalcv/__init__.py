@@ -15,8 +15,9 @@ including:
 The top level holds the splitters, the gates and the signal test, the four
 forecast-comparison tests, conformal prediction and the HAC entry points (ADR 0003,
 decision 1). Every other name is imported from its module, such as
-``from temporalcv.metrics import compute_mae``. Until 3.0.0 those names can still be
-imported from the top level, with a ``FutureWarning``; their modules load on first use.
+``from temporalcv.metrics import compute_mae``. Until 3.0.0 the names that the top level
+gave in 2.5.0 can still be imported from it, with a ``FutureWarning``. The twelve modules
+that no top-level name needs, such as ``temporalcv.metrics``, load on first use.
 
 Example
 -------
@@ -66,10 +67,10 @@ True
 
 from __future__ import annotations
 
-import importlib
-import sys
-import warnings
-from typing import TYPE_CHECKING, Any
+import importlib as _importlib
+import sys as _sys
+import typing as _stdlib_typing  # not _typing: the package has a module of that name
+import warnings as _warnings
 
 __version__ = "2.5.0"
 
@@ -141,7 +142,45 @@ from temporalcv.statistical_tests import (
 )
 from temporalcv.tags import TemporalTags
 
-if TYPE_CHECKING:
+if _stdlib_typing.TYPE_CHECKING:
+    from typing import Any
+
+    from temporalcv import (
+        bagging as bagging,
+    )
+    from temporalcv import (
+        changepoint as changepoint,
+    )
+    from temporalcv import (
+        diagnostics as diagnostics,
+    )
+    from temporalcv import (
+        guardrails as guardrails,
+    )
+    from temporalcv import (
+        inference as inference,
+    )
+    from temporalcv import (
+        lag_selection as lag_selection,
+    )
+    from temporalcv import (
+        metrics as metrics,
+    )
+    from temporalcv import (
+        persistence as persistence,
+    )
+    from temporalcv import (
+        regimes as regimes,
+    )
+    from temporalcv import (
+        simulators as simulators,
+    )
+    from temporalcv import (
+        stationarity as stationarity,
+    )
+    from temporalcv import (
+        validators as validators,
+    )
     from temporalcv.bagging import (
         BootstrapStrategy,
         FeatureBagging,
@@ -484,21 +523,28 @@ _LAZY_MODULES = frozenset(
 )
 
 
-def __getattr__(name: str) -> Any:
+def _getattr(name: str) -> Any:
     """Load a module, or a name that leaves the top level in 3.0.0, when it is first used."""
     if name in _LAZY_MODULES:
-        return importlib.import_module(f"{__name__}.{name}")
+        return _importlib.import_module(f"{__name__}.{name}")
     module = _MOVED.get(name)
     if module is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     if not _the_import_system_is_asking():
-        warnings.warn(
+        _warnings.warn(
             f"Importing {name} from temporalcv is deprecated and will stop working in "
             f"temporalcv 3.0.0. Import it from its module: from {module} import {name}.",
             FutureWarning,
             stacklevel=2,
         )
-    return getattr(importlib.import_module(module), name)
+    return getattr(_importlib.import_module(module), name)
+
+
+# Only the interpreter sees the module's __getattr__. A type checker that saw it would type
+# every name the package lacks as Any, so that a misspelt name would pass; the imports above
+# give it the names of Tier 2 and the lazy modules instead.
+if not _stdlib_typing.TYPE_CHECKING:
+    __getattr__ = _getattr
 
 
 def _the_import_system_is_asking() -> bool:
@@ -509,12 +555,18 @@ def _the_import_system_is_asking() -> bool:
     ``_handle_fromlist`` asks ``hasattr`` first, and the statement then reads it. Only
     the second lookup warns, so that each statement warns once whatever the filter.
     """
-    caller = sys._getframe(2).f_code
+    getframe = getattr(_sys, "_getframe", None)
+    if getframe is None:  # an interpreter without frames: every lookup warns
+        return False
+    try:
+        caller = getframe(2).f_code
+    except ValueError:  # no Python code above: C code read the attribute
+        return False
     return caller.co_name == "_handle_fromlist" and "importlib" in caller.co_filename
 
 
 def __dir__() -> list[str]:
-    return sorted(set(globals()) | set(_MOVED))
+    return sorted(set(globals()) | set(_MOVED) | _LAZY_MODULES)
 
 
 __all__ = [
