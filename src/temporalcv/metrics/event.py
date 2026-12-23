@@ -46,6 +46,7 @@ from typing import ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import as_vector, require_finite
 
@@ -555,7 +556,7 @@ def compute_pr_auc(
         warnings.warn(
             "PR-AUC undefined: no positive samples. Returning 0.0 as skill-equivalent fallback.",
             UndefinedMetricWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         return PRAUCResult(
             pr_auc=0.0,
@@ -569,7 +570,7 @@ def compute_pr_auc(
         warnings.warn(
             "PR-AUC degenerate: all positive samples. Returning 1.0 (trivially correct).",
             UndefinedMetricWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         return PRAUCResult(
             pr_auc=1.0,

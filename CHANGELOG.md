@@ -295,6 +295,18 @@ For the three tests delegated to arch, the scripts and their outputs are in
   data of complex numbers, durations or dates.** Release 2.5.0 cast them to floats: a complex
   number lost its imaginary part, with only a `ComplexWarning`; a duration became a count of its
   unit, and a date a count of its unit since 1970.
+- **Every warning of the library names the line of the caller's code**, also when one public
+  function calls another (part of [#162](https://github.com/brandon-behring/temporalcv/issues/162),
+  which needs it: the keyword-only calls of ADR 0003, decision 2, put a wrapper's frame between
+  the caller and each function). Each warning counted a fixed number of frames from the function
+  that warns; it now takes the first frame outside the package, as pandas does. The warnings
+  of `dm_test` called by `compare_horizons` or `compare_multiple_models`, of
+  `SplitConformalPredictor.calibrate` called by `walk_forward_conformal`, of the deprecated
+  `TimeSeriesCrossValidator` split by `check_temporal_splitter` or `get_split_info`, and of a
+  checkpoint without a key read by `run_benchmark_suite` named a line of temporalcv: 310
+  warnings in the test suite, and none now. A filter that selects
+  these warnings by the module they are shown in (`warnings.filterwarnings(..., module=...)`)
+  now sees the caller's module, as for the library's other warnings.
 
 ### Deprecated
 

@@ -36,6 +36,7 @@ from typing import Any
 
 import numpy as np
 
+from temporalcv._stacklevel import find_stack_level
 from temporalcv.compare.base import (
     ComparisonReport,
     ComparisonResult,
@@ -437,7 +438,7 @@ def load_checkpoint(
                 f"Checkpoint {checkpoint_path} {why}. It is not used; delete it to "
                 f"silence this warning.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
             return None
 

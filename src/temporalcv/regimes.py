@@ -60,6 +60,7 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 
 from temporalcv._serialization import result_to_dict
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
 
@@ -136,7 +137,7 @@ def classify_volatility_regime(
             f"Regime classification may be degenerate. "
             f"Consider basis='changes' or normalizing data.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     if len(values) < window + 1:

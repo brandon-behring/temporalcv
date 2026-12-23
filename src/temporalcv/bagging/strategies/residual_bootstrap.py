@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 
 from temporalcv._integer import floor_cuberoot
+from temporalcv._stacklevel import find_stack_level
 from temporalcv.bagging.base import BootstrapStrategy
 
 # Optional statsmodels import for STL
@@ -176,7 +177,7 @@ class ResidualBootstrap(BootstrapStrategy):
             warnings.warn(
                 f"seasonal_period={period} >= n//2={n // 2}, reducing to {max(2, n // 3)}",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
             period = max(2, n // 3)
 

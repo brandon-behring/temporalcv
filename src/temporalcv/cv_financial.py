@@ -53,6 +53,7 @@ import numpy as np
 from sklearn.model_selection import BaseCrossValidator
 
 from temporalcv._serialization import result_to_dict
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 
 
@@ -372,7 +373,7 @@ class PurgedKFold(BaseCrossValidator):  # type: ignore[misc]
                 "consistent between split() and split_detailed()); migrate to "
                 "shuffle=False or PurgedWalkForward.",
                 FutureWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
 
         self.n_splits = n_splits

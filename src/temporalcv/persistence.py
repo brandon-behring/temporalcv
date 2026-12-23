@@ -66,6 +66,7 @@ from typing import ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import DEPRECATED, as_vector, check_option, checked_threshold
 
@@ -352,8 +353,7 @@ def _threshold_of_call(
     actuals : array-like
         The actual changes the caller scores.
     caller : str
-        The public function's name, for the warnings. It must call this function directly,
-        so that ``stacklevel=3`` points at its caller's line.
+        The public function's name, for the warnings.
 
     Returns
     -------
@@ -385,7 +385,7 @@ def _threshold_of_call(
                 f"{caller}: threshold_percentile has no effect when threshold is given, and "
                 "will be removed in temporalcv 3.0.0 (#153).",
                 FutureWarning,
-                stacklevel=3,
+                stacklevel=find_stack_level(),
             )
         return checked_threshold(threshold, "threshold")
     percentile = threshold_percentile if given_percentile else 70.0
@@ -400,7 +400,7 @@ def _threshold_of_call(
         f"on the training data and pass it: threshold={how}. threshold will be required, "
         "and threshold_percentile removed, in temporalcv 3.0.0 (#153).",
         FutureWarning,
-        stacklevel=3,
+        stacklevel=find_stack_level(),
     )
     return value
 
@@ -556,7 +556,7 @@ def compute_move_conditional_metrics(
             f"mae_up will be NaN. Total samples: {len(actuals)}, "
             f"threshold: {threshold:.4g}. Consider lowering the move threshold.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         mae_up = float("nan")
 
@@ -568,7 +568,7 @@ def compute_move_conditional_metrics(
             f"mae_down will be NaN. Total samples: {len(actuals)}, "
             f"threshold: {threshold:.4g}. Consider lowering the move threshold.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         mae_down = float("nan")
 
@@ -580,7 +580,7 @@ def compute_move_conditional_metrics(
             f"mae_flat will be NaN. Total samples: {len(actuals)}, "
             f"threshold: {threshold:.4g}. This is unusual - check threshold.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         mae_flat = float("nan")
 
@@ -606,7 +606,7 @@ def compute_move_conditional_metrics(
                 f"skill_score will be NaN. persistence_mae_moves={persistence_mae_moves:.4e}, "
                 f"epsilon={epsilon:.4e}. Consider raising the move threshold.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
             skill_score = float("nan")
     else:
@@ -615,7 +615,7 @@ def compute_move_conditional_metrics(
             f"skill_score will be NaN. Total samples: {len(actuals)}, n_flat: {n_flat}. "
             "Consider lowering the move threshold or checking data scale.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
         skill_score = float("nan")
 

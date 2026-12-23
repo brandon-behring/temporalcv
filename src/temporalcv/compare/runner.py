@@ -29,6 +29,8 @@ from typing import Any, Literal, Protocol
 
 import numpy as np
 
+from temporalcv._stacklevel import find_stack_level
+
 logger = logging.getLogger(__name__)
 
 from temporalcv._validation import check_option
@@ -305,7 +307,7 @@ def _run_dm_tests(
                 f"Unexpected error in DM test for {result.model_name}: {type(e).__name__}: {e}. "
                 "This may indicate a bug - please report.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
             dm_results[result.model_name] = {"error": f"Unexpected: {type(e).__name__}: {e}"}
 

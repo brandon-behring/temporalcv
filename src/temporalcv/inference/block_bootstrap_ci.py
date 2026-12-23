@@ -67,6 +67,7 @@ from numpy.typing import NDArray
 
 from temporalcv._integer import floor_cuberoot
 from temporalcv._serialization import result_to_dict
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._validation import InvalidOptionError, check_option_or
 
 
@@ -567,7 +568,7 @@ def moving_block_bootstrap(
             f"Block length ({bl}) is more than half the sample size ({n}). "
             f"Consider using a smaller block length for more bootstrap variability.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     # Initialize RNG
@@ -606,7 +607,7 @@ def moving_block_bootstrap(
             f"More than 50% of bootstrap samples failed. "
             f"Only {len(valid_samples)}/{n_bootstrap} valid samples.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=find_stack_level(),
         )
 
     if len(valid_samples) < 2:

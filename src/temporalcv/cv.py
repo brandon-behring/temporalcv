@@ -64,6 +64,7 @@ from sklearn.base import clone
 from sklearn.model_selection import BaseCrossValidator
 
 from temporalcv._serialization import _jsonify, date_to_json
+from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import DEPRECATED, check_option, fresh_copy
 from temporalcv.tags import TemporalTags
@@ -753,7 +754,7 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
                 "default is n_samples // (n_splits + 1) rows, which test_size=None gives now. "
                 "Pass test_size=1 to keep one-row folds.",
                 FutureWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
             test_size = 1
         elif test_size is not None and test_size < 1:
@@ -1140,7 +1141,9 @@ class TimeSeriesCrossValidator(BaseCrossValidator):  # type: ignore[misc]
         call = self._walk_forward_call(None)
         self._deprecation_warned = call is not None
         if call is not None:
-            warnings.warn(self._deprecation_message(call, None), FutureWarning, stacklevel=2)
+            warnings.warn(
+                self._deprecation_message(call, None), FutureWarning, stacklevel=find_stack_level()
+            )
 
     def _walk_forward_call(self, n_samples: int | None) -> str | None:
         """
@@ -1261,7 +1264,7 @@ class TimeSeriesCrossValidator(BaseCrossValidator):  # type: ignore[misc]
                 if call is None
                 else self._deprecation_message(call, n_samples)
             )
-            warnings.warn(message, FutureWarning, stacklevel=2)
+            warnings.warn(message, FutureWarning, stacklevel=find_stack_level())
 
         test_size = (
             self.test_size if self.test_size is not None else n_samples // (self.n_splits + 1)
@@ -2373,7 +2376,7 @@ def _shown(value: Any) -> str:
     return shorter.repr(value)
 
 
-def _best_finite(results: list[dict[str, Any]], outer_fold: int, stacklevel: int) -> int:
+def _best_finite(results: list[dict[str, Any]], outer_fold: int) -> int:
     """
     The index of the candidate with the highest finite mean score.
 
@@ -2388,8 +2391,6 @@ def _best_finite(results: list[dict[str, Any]], outer_fold: int, stacklevel: int
         One entry per candidate, with its ``"mean_score"`` and ``"params"``.
     outer_fold : int
         The outer fold of this inner search, named in the warning and the error.
-    stacklevel : int
-        Passed to ``warnings.warn``, so that the warning names the caller of ``fit``.
 
     Returns
     -------
@@ -2420,7 +2421,7 @@ def _best_finite(results: list[dict[str, Any]], outer_fold: int, stacklevel: int
             f"have a mean inner score that is not finite, and are not selected (by their index "
             f"in cv_results_['param_combinations']): {named}{more}.",
             UserWarning,
-            stacklevel=stacklevel,
+            stacklevel=find_stack_level(),
         )
     return max(finite, key=lambda k: means[k])
 
@@ -2652,7 +2653,7 @@ class NestedWalkForwardCV:
                     f"extra_gap defaulting to 0. Total separation will be {horizon} (horizon only). "
                     f"For safety margin, consider extra_gap > 0.",
                     UserWarning,
-                    stacklevel=2,
+                    stacklevel=find_stack_level(),
                 )
 
         self.estimator = estimator
@@ -2803,7 +2804,7 @@ class NestedWalkForwardCV:
                 f"Inner CV has only {n_actual_splits} splits. "
                 f"Returning first parameter combination.",
                 UserWarning,
-                stacklevel=3,
+                stacklevel=find_stack_level(),
             )
             return 0, {"warning": "insufficient_inner_splits"}
 
@@ -2815,7 +2816,7 @@ class NestedWalkForwardCV:
                 f"minimum inner training rows={min_train}). Reduce n_inner_splits or the gap, "
                 f"or give the outer training folds more rows.",
                 UserWarning,
-                stacklevel=3,
+                stacklevel=find_stack_level(),
             )
 
         inner_cv = WalkForwardCV(
@@ -2855,7 +2856,7 @@ class NestedWalkForwardCV:
                 }
             )
 
-        best_idx = _best_finite(results, outer_fold, stacklevel=4)
+        best_idx = _best_finite(results, outer_fold)
 
         cv_details = {
             "results": results,
@@ -2935,7 +2936,7 @@ class NestedWalkForwardCV:
                     f"{self.n_inner_splits} inner splits. "
                     f"Consider fewer inner splits or more data.",
                     UserWarning,
-                    stacklevel=2,
+                    stacklevel=find_stack_level(),
                 )
 
             # Inner CV on outer training data only
@@ -2966,14 +2967,14 @@ class NestedWalkForwardCV:
                 "so mean_outer_score_ is not finite. A scorer must give a finite number for one "
                 "row, and a model whose prediction is not finite gives none.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
         elif not _finite(mean_outer):
             warnings.warn(
                 f"Every outer score is finite, but their mean is not: their sum overflows "
                 f"(scores from {min(outer_scores)} to {max(outer_scores)}).",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=find_stack_level(),
             )
 
         # Determine best params by voting; the first of equal counts wins

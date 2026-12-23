@@ -31,6 +31,7 @@ import warnings
 import numpy as np
 
 from temporalcv._integer import floor_cuberoot
+from temporalcv._stacklevel import find_stack_level
 from temporalcv.bagging.base import BootstrapStrategy
 
 
@@ -123,7 +124,7 @@ class MovingBlockBootstrap(BootstrapStrategy):
             if self.block_length > n:
                 warnings.warn(
                     f"block_length={self.block_length} > n={n}, clamped to {block_len}",
-                    stacklevel=2,
+                    stacklevel=find_stack_level(),
                 )
 
         # Number of blocks needed to cover n observations
