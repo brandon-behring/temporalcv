@@ -1257,7 +1257,7 @@ class TestNestedWalkForwardCV:
         assert nested_cv.best_params_ is not None
 
     def test_string_scoring(self, nested_cv_data: tuple) -> None:
-        """String scoring options should work ("r2" raises: #187, tests/test_nested_cv_selection.py)."""
+        """String scoring options should work ("r2" raises: #187, test_nested_cv_selection.py)."""
         X, y = nested_cv_data
 
         for scoring in ["neg_mean_squared_error", "neg_mean_absolute_error"]:

@@ -315,21 +315,31 @@ class NestedWalkForwardCV:
 | `extra_gap` | `int` | `0` | Additional separation beyond horizon (total = horizon + extra_gap) |
 | `window_type` | `str` | `"expanding"` | Outer training window, `"expanding"` or `"sliding"`; the inner folds always expand inside the outer training fold |
 | `window_size` | `int` | `None` | Training rows: required for `"sliding"`; with `"expanding"`, the minimum training rows of every outer and inner fold |
-| `scoring` | `str` or callable | `"neg_mean_squared_error"` | Higher is better: `"neg_mean_squared_error"`, `"neg_mean_absolute_error"`, or `scorer(y_true, y_pred)`. Every inner validation fold and outer test fold holds one row, so `"r2"` raises `ValueError` |
+| `scoring` | `str` or callable | `"neg_mean_squared_error"` | Higher is better: `"neg_mean_squared_error"`, `"neg_mean_absolute_error"`, or `scorer(y_true, y_pred)`. Every inner validation fold and outer test fold holds one row, so `"r2"` and `sklearn.metrics.r2_score` raise `ValueError` when the search is constructed |
 | `refit` | `bool` | `True` | Refit on all data with best params |
 
 **Scores that are not finite.** A candidate whose mean inner score is not finite (a callable
-scorer that returns NaN, say) is not selected, with a `UserWarning`; if no candidate has a finite
-mean, `fit` raises `ValueError`. An outer score that is not finite warns. Until 2.6.0 `np.argmax`
-ranked NaN first, so `scoring="r2"`, NaN on every one-row fold, returned the first candidate of
-the grid in every outer fold (#187).
+scorer that returns NaN or an infinity on one of its folds, say) is not selected, and a
+`UserWarning` names it and its outer fold; if no candidate has a finite mean, `fit` raises
+`ValueError`. An outer score that is not finite warns, and so does an outer mean that overflows.
+Scores are compared in the type the scorer returns, such as `Decimal` or `np.longdouble`. When an
+outer training fold is too short for two inner folds, the search warns and takes the first
+candidate without scoring any. Until 2.6.0 `np.argmax` ranked NaN first, so `scoring="r2"`, NaN on
+every one-row fold, returned the first candidate of the grid in every outer fold (#187).
 
 **Copies.** Every fit, inner, outer or the refit, gets its own copy of the estimator and of each
 parameter value (`sklearn.base.clone(..., safe=False)`, as scikit-learn's searches do). An
 estimator given as a grid value, such as a pipeline step, therefore carries no state from one fit
 into the next. Until 2.6.0 it was one object fitted by every fit in turn, and with
 `warm_start=True` an inner validation score depended on targets that an earlier outer fit had
-used (#188).
+used (#188). A value that can be neither cloned nor deep-copied raises `TypeError`, naming the
+parameter. An estimator whose `__sklearn_clone__` returns itself, such as scikit-learn's
+`FrozenEstimator`, is shared, as in scikit-learn's searches.
+
+**Voting.** The combination most outer folds select wins; of combinations selected equally often,
+the one an earlier outer fold selected. Equal values vote together. A combination with a value
+that cannot be hashed, such as a list of estimators, votes by its index in
+`cv_results_["param_combinations"]`; until 2.6.0 such a value failed the vote after every fit.
 
 **Attributes** (after `fit()`):
 
