@@ -20,7 +20,7 @@ Knowledge Tiers
 [T1] BootstrapUncertainty: the residuals of ranks a and a + k among n exchangeable
      signed residuals bound a new one with probability at least k/(n+1), the rank
      argument of split conformal prediction (Lei et al. 2018; Vovk et al. 2005)
-[T3] Default gamma=0.1 for adaptive conformal (recommended in paper, may need tuning)
+[T1] Default gamma=0.005 for adaptive conformal, the step of Gibbs & Candès's experiments
 [T3] Calibration fraction=0.3 as default split (implementation choice)
 [T3] Default n_grid=50 for Bellman DP discretization (tradeoff: finer = slower)
 
@@ -63,9 +63,10 @@ from __future__ import annotations
 import logging
 import math
 import warnings
+from collections import deque
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 
@@ -597,30 +598,87 @@ class SplitConformalPredictor:
         )
 
 
+def _real_number(value: Any, name: str) -> float:
+    """
+    ``value`` as one finite float: a number, or an array that holds one.
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is complex, a duration or a date.
+    ValueError
+        If ``value`` holds more than one number, NaN or an infinity.
+    """
+    vector = _real_vector(np.reshape(np.asarray(value), -1), name)
+    if vector.size != 1:
+        raise ValueError(f"{name} must be one number, got {vector.size}")
+    return float(vector[0])
+
+
 class AdaptiveConformalPredictor:
     """
-    Adaptive Conformal Inference for time series.
+    Adaptive conformal inference for a stream of forecasts (Gibbs and Candès 2021).
 
-    Adjusts quantile dynamically based on recent coverage,
-    addressing the challenge of non-exchangeable data in time series.
+    Each interval is the prediction plus or minus a quantile of recent absolute errors, taken
+    at the level ``1 - alpha_t``. The working level ``alpha_t`` moves with the misses:
 
-    [T1] Gibbs & Candes (2021) ACI for distribution shift
+        alpha_{t+1} = alpha_t + gamma * (alpha - err_t),    alpha_1 = alpha,
+
+    where ``err_t`` is 1 if the actual value fell outside the interval and 0 if inside (their
+    equation 2). A miss lowers ``alpha_t`` and widens the next interval; a hit raises it.
+    ``alpha_t`` has no units, so the same series in other units gives the same intervals in
+    those units. Whatever the data, the share of misses over ``T`` steps is within
+    ``(max(alpha, 1 - alpha) + gamma) / (gamma * T)`` of ``alpha`` (their Proposition 4.1).
+
+    [T1] Gibbs & Candès (2021), adaptive conformal inference under distribution shift
 
     Parameters
     ----------
     alpha : float, default=0.05
-        Target miscoverage rate
-    gamma : float, default=0.1
-        Adaptation rate (higher = faster adaptation)
+        Target miscoverage rate, in (0, 1).
+    gamma : float, default=0.005
+        Step of ``alpha_t``, in (0, 1). The paper's experiments take 0.005. A larger step
+        follows a change faster, with intervals that vary more and are more often unbounded.
+    window : int, "all" or None, default=None
+        How many of the most recent absolute errors the quantile is taken over. None: as many
+        as ``initialize`` was given, as MAPIE keeps them and as the paper's experiments take
+        them, so that the quantile also follows a change. An int: that many. ``"all"``: every
+        error so far, as conformalForecast does by default. Keyword-only; added in 2.6.0.
 
     Attributes
     ----------
     alpha : float
         Target miscoverage rate
     gamma : float
-        Adaptation rate
+        Step of ``alpha_t``
+    window : int, "all" or None
+        As given
+    alpha_history : list[float]
+        ``alpha_t`` before each step: one after ``initialize``, one more per ``update``
     quantile_history : list[float]
-        History of adaptive quantiles
+        The half-width of the interval before each step, in the same order: ``inf`` where
+        the interval is unbounded, 0 where it is empty
+
+    Notes
+    -----
+    The quantile is split conformal's: the k-th smallest of the n absolute errors in the
+    window, ``k = ceil((n + 1) * (1 - alpha_t))``, as ``SplitConformalPredictor`` takes it and
+    as R's conformalForecast does. The paper's equation (1) takes ``ceil(n * (1 - alpha_t))``,
+    at most one rank lower; its guarantee holds for both. At the first step ``alpha_t = alpha``,
+    so the first interval is split conformal's.
+
+    - When ``k > n``, which includes every ``alpha_t <= 0``, the interval is unbounded,
+      ``(-inf, inf)``, and the step cannot be a miss. The paper's method has such steps. On the
+      audit's design S16 (windows of 200 errors, alpha = 0.1, a ninefold rise in variance)
+      there are none at ``gamma = 0.005`` and 3.9% at ``gamma = 0.05``; a window shorter than
+      ``(1 - alpha) / alpha`` errors gives one from the start.
+    - When ``alpha_t >= 1`` the interval is empty: ``predict_interval`` returns
+      ``(prediction, prediction)``, of width 0, and ``update`` counts the step as a miss.
+
+    ``alpha_t`` stays within ``[-gamma, 1 + gamma]`` (their Lemma 4.1).
+
+    Until 2.6.0 this class added ``gamma * (err_t - alpha)`` to the cutoff itself, so that
+    ``gamma`` was in the units of ``y`` and the coverage after a change depended on them (#55).
 
     Examples
     --------
@@ -628,7 +686,7 @@ class AdaptiveConformalPredictor:
     >>> rng = np.random.default_rng(0)
     >>> initial_preds = rng.standard_normal(100)
     >>> initial_actuals = initial_preds + rng.standard_normal(100) * 0.5
-    >>> acp = AdaptiveConformalPredictor(alpha=0.10, gamma=0.1)
+    >>> acp = AdaptiveConformalPredictor(alpha=0.10)
     >>> _ = acp.initialize(initial_preds, initial_actuals)
     >>>
     >>> # Online updates over a stream of (prediction, actual) pairs
@@ -639,10 +697,19 @@ class AdaptiveConformalPredictor:
     ...     _ = acp.update(pred, actual)
     >>> bool(len(acp.quantile_history) == 21)  # 1 initial + 20 updates
     True
+    >>>
+    >>> # The same errors in other units give the same intervals in those units
+    >>> scaled = AdaptiveConformalPredictor(alpha=0.10)
+    >>> _ = scaled.initialize(1000 * initial_preds, 1000 * initial_actuals)
+    >>> for pred, actual in zip(stream_preds, stream_actuals):
+    ...     _ = scaled.update(1000 * pred, 1000 * actual)
+    >>> bool(np.allclose(scaled.quantile_history, 1000 * np.array(acp.quantile_history)))
+    True
 
     References
     ----------
-    Gibbs, Candes (2021). "Adaptive Conformal Inference Under Distribution Shift"
+    Gibbs, I. & Candès, E.J. (2021). Adaptive conformal inference under distribution
+    shift. NeurIPS 34. arXiv:2106.00170.
 
     See Also
     --------
@@ -653,7 +720,9 @@ class AdaptiveConformalPredictor:
     def __init__(
         self,
         alpha: float = 0.05,
-        gamma: float = 0.1,
+        gamma: float = 0.005,
+        *,
+        window: int | Literal["all"] | None = None,
     ):
         """
         Initialize adaptive conformal predictor.
@@ -663,22 +732,62 @@ class AdaptiveConformalPredictor:
         alpha : float
             Target miscoverage rate
         gamma : float
-            Adaptation rate (higher = faster adaptation)
+            Step of ``alpha_t``
+        window : int, "all" or None
+            How many of the most recent absolute errors the quantile is taken over
 
         Raises
         ------
         ValueError
-            If alpha or gamma not in (0, 1)
+            If alpha or gamma is not in (0, 1), or window is not None, "all" or a
+            positive integer
         """
         if not 0 < alpha < 1:
             raise ValueError(f"alpha must be in (0, 1), got {alpha}")
         if not 0 < gamma < 1:
             raise ValueError(f"gamma must be in (0, 1), got {gamma}")
+        if window is not None and not (isinstance(window, str) and window == "all"):
+            if (
+                isinstance(window, (bool, np.bool_))
+                or not isinstance(window, (int, np.integer))
+                or window < 1
+            ):
+                raise ValueError(
+                    f'window must be None, "all" or a positive integer, got {window!r}'
+                )
 
         self.alpha = alpha
         self.gamma = gamma
+        self.window = window
+        self.alpha_history: list[float] = []
         self.quantile_history: list[float] = []
-        self._current_quantile: float | None = None
+        self._scores: deque[float] | None = None
+        self._alpha_t: float | None = None
+
+    @staticmethod
+    def _half_width(scores: deque[float], alpha_t: float) -> float:
+        """
+        The half-width at level ``alpha_t``: 0 at or above 1, ``inf`` at or below 0.
+
+        Between, the split conformal cutoff of ``scores``; see the class Notes.
+
+        Examples
+        --------
+        >>> from collections import deque
+        >>> scores = deque([3.0, 1.0, 2.0, 5.0, 4.0, 9.0, 7.0, 6.0, 8.0])  # 1 to 9
+        >>> half_width = AdaptiveConformalPredictor._half_width
+        >>> half_width(scores, 0.2), half_width(scores, 0.05)  # ranks 8, and 10 > 9
+        (8.0, inf)
+        >>> half_width(scores, 1.0), half_width(scores, -0.001)
+        (0.0, inf)
+        """
+        if alpha_t >= 1:
+            return 0.0
+        if alpha_t <= 0:
+            return math.inf
+        return _split_conformal_quantile(
+            np.fromiter(scores, dtype=np.float64, count=len(scores)), alpha_t
+        )
 
     def initialize(
         self,
@@ -686,7 +795,7 @@ class AdaptiveConformalPredictor:
         initial_actuals: ArrayLike,
     ) -> AdaptiveConformalPredictor:
         """
-        Initialize with calibration data.
+        Initialize with calibration data, and set ``alpha_t`` to ``alpha``.
 
         Parameters
         ----------
@@ -699,22 +808,52 @@ class AdaptiveConformalPredictor:
         -------
         AdaptiveConformalPredictor
             Initialized predictor (self)
+
+        Raises
+        ------
+        TypeError
+            If either holds complex numbers, durations or dates
+        ValueError
+            If the two are empty, of different lengths, or hold NaN or an infinity
+
+        Warns
+        -----
+        UserWarning
+            When the first interval is unbounded: fewer than ``(1 - alpha) / alpha`` errors in
+            the window, as split conformal's cutoff is then infinite.
         """
-        initial_predictions = np.asarray(initial_predictions)
-        initial_actuals = np.asarray(initial_actuals)
-
-        scores = np.abs(initial_actuals - initial_predictions)
-        n = len(scores)
-
-        if n == 0:
+        predictions = _real_vector(initial_predictions, "initial_predictions")
+        actuals = _real_vector(initial_actuals, "initial_actuals")
+        if len(predictions) != len(actuals):
+            raise ValueError(
+                f"initial_predictions and initial_actuals have different lengths: "
+                f"{len(predictions)} and {len(actuals)}"
+            )
+        if len(predictions) == 0:
             raise ValueError("Cannot initialize with empty data")
 
-        # method="higher" ensures conservative coverage (ceiling interpolation)
-        q = np.ceil((n + 1) * (1 - self.alpha)) / n
-        q = min(q, 1.0)
-
-        self._current_quantile = float(np.quantile(scores, q, method="higher"))
-        self.quantile_history = [self._current_quantile]
+        scores = np.abs(actuals - predictions)
+        if isinstance(self.window, str):
+            size = None
+        elif self.window is None:
+            size = len(scores)
+        else:
+            size = int(self.window)
+        self._scores = deque(scores.tolist(), maxlen=size)
+        self._alpha_t = float(self.alpha)
+        self.alpha_history = [self._alpha_t]
+        self.quantile_history = [self._half_width(self._scores, self._alpha_t)]
+        if math.isinf(self.quantile_history[0]):
+            n = len(self._scores)
+            warnings.warn(
+                f"With {n} absolute errors and alpha={self.alpha}, the rank "
+                f"ceil((n+1)(1-alpha)) = {_split_conformal_rank(n, self.alpha)} exceeds n, so "
+                f"the first interval is unbounded (-inf, inf), and so is each later one until "
+                f"alpha_t or the number of errors in the window has grown enough. A finite "
+                f"first interval needs at least {_min_calibration_size(self.alpha)} errors.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         return self
 
@@ -724,44 +863,41 @@ class AdaptiveConformalPredictor:
         actual: float,
     ) -> float:
         """
-        Update quantile based on coverage feedback.
+        Record one step: count a miss, move ``alpha_t``, and add the absolute error.
 
         Parameters
         ----------
         prediction : float
-            Latest prediction
+            The prediction the last interval was built around
         actual : float
             Actual value
 
         Returns
         -------
         float
-            Updated quantile
+            The half-width of the next interval
 
         Raises
         ------
         RuntimeError
             If predictor not initialized
+        ValueError
+            If prediction or actual is NaN or infinite
         """
-        if self._current_quantile is None:
+        if self._scores is None or self._alpha_t is None:
             raise RuntimeError("Predictor not initialized. Call initialize() first.")
+        prediction = _real_number(prediction, "prediction")
+        actual = _real_number(actual, "actual")
 
-        # Check if covered
-        error = abs(actual - prediction)
-        covered = error <= self._current_quantile
+        score = abs(actual - prediction)
+        missed = self._alpha_t >= 1 or score > self.quantile_history[-1]
+        self._alpha_t += self.gamma * (self.alpha - float(missed))
+        self._scores.append(score)
+        half_width = self._half_width(self._scores, self._alpha_t)
+        self.alpha_history.append(self._alpha_t)
+        self.quantile_history.append(half_width)
 
-        # Update quantile: increase if not covered, decrease if covered
-        if covered:
-            # Covered: could tighten interval
-            update = -self.gamma * self.alpha
-        else:
-            # Not covered: need wider interval
-            update = self.gamma * (1 - self.alpha)
-
-        self._current_quantile = max(0.0, self._current_quantile + update)
-        self.quantile_history.append(self._current_quantile)
-
-        return self._current_quantile
+        return half_width
 
     def predict_interval(
         self,
@@ -778,25 +914,32 @@ class AdaptiveConformalPredictor:
         Returns
         -------
         tuple[float, float]
-            (lower, upper) bounds
+            (lower, upper) bounds: ``(-inf, inf)`` when the interval is unbounded, and
+            ``(prediction, prediction)`` when it is empty
 
         Raises
         ------
         RuntimeError
             If predictor not initialized
+        ValueError
+            If prediction is NaN or infinite
         """
-        if self._current_quantile is None:
+        if self._alpha_t is None:
             raise RuntimeError("Predictor not initialized. Call initialize() first.")
+        prediction = _real_number(prediction, "prediction")
+        half_width = self.quantile_history[-1]
 
-        lower = prediction - self._current_quantile
-        upper = prediction + self._current_quantile
-
-        return lower, upper
+        return prediction - half_width, prediction + half_width
 
     @property
     def current_quantile(self) -> float | None:
-        """Return current adaptive quantile."""
-        return self._current_quantile
+        """The half-width of the next interval, or None before ``initialize``."""
+        return self.quantile_history[-1] if self.quantile_history else None
+
+    @property
+    def current_alpha(self) -> float | None:
+        """``alpha_t`` for the next interval, or None before ``initialize``."""
+        return self._alpha_t
 
 
 class BellmanConformalPredictor:

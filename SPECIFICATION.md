@@ -397,9 +397,10 @@ With exchangeable scores and no ties, a new point is covered with probability `k
 when `k <= n`: at least `1 - alpha`, and less than `1 - alpha + 1 / (n + 1)`. A finite interval
 needs `n >= ceil((1 - alpha) / alpha)`: 19 at alpha = 0.05, 9 at alpha = 0.10.
 
-The first cutoff of `AdaptiveConformalPredictor` (4.2) and of `BellmanConformalPredictor` is not
-this rule. Both take `np.quantile(scores, min(k / n, 1), method="higher")`, which is the
-(k + 1)-th smallest score when k < n and the largest score otherwise (issue #76).
+The first cutoff of `BellmanConformalPredictor` is not this rule. It takes
+`np.quantile(scores, min(k / n, 1), method="higher")`, which is the (k + 1)-th smallest score
+when k < n and the largest score otherwise (issue #76). `AdaptiveConformalPredictor` (4.2) takes
+this rule at every step from 2.6.0.
 
 **Reference**: Lei, G'Sell, Rinaldo, Tibshirani & Wasserman (2018). *Distribution-free predictive inference for regression*. JASA 113(523), Algorithm 2 and Theorem 2.2.
 
@@ -407,15 +408,33 @@ this rule. Both take `np.quantile(scores, min(k / n, 1), method="higher")`, whic
 
 | Parameter | Default | Justification |
 |-----------|---------|---------------|
-| `gamma` | 0.1 | Learning rate for online adaptation |
+| `gamma` | 0.005 | Step of alpha_t; the step of the paper's experiments |
+| `window` | None | The calibration size: the latest that many absolute errors, as in the paper's experiments and in MAPIE; `"all"` keeps every error, as conformalForecast does by default |
 
-**Update Rule**:
+**Update Rule** (their equations 1 and 2), with `alpha_1 = alpha` and the n absolute errors
+`s_i` of the window:
 ```
-q_{t+1} = q_t - gamma * alpha        if y_t in C_t(x_t)   (covered)
-q_{t+1} = q_t + gamma * (1 - alpha)  if y_t not in C_t(x_t) (not covered)
+k_t   = ceil((n + 1) * (1 - alpha_t))
+q_t   = k_t-th smallest s_i            if 0 < alpha_t < 1 and k_t <= n
+q_t   = inf                            if alpha_t <= 0 or k_t > n   (unbounded; cannot miss)
+q_t   = 0, an empty interval           if alpha_t >= 1             (counted as a miss)
+
+err_t       = 1 if |y_t - yhat_t| > q_t, or alpha_t >= 1; else 0
+alpha_{t+1} = alpha_t + gamma * (alpha - err_t)
 ```
 
-**Reference**: Gibbs & Candès (2021). *Adaptive conformal inference*. NeurIPS.
+`alpha_t` stays within `[-gamma, 1 + gamma]` (Lemma 4.1), and over T steps
+`|mean(err_t) - alpha| <= (max(alpha, 1 - alpha) + gamma) / (gamma * T)` for any sequence
+(Proposition 4.1). `alpha_t` has no units, so the intervals scale with y. The paper's equation 1
+takes the rank `ceil(n * (1 - alpha_t))`, at most one lower; the guarantees hold for both. The
+paths agree bit for bit with R's `conformalForecast::acp(symmetric = TRUE)` 0.2.1, except that
+`acp` gives the smallest error's interval where `alpha_t >= 1`.
+
+Before 2.6.0 the step moved the cutoff itself, `q_{t+1} = q_t + gamma * (err_t - alpha)`, in the
+units of y (issue #55).
+
+**Reference**: Gibbs & Candès (2021). *Adaptive conformal inference under distribution shift*.
+NeurIPS 34. arXiv:2106.00170.
 
 ---
 

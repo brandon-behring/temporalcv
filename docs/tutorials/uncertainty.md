@@ -76,8 +76,8 @@ Adjusts intervals online as new data arrives:
 ```python
 from temporalcv import AdaptiveConformalPredictor
 
-# Initialize with historical errors
-adaptive = AdaptiveConformalPredictor(alpha=0.10, gamma=0.05)
+# Initialize with historical errors; gamma=0.005, the paper's step, is the default
+adaptive = AdaptiveConformalPredictor(alpha=0.10)
 adaptive.initialize(cal_predictions, cal_actuals)
 
 # Update as new observations arrive
@@ -330,7 +330,7 @@ For time series, use adaptive conformal or bagging with block bootstrap:
 
 # Better options:
 # 1. Adaptive conformal
-adaptive = AdaptiveConformalPredictor(alpha=0.10, gamma=0.05)
+adaptive = AdaptiveConformalPredictor(alpha=0.10)
 
 # 2. Block bootstrap
 bagger = create_block_bagger(model, n_estimators=50)

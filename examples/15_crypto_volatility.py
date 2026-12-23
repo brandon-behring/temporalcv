@@ -254,29 +254,30 @@ print("=" * 70)
 print(
     """
 Adaptive Conformal Prediction (Gibbs & Candès 2021):
-1. Start with initial quantile estimate
+1. Start at the target level: alpha_t = alpha
 2. For each new observation:
-   a. Predict interval using current quantile
-   b. Observe actual value
-   c. Update quantile based on whether actual was covered
-3. Quantile ADAPTS to maintain target coverage
+   a. Predict the interval: prediction ± the (1 - alpha_t) quantile of recent absolute errors
+   b. Observe the actual value
+   c. Move alpha_t by whether the actual value was covered
+3. The level ADAPTS, and the interval with it, to keep the long-run miss rate at alpha
 
 The update rule:
-   If covered: quantile ← quantile - gamma * alpha
-   If not covered: quantile ← quantile + gamma * (1 - alpha)
+   alpha_t ← alpha_t + gamma * (alpha - err_t),   err_t = 1 for a miss, 0 for a hit
 
-This pushes the quantile up when under-covering (like during crashes)
-and down when over-covering (like during calm periods).
+A miss lowers alpha_t and widens the next interval (like during crashes); a hit
+raises it and narrows the next one (like during calm periods). alpha_t has no
+units, so the same gamma serves returns in percent or in fractions.
 """
 )
 
 # Adaptive Conformal (CORRECT for non-stationary data)
-acp = AdaptiveConformalPredictor(alpha=0.10, gamma=0.1)
+# gamma=0.02 follows a 30-day crash; the default 0.005, the paper's, is too slow for it here.
+acp = AdaptiveConformalPredictor(alpha=0.10, gamma=0.02)
 acp.initialize(cal_preds, y_cal)
 
 print("✅ Adaptive Conformal Prediction:")
 print(f"   Initial quantile: {acp.quantile_history[0]:.4f}")
-print("   Adaptation rate (gamma): 0.1")
+print(f"   Adaptation rate (gamma): {acp.gamma}")
 
 # Online prediction
 adaptive_lowers = []
@@ -320,7 +321,11 @@ for regime in ["CALM", "CRASH", "RECOVERY"]:
 
 overall_adaptive = test_df_with_preds["covered_adaptive"].mean()
 print(f"\n   Overall Coverage: {overall_adaptive * 100:.1f}%")
-print("   ✅ Coverage is maintained across ALL regimes!")
+outside = [regime for regime, cov in coverage_adaptive.items() if not 0.80 <= cov <= 0.95]
+if outside:
+    print(f"   ❌ Coverage is outside 80-95% in: {', '.join(outside)}")
+else:
+    print("   ✅ Coverage is within 80-95% in every regime")
 
 # =============================================================================
 # PART 6: Quantile Adaptation Visualization (Text-Based)
@@ -405,15 +410,16 @@ print(
    - CRASH calibration → OVER-COVERAGE in CALM (inefficient)
 
 2. ADAPTIVE CONFORMAL MAINTAINS COVERAGE
-   - Quantile adjusts based on recent coverage
-   - Grows when under-covering (during volatility spikes)
-   - Shrinks when over-covering (during calm periods)
-   - Converges to target coverage over time
+   - Its level alpha_t moves with recent misses and hits
+   - The interval grows when under-covering (during volatility spikes)
+   - and shrinks when over-covering (during calm periods)
+   - Over T steps its miss rate is within (max(alpha, 1-alpha) + gamma) / (gamma*T)
+     of alpha, whatever the data
 
 3. GAMMA CONTROLS ADAPTATION SPEED
-   - gamma=0.01: Slow adaptation, stable quantile
-   - gamma=0.10: Moderate adaptation (default)
-   - gamma=0.50: Fast adaptation, responsive but noisy
+   - gamma=0.005: the paper's step (the default), slow and stable
+   - gamma=0.02: follows this example's 30-day crash
+   - gamma=0.05 and above: fast; a few misses in a row make an interval unbounded
    - Choose based on regime change frequency
 
 4. CRYPTO-SPECIFIC CONSIDERATIONS

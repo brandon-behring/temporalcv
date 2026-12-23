@@ -277,6 +277,45 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Fixed
 
+- **`AdaptiveConformalPredictor` moves its level, as Gibbs and Candès do, and its coverage no longer depends on the units of y** ([#55](https://github.com/brandon-behring/temporalcv/issues/55)).
+  Each interval is now the prediction ± the ⌈(n+1)(1−α_t)⌉-th smallest of the latest n absolute
+  errors, the cutoff of `SplitConformalPredictor`, and the level moves after each step:
+  `α_{t+1} = α_t + γ(α − err_t)` (their equations 1 and 2). Release 2.5.0 added `γ(err_t − α)` to
+  the cutoff itself, in the units of y. On the design of the audit's comparison S16 (200
+  calibration errors N(0, 1), then 1,000 steps whose variance rises ninefold at step 500; α = 0.1;
+  300 paths), coverage in the 100 steps after the shift was 0.895, 0.678 and 0.433 with the errors
+  in units of 0.01, 1 and 100, and 0.900, 0.892 and 0.467 in the last 200 steps. It is now 0.774
+  at every unit with the default step and 0.889 with `gamma=0.05`; 0.917 and 0.901 in the last 200
+  steps. The script and both outputs are in `docs/audits/evidence_2.6.0/aci/`.
+  - **`gamma` is now the step of α_t, with the default 0.005**, the step of the paper's
+    experiments. It was a step of the cutoff, in the units of y, with the default 0.1, so a value
+    chosen for 2.5.0 has no counterpart. A larger step follows a change faster, with intervals that
+    vary more and are more often unbounded.
+  - When the rank exceeds the number of errors, which includes every α_t ≤ 0, the interval is
+    unbounded, `(-inf, inf)`, and the step cannot be a miss. When α_t ≥ 1 the interval is empty,
+    `(prediction, prediction)`, and the step counts as a miss. Over T steps the share of misses is
+    within `(max(α, 1 − α) + γ)/(γT)` of α, whatever the data (their Proposition 4.1). Property
+    tests check that bound, that α_t stays within `[−γ, 1 + γ]`, and that a power of two scales the
+    intervals and nothing else.
+  - New keyword-only `window`: how many of the latest absolute errors the quantile is taken over.
+    `None`, the default, keeps as many as `initialize` was given, as MAPIE and the paper's
+    experiments do; an int keeps that many; `"all"` keeps every error, as conformalForecast does by
+    default.
+  - The paths agree bit for bit with R's `conformalForecast::acp(symmetric = TRUE)` 0.2.1 on seven
+    runs, among them rolling and expanding windows, unbounded steps, and errors equal to the
+    cutoff. They differ only where α_t ≥ 1, where `acp` gives the interval of the smallest error
+    (`tests/cross_validation/test_aci_vs_r_conformalforecast.py`).
+  - The first interval is split conformal's. Release 2.5.0 started one rank higher, the cutoff of
+    #76: the 91st smallest of 99 errors at α = 0.1, where split conformal takes the 90th.
+  - New attributes `alpha_history` and `current_alpha`; `quantile_history` holds the half-widths,
+    `inf` and 0 included. `initialize` warns when the first interval is unbounded. It rejects NaN,
+    infinities, complex numbers and arrays of different lengths, one of length 1 included, which
+    release 2.5.0 broadcast. `update` and `predict_interval` take one finite number.
+  - Examples 05 and 15, notebook 11 and the docs use the new meaning. Example 15 takes
+    `gamma=0.02` to follow its 30-day crash; the others take the default. Example 15 printed that
+    coverage was maintained in every regime, whatever it was; it now names the regimes outside
+    80–95%. Notebook 11 read the private `_current_quantile`, which is gone.
+
 - **`cw_test` holds its level at a horizon above 1 on the design of #175** ([#175](https://github.com/brandon-behring/temporalcv/issues/175)). Its default variance is now that
   of `dm_test`: the autocovariances up to lag `h - 1`, each with weight one and divisor `n`
   (Bartlett weights `1 - k/h`, with a warning, where that sum is not positive), and the factor of

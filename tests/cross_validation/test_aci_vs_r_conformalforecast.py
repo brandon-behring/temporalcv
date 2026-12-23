@@ -1,0 +1,138 @@
+"""
+AdaptiveConformalPredictor against R's conformalForecast::acp, on the committed reference.
+
+``r_reference/make_aci_reference.py`` ran ``acp(symmetric = TRUE)`` with every forecast 0, so
+that each interval is ``(-q, q)``: q is the quantile at level ``1 - alpha_t`` of the absolute
+errors with an infinity appended (the (n + 1) correction), and ``alpha_t`` moves by
+``gamma * (alpha - err_t)``. That is the method of Gibbs and Candès (2021) as this library
+implements it, so the two paths must agree bit for bit:
+
+- ``alpha_t`` at every period;
+- q wherever ``alpha_t < 1``, unbounded intervals included.
+
+Where ``alpha_t >= 1`` they differ by design. acp gives the interval of the smallest error in
+the window and counts the step a miss; this library gives an empty interval,
+``(prediction, prediction)``, and counts it a miss, as the paper's quantile at a level at or
+below 0 is minus infinity. The counts agree, so ``alpha_t`` does.
+"""
+
+from __future__ import annotations
+
+import csv
+import importlib.util
+import warnings
+from pathlib import Path
+from types import ModuleType
+
+import numpy as np
+import pytest
+
+from temporalcv.conformal import AdaptiveConformalPredictor
+
+HERE = Path(__file__).resolve().parent / "r_reference"
+
+
+def _load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+MAKE = _load("make_aci_reference")
+
+
+def _rows(name: str) -> list[dict[str, str]]:
+    with (HERE / name).open(newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+ERRORS: dict[str, list[float]] = {}
+for _row in _rows("aci_data.csv"):
+    ERRORS.setdefault(_row["case"], []).append(float.fromhex(_row["error"]))
+RUNS = _rows("aci_runs.csv")
+REFERENCE: dict[str, list[dict[str, str]]] = {}
+for _row in _rows("aci_reference.csv"):
+    REFERENCE.setdefault(_row["run"], []).append(_row)
+
+
+def _run(run: dict[str, str]) -> tuple[AdaptiveConformalPredictor, np.ndarray]:
+    """This library's path over the run's errors: one interval per period ncal + 1 to n."""
+    errors = np.array(ERRORS[run["case"]])
+    ncal = int(run["ncal"])
+    acp = AdaptiveConformalPredictor(
+        alpha=float.fromhex(run["alpha"]),
+        gamma=float.fromhex(run["gamma"]),
+        window=ncal if run["rolling"] == "TRUE" else "all",
+    )
+    with warnings.catch_warnings():
+        # small_window starts unbounded, and says so; acp does not warn
+        warnings.filterwarnings("ignore", "With 18 absolute errors", UserWarning)
+        acp.initialize(np.zeros(ncal), errors[:ncal])
+    for error in errors[ncal:-1]:
+        acp.update(0.0, float(error))
+    return acp, errors
+
+
+def _sizes(run: dict[str, str]) -> np.ndarray:
+    as_run = MAKE.Run(run["run"], run["case"], 0.0, 0.0, run["rolling"] == "TRUE", int(run["ncal"]))
+    return np.asarray(MAKE.window_sizes(as_run, len(ERRORS[run["case"]])))
+
+
+@pytest.mark.parametrize("run", RUNS, ids=[run["run"] for run in RUNS])
+def test_paths_agree_with_conformalforecast_bit_for_bit(run: dict[str, str]) -> None:
+    acp, errors = _run(run)
+    reference = REFERENCE[run["run"]]
+    ncal = int(run["ncal"])
+    assert [int(row["i"]) for row in reference] == list(range(ncal + 1, len(errors) + 1))
+    r_alpha = np.array([float.fromhex(row["alpha_t"]) for row in reference])
+    r_upper = [float.fromhex(row["upper"]) for row in reference]
+    # A rank tie would be decided by rounding in R; the generator refuses runs with one.
+    assert not MAKE.near_ties(r_alpha, _sizes(run)).any()
+
+    assert [value.hex() for value in acp.alpha_history] == [value.hex() for value in r_alpha]
+    for step, (alpha_t, ours, theirs) in enumerate(zip(r_alpha, acp.quantile_history, r_upper)):
+        period = ncal + 1 + step
+        if alpha_t < 1:
+            assert ours.hex() == theirs.hex(), (period, ours, theirs)
+        else:
+            window = np.abs(errors[: period - 1])[-ncal:]
+            assert (ours, theirs) == (0.0, float(np.min(window))), period
+
+
+def test_the_runs_reach_their_regimes() -> None:
+    """The reference holds what its table says, so a regenerated one cannot lose a case."""
+    by_run = {run["run"]: _run(run)[0] for run in RUNS}
+    alpha = {name: np.array(acp.alpha_history) for name, acp in by_run.items()}
+    half = {name: np.array(acp.quantile_history) for name, acp in by_run.items()}
+
+    assert (alpha["fast"] <= 0).sum() > 0 and np.isinf(half["fast"]).sum() > 0
+    assert np.isinf(half["small_window"][0]) and np.isinf(half["small_window"]).sum() > 50
+    assert (alpha["above_one"] >= 1).sum() > 0
+    assert alpha["falling"].max() > 0.2
+    rounded = np.abs(np.array(ERRORS["rounded"]))[48:]
+    assert np.sum(rounded == half["equal_errors"]) > 0  # an error equal to q is a hit
+    assert np.isinf(half["paper_rolling"]).sum() == 0
+
+
+@pytest.mark.parametrize("run", [r for r in RUNS if r["rolling"] == "TRUE"], ids=lambda r: r["run"])
+def test_the_default_window_is_the_calibration_size(run: dict[str, str]) -> None:
+    errors = np.array(ERRORS[run["case"]])
+    ncal = int(run["ncal"])
+    acp = AdaptiveConformalPredictor(
+        alpha=float.fromhex(run["alpha"]), gamma=float.fromhex(run["gamma"])
+    )
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "With 18 absolute errors", UserWarning)
+        acp.initialize(np.zeros(ncal), errors[:ncal])
+    for error in errors[ncal:-1]:
+        acp.update(0.0, float(error))
+    assert acp.quantile_history == _run(run)[0].quantile_history
+
+
+def test_the_session_is_recorded() -> None:
+    session = (HERE / "aci_r_session.txt").read_text().splitlines()
+    assert session[0].startswith("R version")
+    assert session[1].startswith("conformalForecast ")
+    assert session[2].startswith("ggdist ")
