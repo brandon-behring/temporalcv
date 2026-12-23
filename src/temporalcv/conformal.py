@@ -71,6 +71,7 @@ import numpy as np
 
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
+from temporalcv._validation import DEPRECATED
 
 logger = logging.getLogger(__name__)
 
@@ -235,16 +236,6 @@ def _real_vector(values: ArrayLike, name: str) -> np.ndarray:
     if not np.all(np.isfinite(vector)):
         raise ValueError(f"{name} contains NaN or infinite values")
     return vector
-
-
-class _Deprecated:
-    """The default of a deprecated argument, so that passing ``None`` still warns."""
-
-    def __repr__(self) -> str:
-        return "<deprecated>"
-
-
-_DEPRECATED: Any = _Deprecated()
 
 
 def _split_conformal_quantile(scores: np.ndarray, alpha: float) -> float:
@@ -1368,9 +1359,9 @@ class BootstrapUncertainty:
 
     def __init__(
         self,
-        n_bootstrap: int | None = _DEPRECATED,
+        n_bootstrap: int | None = DEPRECATED,
         alpha: float = 0.05,
-        random_state: int | None = _DEPRECATED,
+        random_state: int | None = DEPRECATED,
     ):
         """
         Initialize the estimator.
@@ -1386,7 +1377,7 @@ class BootstrapUncertainty:
         """
         if not 0 < alpha < 1:
             raise ValueError(f"alpha must be in (0, 1), got {alpha}")
-        given_draws = n_bootstrap is not _DEPRECATED
+        given_draws = n_bootstrap is not DEPRECATED
         if given_draws and n_bootstrap is not None and n_bootstrap < 1:
             raise ValueError(f"n_bootstrap must be >= 1, got {n_bootstrap}")
         if given_draws:
@@ -1397,7 +1388,7 @@ class BootstrapUncertainty:
                 FutureWarning,
                 stacklevel=2,
             )
-        if random_state is not _DEPRECATED:
+        if random_state is not DEPRECATED:
             warnings.warn(
                 "random_state has no effect since temporalcv 2.6.0: the bounds are ranks of "
                 "the calibration residuals, which involve no randomness (#129). It will be "
@@ -1408,7 +1399,7 @@ class BootstrapUncertainty:
 
         self.n_bootstrap = n_bootstrap if given_draws else None
         self.alpha = alpha
-        self.random_state = None if random_state is _DEPRECATED else random_state
+        self.random_state = None if random_state is DEPRECATED else random_state
         self.residuals_: np.ndarray | None = None
 
     def fit(

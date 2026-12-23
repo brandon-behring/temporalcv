@@ -133,8 +133,8 @@ def test_compute_move_conditional_metrics_accepts_list_like() -> None:
     rng = np.random.default_rng(6)
     p = rng.standard_normal(80)
     a = p + rng.standard_normal(80) * 0.3
-    r_list = compute_move_conditional_metrics(p.tolist(), a.tolist())
-    r_arr = compute_move_conditional_metrics(p, a)
+    r_list = compute_move_conditional_metrics(p.tolist(), a.tolist(), threshold=0.5)
+    r_arr = compute_move_conditional_metrics(p, a, threshold=0.5)
     assert _close(r_list.mae_up, r_arr.mae_up)
     assert r_list.n_up == r_arr.n_up
 

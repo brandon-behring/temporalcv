@@ -194,7 +194,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         persistence.compute_move_threshold(_Y, target_mode=v)
     ),
     ("temporalcv.persistence", "compute_move_conditional_metrics", "target_mode"): lambda v: (
-        persistence.compute_move_conditional_metrics(_E1, _Y, target_mode=v)
+        persistence.compute_move_conditional_metrics(_E1, _Y, threshold=0.5, target_mode=v)
     ),
     ("temporalcv.compare.runner", "run_comparison", "aggregation_mode"): lambda v: run_comparison(
         _DATASET, [NaiveAdapter()], aggregation_mode=v

@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from temporalcv._validation import checked_threshold
+from temporalcv.metrics import mc_skill_score
 from temporalcv.persistence import (
     MoveConditionalResult,
     MoveDirection,
@@ -216,10 +217,11 @@ class TestMoveConditionalMetrics:
         assert mc.skill_score == pytest.approx(1.0, abs=0.01)
 
     def test_computes_threshold_if_not_provided(self, sample_actuals: np.ndarray) -> None:
-        """Should compute threshold from actuals if not provided."""
+        """Without a threshold it is computed from the actuals, with a warning (#153)."""
         predictions = np.zeros_like(sample_actuals)
 
-        mc = compute_move_conditional_metrics(predictions, sample_actuals)
+        with pytest.warns(FutureWarning, match="threshold will be required"):
+            mc = compute_move_conditional_metrics(predictions, sample_actuals)
 
         # Should have computed a threshold
         assert mc.move_threshold > 0
@@ -261,6 +263,118 @@ class TestMoveConditionalMetrics:
         assert "skill_score" in d
         assert "is_reliable" in d
         assert "move_fraction" in d
+
+
+def _skill(result: object) -> float:
+    """The MC-SS of either function's result."""
+    return result if isinstance(result, float) else result.skill_score  # type: ignore[attr-defined]
+
+
+_MC_SS_CALLS = {
+    "compute_move_conditional_metrics": lambda p, a, **kw: compute_move_conditional_metrics(
+        p, a, **kw
+    ),
+    "mc_skill_score": lambda p, a, **kw: mc_skill_score(a, p, **kw),
+}
+
+
+class TestThresholdFromTheScoredActuals:
+    """#153: a threshold taken from the actuals being scored warns; 3.0.0 requires one."""
+
+    @pytest.fixture
+    def data(self) -> tuple[np.ndarray, np.ndarray]:
+        rng = np.random.default_rng(153)
+        actuals = rng.standard_normal(200)
+        return actuals + 0.5 * rng.standard_normal(200), actuals
+
+    @pytest.mark.parametrize("name", list(_MC_SS_CALLS))
+    def test_no_threshold_warns_and_scores_as_2_5_0_did(
+        self, name: str, data: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        predictions, actuals = data
+        call = _MC_SS_CALLS[name]
+        with pytest.warns(FutureWarning) as caught:
+            result = call(predictions, actuals)
+        assert len(caught) == 1
+        message = str(caught[0].message)
+        assert message.startswith(f"{name} was called without threshold")
+        assert "threshold=compute_move_threshold(train_actuals)" in message
+        assert "required" in message and "3.0.0" in message and "#153" in message
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            expected = call(predictions, actuals, threshold=compute_move_threshold(actuals))
+        assert _skill(result) == _skill(expected)
+        if name == "compute_move_conditional_metrics":
+            assert result == expected
+
+    @pytest.mark.parametrize("name", list(_MC_SS_CALLS))
+    def test_the_warning_points_at_the_callers_line(
+        self, name: str, data: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        predictions, actuals = data
+        with pytest.warns(FutureWarning) as caught:
+            _MC_SS_CALLS[name](predictions, actuals, threshold=0.5, threshold_percentile=50)
+        with pytest.warns(FutureWarning) as caught_too:
+            _MC_SS_CALLS[name](predictions, actuals)
+        for record in (*caught, *caught_too):
+            assert record.filename == __file__
+
+    @pytest.mark.parametrize("name", list(_MC_SS_CALLS))
+    def test_a_percentile_without_threshold_is_used_and_warns_once(
+        self, name: str, data: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        predictions, actuals = data
+        call = _MC_SS_CALLS[name]
+        with pytest.warns(FutureWarning) as caught:
+            result = call(predictions, actuals, threshold_percentile=50)
+        assert len(caught) == 1
+        message = str(caught[0].message)
+        assert "percentile 50 of their absolute values" in message
+        assert "threshold=compute_move_threshold(train_actuals, percentile=50)" in message
+        expected = call(predictions, actuals, threshold=compute_move_threshold(actuals, 50))
+        assert _skill(result) == _skill(expected)
+
+    def test_a_percentile_passed_by_position_warns_as_well(
+        self, data: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        predictions, actuals = data
+        with pytest.warns(FutureWarning, match="percentile 50.0 of their"):
+            result = compute_move_conditional_metrics(predictions, actuals, None, 50.0)
+        assert result.move_threshold == compute_move_threshold(actuals, 50.0)
+        with pytest.warns(FutureWarning, match="has no effect when threshold is given"):
+            compute_move_conditional_metrics(predictions, actuals, 0.5, 70.0)
+
+    @pytest.mark.parametrize("name", list(_MC_SS_CALLS))
+    def test_a_percentile_beside_a_threshold_warns_that_it_has_no_effect(
+        self, name: str, data: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        predictions, actuals = data
+        call = _MC_SS_CALLS[name]
+        with pytest.warns(FutureWarning) as caught:
+            result = call(predictions, actuals, threshold=0.5, threshold_percentile=50)
+        assert [str(w.message) for w in caught] == [
+            f"{name}: threshold_percentile has no effect when threshold is given, and will be "
+            "removed in temporalcv 3.0.0 (#153)."
+        ]
+        assert _skill(result) == _skill(call(predictions, actuals, threshold=0.5))
+
+    @pytest.mark.parametrize("name", list(_MC_SS_CALLS))
+    def test_a_given_threshold_warns_nothing(
+        self, name: str, data: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        predictions, actuals = data
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            _MC_SS_CALLS[name](predictions, actuals, threshold=0.5)
+
+    @pytest.mark.parametrize("percentile", [0, 101, -5.0])
+    @pytest.mark.parametrize("name", list(_MC_SS_CALLS))
+    def test_an_invalid_percentile_still_raises(
+        self, name: str, percentile: float, data: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        predictions, actuals = data
+        with pytest.raises(ValueError, match="percentile"):
+            _MC_SS_CALLS[name](predictions, actuals, threshold_percentile=percentile)
 
 
 # =============================================================================

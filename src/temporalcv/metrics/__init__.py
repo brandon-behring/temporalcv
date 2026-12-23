@@ -48,6 +48,7 @@ from __future__ import annotations
 
 from numpy.typing import ArrayLike
 
+from temporalcv._validation import DEPRECATED
 from temporalcv.metrics.asymmetric import (
     compute_asymmetric_mape,
     compute_directional_loss,
@@ -117,7 +118,7 @@ def mc_skill_score(
     predictions: ArrayLike,
     *,
     threshold: float | None = None,
-    threshold_percentile: float = 70.0,
+    threshold_percentile: float = DEPRECATED,
 ) -> float:
     """Return the Move-Conditional Skill Score as a scalar float.
 
@@ -131,15 +132,24 @@ def mc_skill_score(
     predictions : array-like
         Predicted changes / returns.
     threshold : float, optional
-        Move threshold.  If *None*, auto-computed from *actuals*
-        at *threshold_percentile*.
-    threshold_percentile : float, default=70.0
-        Percentile for auto-threshold (used only when *threshold* is None).
+        Move threshold, computed on the training data with
+        :func:`~temporalcv.persistence.compute_move_threshold`. If None, it is
+        computed from the *actuals* being scored, with a ``FutureWarning``.
+        Required from 3.0.0.
+    threshold_percentile : float, optional
+        Deprecated. The percentile of ``|actuals|`` taken when *threshold* is
+        None; 70 when not given. Passing it warns with ``FutureWarning``. Removed
+        in 3.0.0.
 
     Returns
     -------
     float
         MC-SS ∈ (-∞, 1].  0 = no skill over persistence on the moves.
+
+    Warns
+    -----
+    FutureWarning
+        If *threshold* is None, or if *threshold_percentile* is given (#153).
 
     Notes
     -----
@@ -154,18 +164,19 @@ def mc_skill_score(
     >>> from temporalcv.metrics import mc_skill_score
     >>> actual = np.array([1.0, -1.0, 2.0, -2.0, 1.5, -1.5, 1.0, -1.0])
     >>> predicted = np.array([0.9, -0.8, 1.8, -1.9, 1.4, -1.3, 0.9, -0.9])
-    >>> print(f"MC-SS: {mc_skill_score(actual, predicted):.3f}")
+    >>> threshold = 1.5  # from the training changes: compute_move_threshold(train)
+    >>> print(f"MC-SS: {mc_skill_score(actual, predicted, threshold=threshold):.3f}")
     MC-SS: 0.925
     """
     import numpy as np
 
-    from temporalcv.persistence import compute_move_conditional_metrics
+    from temporalcv.persistence import _threshold_of_call, compute_move_conditional_metrics
 
+    resolved = _threshold_of_call(threshold, threshold_percentile, actuals, "mc_skill_score")
     result = compute_move_conditional_metrics(
         predictions=np.asarray(predictions),
         actuals=np.asarray(actuals),
-        threshold=threshold,
-        threshold_percentile=threshold_percentile,
+        threshold=resolved,
     )
     return result.skill_score
 
