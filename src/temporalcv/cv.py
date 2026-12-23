@@ -51,6 +51,8 @@ References
 from __future__ import annotations
 
 import logging
+import math
+import reprlib
 import warnings
 from collections.abc import Generator, Sized
 from copy import deepcopy
@@ -2162,6 +2164,139 @@ def walk_forward_evaluate(
 # =============================================================================
 
 
+_SCORINGS = ("neg_mean_squared_error", "neg_mean_absolute_error")
+
+_R2_REFUSED = (
+    'scoring="r2" is not defined here: every inner validation fold and every outer test fold of '
+    "NestedWalkForwardCV holds one row, and R² needs two or more. Over the pooled validation rows "
+    "of targets that are not all equal, R² ranks the candidates as "
+    '"neg_mean_squared_error" does: use that.'
+)
+
+
+def _check_scoring(scoring: Any) -> None:
+    """
+    Refuse a scoring that is unknown, or not defined on the one row of a fold.
+
+    Parameters
+    ----------
+    scoring : str or callable
+        The ``scoring`` of ``NestedWalkForwardCV``.
+
+    Raises
+    ------
+    ValueError
+        For ``"r2"`` or ``sklearn.metrics.r2_score``, and for a string that is not one of
+        ``_SCORINGS``.
+    """
+    from sklearn.metrics import r2_score
+
+    if scoring is r2_score or (isinstance(scoring, str) and scoring == "r2"):
+        raise ValueError(_R2_REFUSED)
+    if callable(scoring):
+        return
+    if not isinstance(scoring, str) or scoring not in _SCORINGS:
+        raise ValueError(
+            f"Unknown scoring: {scoring!r}. Available: {list(_SCORINGS)} or a callable."
+        )
+
+
+def _finite(value: Any) -> bool:
+    """
+    Whether a score is a finite number, decided in its own type.
+
+    ``np.isfinite`` refuses a ``Decimal`` and an integer beyond ``int64``, and converting a
+    ``np.longdouble`` to a float would make a finite value beyond the largest float infinite.
+    NaN is the one value unequal to itself.
+
+    Parameters
+    ----------
+    value : number
+        A score, or the mean of scores.
+
+    Returns
+    -------
+    bool
+        False for NaN and for an infinity of either sign.
+    """
+    return bool(value == value) and bool(abs(value) != math.inf)
+
+
+def _shown(value: Any) -> str:
+    """A short description of a parameter combination that no ``__repr__`` can make fail."""
+    shorter = reprlib.Repr()
+    shorter.maxlevel, shorter.maxdict, shorter.maxlist = 2, 4, 4
+    shorter.maxstring = shorter.maxother = 60
+    return shorter.repr(value)
+
+
+def _best_finite(results: list[dict[str, Any]], outer_fold: int, stacklevel: int) -> int:
+    """
+    The index of the candidate with the highest finite mean score.
+
+    ``np.argmax`` ranks NaN above every number, so a candidate whose mean is NaN would win
+    the search in silence (#187). Candidates whose mean is not finite are left out with a
+    ``UserWarning``. The means are compared in their own type, as Python compares them:
+    the first of equal means wins, as with ``np.argmax``.
+
+    Parameters
+    ----------
+    results : list of dict
+        One entry per candidate, with its ``"mean_score"`` and ``"params"``.
+    outer_fold : int
+        The outer fold of this inner search, named in the warning and the error.
+    stacklevel : int
+        Passed to ``warnings.warn``, so that the warning names the caller of ``fit``.
+
+    Returns
+    -------
+    int
+        The index into ``results``.
+
+    Raises
+    ------
+    ValueError
+        If no candidate has a finite mean.
+    """
+    means = [r["mean_score"] for r in results]
+    finite = [k for k, mean in enumerate(means) if _finite(mean)]
+    if not finite:
+        shown = ", ".join(str(mean) for mean in means[:6]) + (", ..." if len(means) > 6 else "")
+        raise ValueError(
+            f"Outer fold {outer_fold}: no parameter combination has a finite mean inner score "
+            f"(means: {shown}). The scorer must give a finite number for one row: every inner "
+            "validation fold holds one."
+        )
+    if len(finite) < len(results):
+        kept = set(finite)
+        left_out = [k for k in range(len(results)) if k not in kept]
+        named = "; ".join(f"{k}: {_shown(results[k]['params'])}" for k in left_out[:5])
+        more = f"; and {len(left_out) - 5} more" if len(left_out) > 5 else ""
+        warnings.warn(
+            f"Outer fold {outer_fold}: {len(left_out)} of {len(results)} parameter combinations "
+            f"have a mean inner score that is not finite, and are not selected (by their index "
+            f"in cv_results_['param_combinations']): {named}{more}.",
+            UserWarning,
+            stacklevel=stacklevel,
+        )
+    return max(finite, key=lambda k: means[k])
+
+
+def _vote_key(params: dict[str, Any], index: int) -> Any:
+    """
+    What the outer folds vote on: the parameter values where they can be hashed, else the index.
+
+    Equal values drawn twice by a randomized search then pool their votes, as before; a list or
+    an array as a value no longer fails the vote after every fit.
+    """
+    key = tuple(sorted(params.items()))
+    try:
+        hash(key)
+    except TypeError:
+        return index
+    return key
+
+
 class NestedWalkForwardCV:
     """
     Nested walk-forward cross-validation for hyperparameter tuning.
@@ -2212,8 +2347,18 @@ class NestedWalkForwardCV:
         fold needs one training row at least. With ``"expanding"``, the
         minimum number of training rows of every outer and inner fold.
     scoring : str or callable, default="neg_mean_squared_error"
-        Scoring metric. Strings map to sklearn scorers. Callables should have
-        signature scorer(y_true, y_pred) -> float where higher is better.
+        Scoring metric, higher is better: "neg_mean_squared_error",
+        "neg_mean_absolute_error", or a callable ``scorer(y_true, y_pred) ->
+        float``. Every inner validation fold and every outer test fold holds
+        one row, so a scorer must give a finite number for one row. "r2", and
+        ``sklearn.metrics.r2_score`` as the callable, raise ``ValueError`` here:
+        R² needs two rows, and over the pooled validation rows of targets that
+        are not all equal it ranks the candidates as "neg_mean_squared_error"
+        does. A candidate whose mean inner score is not finite is not selected,
+        with a ``UserWarning``; if no candidate has a finite mean, ``fit``
+        raises ``ValueError``. Scores are compared in the type the scorer
+        returns. When an outer training fold is too short for two inner folds,
+        the search warns and takes the first candidate without scoring any.
     refit : bool, default=True
         If True, refit the estimator on all data using best_params after CV.
     random_state : int, optional
@@ -2280,11 +2425,20 @@ class NestedWalkForwardCV:
     -----
     **Temporal Safety**: Both inner and outer loops use WalkForwardCV with
     gap >= horizon. The inner loop only sees outer training data, never
-    outer test data.
+    outer test data. Every fit, inner, outer or the refit, gets its own copy
+    of the estimator and of each parameter value (``sklearn.base.clone`` with
+    ``safe=False``, as scikit-learn's searches do), so an estimator given as
+    a grid value carries no state from one fit into the next. A value that
+    can be neither cloned nor deep-copied raises ``TypeError``, naming the
+    parameter. An estimator whose ``__sklearn_clone__`` returns itself, such
+    as scikit-learn's ``FrozenEstimator``, is shared by every fit, as in
+    scikit-learn's searches.
 
     **Best Params Selection**: Uses voting across outer folds. The parameter
-    combination selected most frequently wins. In case of tie, the first
-    (lowest-valued) combination is chosen.
+    combination selected most frequently wins; of combinations selected
+    equally often, the one an earlier outer fold selected. Equal values vote
+    together, and a combination with a value that cannot be hashed, such as
+    a list, votes by its index in ``cv_results_["param_combinations"]``.
 
     **Params Stability**: Low stability (<0.6) suggests hyperparameters are
     sensitive to the training data, which may indicate overfitting or
@@ -2344,6 +2498,7 @@ class NestedWalkForwardCV:
         if horizon < 1:
             raise ValueError(f"horizon must be >= 1, got {horizon}")
         check_option("window_type", window_type, _WINDOW_TYPES)
+        _check_scoring(scoring)
 
         # Default extra_gap to 0 (minimum safe separation = horizon only)
         # Formula: total_separation = horizon + extra_gap
@@ -2422,40 +2577,74 @@ class NestedWalkForwardCV:
             return combinations
 
     def _get_scorer(self) -> Any:
-        """Get scoring function."""
+        """Get the scoring function, checking the scoring again in case it was set later."""
+        _check_scoring(self.scoring)
         if callable(self.scoring):
             return self.scoring
 
-        # Map string to sklearn scorer
-        from sklearn.metrics import (
-            mean_absolute_error,
-            mean_squared_error,
-            r2_score,
-        )
+        from sklearn.metrics import mean_absolute_error, mean_squared_error
 
         scorers = {
             "neg_mean_squared_error": lambda y, p: -mean_squared_error(y, p),
             "neg_mean_absolute_error": lambda y, p: -mean_absolute_error(y, p),
-            "r2": r2_score,
         }
-
-        if self.scoring not in scorers:
-            raise ValueError(
-                f"Unknown scoring: {self.scoring!r}. "
-                f"Available: {list(scorers.keys())} or a callable."
-            )
         return scorers[self.scoring]
+
+    def _configured(self, params: dict[str, Any]) -> Any:
+        """
+        A fresh copy of the estimator with ``params`` set, each value a copy of its own.
+
+        Parameters
+        ----------
+        params : dict
+            One parameter combination.
+
+        Returns
+        -------
+        estimator
+            ``fresh_copy`` of the estimator, with each value copied by
+            ``sklearn.base.clone(value, safe=False)``, as scikit-learn's searches copy them:
+            an estimator is cloned, a list, tuple, set or dict is copied element by element,
+            and any other value is deep-copied.
+
+        Raises
+        ------
+        TypeError
+            If a value can be neither cloned nor deep-copied.
+
+        Notes
+        -----
+        An estimator given as a grid value is one object; set on every fit as it is, a
+        warm-started one would carry each fit's state into the next (#188). An estimator whose
+        ``__sklearn_clone__`` returns itself, such as scikit-learn's ``FrozenEstimator``, is
+        shared by every fit, as in scikit-learn's searches.
+        """
+        model = fresh_copy(self.estimator)
+        copies = {}
+        for name, value in params.items():
+            try:
+                copies[name] = clone(value, safe=False)
+            except Exception as exc:
+                raise TypeError(
+                    f"Cannot copy the value of {name!r}, a {type(value).__name__}, for a fit "
+                    f"of its own ({type(exc).__name__}: {exc}). Every fit gets its own copy of "
+                    "each parameter value, as in scikit-learn's searches: give a value that "
+                    "sklearn.base.clone or copy.deepcopy can copy."
+                ) from exc
+        model.set_params(**copies)
+        return model
 
     def _inner_cv_search(
         self,
         X: np.ndarray,
         y: np.ndarray,
         param_combinations: list[dict[str, Any]],
-    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        outer_fold: int,
+    ) -> tuple[int, dict[str, Any]]:
         """
         Run inner CV to find best parameters.
 
-        Returns (best_params, cv_details).
+        Returns (the index of the best combination, cv_details).
         """
         # The inner folds have one test row each and are tiled back from the last
         # row of this outer training fold, so k of them fit when the earliest one
@@ -2473,7 +2662,7 @@ class NestedWalkForwardCV:
                 UserWarning,
                 stacklevel=3,
             )
-            return param_combinations[0], {"warning": "insufficient_inner_splits"}
+            return 0, {"warning": "insufficient_inner_splits"}
 
         if n_actual_splits < self.n_inner_splits:
             warnings.warn(
@@ -2503,9 +2692,7 @@ class NestedWalkForwardCV:
             scores = []
 
             for train_idx, test_idx in inner_cv.split(X):
-                # Clone and configure model
-                model = fresh_copy(self.estimator)
-                model.set_params(**params)
+                model = self._configured(params)
 
                 # Fit and score
                 model.fit(X[train_idx], y[train_idx])
@@ -2513,18 +2700,19 @@ class NestedWalkForwardCV:
                 score = scorer(y[test_idx], preds)
                 scores.append(score)
 
+            # A score that is not finite makes these NaN or infinite; _best_finite reports it.
+            with np.errstate(invalid="ignore", over="ignore"):
+                mean_score, std_score = np.mean(scores), np.std(scores)
             results.append(
                 {
                     "params": params,
-                    "mean_score": np.mean(scores),
-                    "std_score": np.std(scores),
+                    "mean_score": mean_score,
+                    "std_score": std_score,
                     "scores": scores,
                 }
             )
 
-        # Find best (highest score)
-        best_idx = int(np.argmax([r["mean_score"] for r in results]))
-        best_params = results[best_idx]["params"]
+        best_idx = _best_finite(results, outer_fold, stacklevel=4)
 
         cv_details = {
             "results": results,
@@ -2532,7 +2720,7 @@ class NestedWalkForwardCV:
             "n_inner_splits": n_actual_splits,
         }
 
-        return best_params, cv_details
+        return best_idx, cv_details
 
     def fit(self, X: ArrayLike, y: ArrayLike) -> NestedWalkForwardCV:
         """
@@ -2558,6 +2746,11 @@ class NestedWalkForwardCV:
         # Get parameter combinations
         rng = np.random.default_rng(self.random_state)
         param_combinations = self._get_param_combinations(rng)
+        if not param_combinations:
+            raise ValueError(
+                "The search has no parameter combination: param_grid holds an empty list of "
+                "values, or n_iter is below 1."
+            )
 
         if self.verbose:
             logger.info(
@@ -2579,6 +2772,7 @@ class NestedWalkForwardCV:
 
         scorer = self._get_scorer()
         outer_scores: list[float] = []
+        best_index_per_fold: list[int] = []
         best_params_per_fold: list[dict[str, Any]] = []
         inner_cv_results: list[dict[str, Any]] = []
 
@@ -2602,15 +2796,16 @@ class NestedWalkForwardCV:
                 )
 
             # Inner CV on outer training data only
-            fold_best_params, fold_cv_details = self._inner_cv_search(
-                X_train_outer, y_train_outer, param_combinations
+            fold_best_index, fold_cv_details = self._inner_cv_search(
+                X_train_outer, y_train_outer, param_combinations, fold_idx
             )
+            fold_best_params = param_combinations[fold_best_index]
+            best_index_per_fold.append(fold_best_index)
             best_params_per_fold.append(fold_best_params)
             inner_cv_results.append(fold_cv_details)
 
             # Evaluate on outer test with best params
-            final_model = fresh_copy(self.estimator)
-            final_model.set_params(**fold_best_params)
+            final_model = self._configured(fold_best_params)
             final_model.fit(X_train_outer, y_train_outer)
             preds = final_model.predict(X_test_outer)
             score = scorer(y_test_outer, preds)
@@ -2619,11 +2814,29 @@ class NestedWalkForwardCV:
             if self.verbose >= 2:
                 logger.info("  Best params: %s, Outer score: %.4f", fold_best_params, score)
 
-        # Determine best params by voting
-        params_tuples = [tuple(sorted(p.items())) for p in best_params_per_fold]
-        param_counts = Counter(params_tuples)
-        most_common_tuple, most_common_count = param_counts.most_common(1)[0]
-        best_params = dict(most_common_tuple)
+        with np.errstate(invalid="ignore", over="ignore"):
+            mean_outer, std_outer = np.mean(outer_scores), np.std(outer_scores)
+        not_finite = [i for i, score in enumerate(outer_scores) if not _finite(score)]
+        if not_finite:
+            warnings.warn(
+                f"The outer scores of folds {not_finite} of {len(outer_scores)} are not finite, "
+                "so mean_outer_score_ is not finite. A scorer must give a finite number for one "
+                "row, and a model whose prediction is not finite gives none.",
+                UserWarning,
+                stacklevel=2,
+            )
+        elif not _finite(mean_outer):
+            warnings.warn(
+                f"Every outer score is finite, but their mean is not: their sum overflows "
+                f"(scores from {min(outer_scores)} to {max(outer_scores)}).",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        # Determine best params by voting; the first of equal counts wins
+        keys = [_vote_key(p, i) for p, i in zip(best_params_per_fold, best_index_per_fold)]
+        winner, most_common_count = Counter(keys).most_common(1)[0]
+        best_params = dict(best_params_per_fold[keys.index(winner)])
 
         # Calculate stability
         params_stability = most_common_count / len(best_params_per_fold)
@@ -2636,8 +2849,8 @@ class NestedWalkForwardCV:
 
         # Build cv_results_ dict (sklearn-style)
         self._cv_results = {
-            "mean_outer_score": np.mean(outer_scores),
-            "std_outer_score": np.std(outer_scores),
+            "mean_outer_score": mean_outer,
+            "std_outer_score": std_outer,
             "outer_scores": np.array(outer_scores),
             "best_params_per_fold": best_params_per_fold,
             "params_stability": params_stability,
@@ -2647,8 +2860,7 @@ class NestedWalkForwardCV:
 
         # Refit on all data
         if self.refit:
-            final_estimator = fresh_copy(self.estimator)
-            final_estimator.set_params(**best_params)
+            final_estimator = self._configured(best_params)
             final_estimator.fit(X_arr, y_arr)
             self._best_estimator = final_estimator
         else:
@@ -2658,8 +2870,8 @@ class NestedWalkForwardCV:
             logger.info(
                 "Best params: %s, Outer score: %.4f ± %.4f, Params stability: %.1f%%",
                 best_params,
-                np.mean(outer_scores),
-                np.std(outer_scores),
+                mean_outer,
+                std_outer,
                 params_stability * 100,
             )
 
@@ -2724,13 +2936,13 @@ class NestedWalkForwardCV:
 
     @property
     def mean_outer_score_(self) -> float:
-        """Mean of outer_scores_."""
-        return float(np.mean(self.outer_scores_))
+        """Mean of outer_scores_, as ``cv_results_["mean_outer_score"]``."""
+        return float(self.cv_results_["mean_outer_score"])
 
     @property
     def std_outer_score_(self) -> float:
-        """Standard deviation of outer_scores_."""
-        return float(np.std(self.outer_scores_))
+        """Standard deviation of outer_scores_, as ``cv_results_["std_outer_score"]``."""
+        return float(self.cv_results_["std_outer_score"])
 
     @property
     def best_params_per_fold_(self) -> list[dict[str, Any]]:
