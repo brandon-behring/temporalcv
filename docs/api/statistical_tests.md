@@ -101,9 +101,12 @@ class PTTestResult:
     pvalue: float       # P-value (one-sided)
     accuracy: float     # Observed directional accuracy
     expected: float     # Expected accuracy under null
-    n: int              # Number of observations
+    n: int              # Number of observations (with 2 classes, the periods kept)
     n_classes: int      # Number of direction classes (2 or 3)
+    variance_method: str = "independence"  # The variance of the statistic
 ```
+
+`SCHEMA_VERSION` is 2 since 2.6.0, when `variance_method` was added as the last field.
 
 **Properties**:
 
@@ -360,29 +363,59 @@ def pt_test(
 
 **Statistic** (2 classes): `(p_hat - p_star) / sqrt(V(p_hat) - V(p_star))`, as in Pesaran and
 Timmermann (1992), section 1, with both variances taken under independence. A period whose
-actual or predicted value is zero has no direction and is left out: section 1 assumes neither
-series is zero. Until 2.6.0 a zero prediction was kept, counted as wrong in `p_hat` but as "not
-up" in `p_star`, and with 10% zero predictions the test rejected in 0.1% of samples at a
-nominal 5%. If the predicted or the actual direction never changes, the variance is zero: the
-function warns and returns a p-value of 1.
+actual or predicted value is zero has no direction: section 1 assumes neither series is zero,
+so the function leaves such periods out and warns, and `n` counts the periods kept. A value
+that is near zero only through rounding still counts by its sign; `move_threshold` makes small
+moves a class of their own. Until 2.6.0 a zero prediction was kept, counted as wrong in `p_hat`
+but as "not up" in `p_star`, and with 10% zero predictions the test rejected in 0.1% of samples
+at a nominal 5%. If the predicted or the actual direction never changes, the variance is zero:
+the function warns and returns `nan` with a p-value of 1.
 
 **Statistic** (3 classes): section 2 of the same paper, `s_n = sqrt(n) S_n / sqrt(V)`, with
 `S_n = sum_i (P_ii - P_i. P_.i)` over the 3-by-3 table of actual against predicted classes and
 `V` its delta-method variance. By default `V` is taken under independence, as the 2-class
-variances are; on a table without flat values the statistic is then the 2-class one times
-`sqrt((n - 1)/n)`. `variance_method="observed"` takes it at the observed shares, as the paper
-did: on its Table 1 that gives `s_n² = 284.68` against the printed 285.6 (the default gives
+variances are. `V/(n - 1)` is then exactly the variance of `S_n` over the permutations of the
+predicted classes with the counts of each class held fixed, so with `D` the number of correct
+forecasts, `s_n = sqrt(n/(n - 1)) (D - E D) / sd(D)`: the normal approximation to the exact
+conditional test (Fisher's, with two classes). On a table without flat values the statistic is
+the 2-class one times `sqrt((n - 1)/n)`, since section 1's variance of `p_hat - p_star` is
+`(n - 1)/n²` times `V` where this one's is `V/n`. `variance_method="observed"` takes `V` at the
+observed shares, as the paper did: on its Table 1 that gives `s_n² = 284.68` against the printed 285.6 (the default gives
 336.90), and Pearson's chi-square of the printed table misses its printed value by the same
 0.3%. Until 2.6.0 the three-class variance was ad hoc, and the test rejected in at most 0.03%
 of samples at a nominal 5%.
 
-**Zero variance** (3 classes): where a class never changes, the statistic is undefined; the
-function warns and returns `nan` with a p-value of 1. At the observed shares the variance is
-zero also on tables that hold evidence (every forecast right with the classes equally
-frequent; every forecast wrong in a cycle): the function warns and returns the limit of nearby
-tables, `inf` with a p-value of 0 or `-inf` with a p-value of 1. Near such tables the variance
-at the observed shares is small and the statistic large, so compare p-values rather than
-statistics there.
+**Zero variance** (3 classes): the variance is zero where every cell the shares occupy has the
+same gradient. The statistic is then undefined: the function warns and returns `nan` with a
+p-value of 1. By default that happens only where a class never changes. At the observed shares
+it happens also on tables that hold evidence, and near them that variance is small and the
+statistic large (rows actual, columns predicted; up, flat, down):
+
+| Table | Default: statistic, p | `"observed"`: statistic, p | Exact p |
+|---|---|---|---|
+| `[[10, 0, 0], [0, 10, 0], [0, 0, 10]]` | 7.746, 4.7e-15 | nan, 1 | 1.8e-13 |
+| `[[10, 0, 0], [0, 10, 0], [0, 1, 9]]` | 7.371, 8.5e-14 | 19.785, 2e-87 | 2.0e-12 |
+| `[[20, 0, 0], [0, 0, 5], [0, 5, 0]]` | 2.449, 0.0072 | nan, 1 | 0.020 |
+| `[[19, 1, 0], [0, 0, 5], [0, 5, 0]]` | 2.146, 0.016 | 9.102, 4.4e-20 | 0.036 |
+
+The exact p-value is the probability, over the permutations of the predicted classes with the
+counts of each class held fixed, of at least as many correct forecasts. Use the default near
+such tables.
+
+**Coarse tables**: where one class dominates either series, the number of correct forecasts
+takes few values over the permutations, and the normal p-value can be far from the exact one in
+either direction:
+
+| Table | Default p | `"observed"` p | Exact p |
+|---|---|---|---|
+| `[[24, 3, 1], [1, 0, 0], [0, 0, 1]]` | 0.033 | 0.187 | 0.167 |
+| `[[5, 0, 0], [88, 5, 1], [1, 0, 0]]` | 0.277 | 0.038 | 0.691 |
+
+Where the standard deviation of that number over the permutations is below one period, the
+function warns, in both modes, and names the exact test: `scipy.stats.fisher_exact(table,
+alternative="greater")` with two classes, the share of permutations with at least as many
+correct forecasts with three. In the simulations below, the default rejected in 0 to 15% of
+the draws so warned, where they were at least 1% of a cell, and in 2.0% to 7.7% of the others.
 
 **Size** at 5% under independence (`docs/audits/evidence_2.6.0/pt_three_class/`, 20,000 draws a
 cell):
@@ -394,9 +427,16 @@ cell):
 | 1/3 each against 20/60/20 | 0.052 to 0.056 | 0.047 to 0.052 |
 | 70/20/10 against 10/20/70 | 0.049 to 0.053 | 0.052 to 0.066 |
 | 80/0/20 against 20/0/80 (no flat values) | 0.020 to 0.049 | 0.205 at n = 30, 0.081 at 100, 0.058 at 1,000 |
+| 80/0/20 in both (no flat values) | 0.053 to 0.064 | 0.023 to 0.044 |
+| 90/0/10 in both (no flat values) | 0.055 to 0.088 (0.088 at n = 50) | 0.002 to 0.029 |
 
-Both assume serially independent periods. With up to 30% zero predictions the 2-class test
-rejects in 0.047 to 0.053 of samples.
+On the designs without flat values the 2-class test rejects as the default does: 0.020 to 0.049,
+0.053 to 0.066 and 0.055 to 0.089 at n = 30 to 1,000. Both assume serially independent periods.
+With balanced signs, n = 200 and zero predictions drawn independently in up to 30% of periods,
+the 2-class test rejects in 0.047 to 0.053 of samples.
+
+**Warns** (`UserWarning`): where the variance is zero; where the table is coarse; with 2
+classes, where periods with a zero value are left out.
 
 **Raises**: `ValueError` if the inputs are not one-dimensional, differ in length or hold NaN;
 if there are fewer than 30 observations, or, with 2 classes, fewer than 30 periods whose actual
@@ -405,7 +445,9 @@ beyond the largest float; if `variance_method` is not one of the two, or is `"ob
 `move_threshold`. `TypeError` if `move_threshold` is not a real number (a boolean included).
 
 A forecast that never changes class, such as a persistence forecast of no change, gives the
-test no evidence. To compare such a forecast with a model, compare their losses (`dm_test`).
+test no evidence: with 2 classes its zeros leave no periods, and the function raises; with 3
+it warns and returns `nan` with a p-value of 1. To compare such a forecast with a model,
+compare their losses (`dm_test`).
 
 **Modes**:
 

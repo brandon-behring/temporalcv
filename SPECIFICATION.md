@@ -242,9 +242,10 @@ PT = (p_hat - p_star) / sqrt(V(p_hat) - V(p_star))
 
 `V(p_star)` is subtracted, because `p_star` is estimated from the same sample. If the
 predicted or the actual direction never changes the difference is zero: the test warns and
-returns a p-value of 1. A period whose actual or predicted value is zero has no direction and is
-left out (section 1 assumes neither series is zero); at least 30 periods must remain. With up to
-30% zero predictions the size at 5% is 0.047 to 0.053.
+returns `nan` with a p-value of 1. A period whose actual or predicted value is zero has no
+direction and is left out, with a warning (section 1 assumes neither series is zero); at least
+30 periods must remain. With balanced signs, n = 200 and zero predictions drawn independently in
+up to 30% of periods, the size at 5% is 0.047 to 0.053.
 
 **3-Class Mode** [T1] (`move_threshold` given; Pesaran & Timmermann 1992, section 2):
 ```
@@ -258,20 +259,33 @@ s_n  = sqrt(n) S_n / sqrt(V)
 ```
 
 Every observation counts: a value within the threshold, the endpoints included, is flat. The
-default takes the variance under independence, as the 2-class mode does: section 1's variance on
-a 2-by-2 table is `(n - 1)/n` times it, so on a table without flat values the 3-class statistic
-is the 2-class one times `sqrt((n - 1)/n)` (5.41 against 5.44 on the paper's CBI counts). The
-paper took the variance at the observed shares: on its Table 1 (the INSEE survey, n = 1628) that
+default takes the variance under independence, as the 2-class mode does. On a 2-by-2 table
+section 1's variance of `p_hat - p_star` is `V (n - 1)/n²`, against `V/n` for `S_n` here, so on a
+table without flat values the 3-class statistic is the 2-class one times `sqrt((n - 1)/n)` (5.41
+against 5.44 on the paper's CBI counts). Under independence `V/(n - 1)` is exactly the variance of
+`S_n` over the permutations of the predicted classes with the counts of each class held fixed,
+so `s_n = sqrt(n/(n - 1)) (D - E D) / sd(D)`, with `D` the number of correct forecasts: the
+normal approximation to the exact conditional test (Fisher's, with two classes). The paper took
+the variance at the observed shares: on its Table 1 (the INSEE survey, n = 1628) that
 gives s_n² = 284.68 against the 285.6 printed in Table 2 (the default gives 336.90); Pearson's
 chi-square of the printed table misses its printed 410.7 by the same 0.3%.
 
 `V` is computed from the counts in integers, so a zero variance is decided exactly. It is zero
-where every cell the shares occupy has the same gradient `g_ij`. Under independence that happens
-only where a class never changes: the statistic is undefined, and the test warns and returns
-`nan` with a p-value of 1. At the observed shares it happens also on tables that hold evidence
-(every forecast right with the classes equally frequent, every forecast wrong in a cycle): the
-test warns and returns the limit of nearby tables, `inf` with a p-value of 0 or `-inf` with a
-p-value of 1, by the sign of `S_n`.
+where every cell the shares occupy has the same gradient `g_ij`, and the statistic is then
+undefined: the test warns and returns `nan` with a p-value of 1. Under independence that happens
+only where a class never changes. At the observed shares it happens also on tables that hold
+evidence: every forecast right with the classes equally frequent, every forecast wrong in a
+cycle with the classes equally frequent, or `[[20, 0, 0], [0, 0, 5], [0, 5, 0]]` (rows actual;
+exact conditional p-value 0.020, default 2.449). Near such tables that variance is small and
+the statistic large: `[[19, 1, 0], [0, 0, 5], [0, 5, 0]]` gives p = 4.4e-20 at the observed
+shares, 0.016 by default and 0.036 exactly.
+
+Where one class dominates either series, `D` takes few values over the permutations and the
+normal p-value can be far from the exact one in either direction: `[[24, 3, 1], [1, 0, 0],
+[0, 0, 1]]` gives 0.033 by default and 0.187 at the observed shares, against an exact 0.167. Where
+`sd(D)` is below one period the test warns, in both modes, and names the exact test. In the size
+simulations the default rejected in 0 to 0.15 of the draws so warned (where they were at least
+1% of a cell) and in 0.020 to 0.077 of the others.
 
 Size at 5% under independence (`docs/audits/evidence_2.6.0/pt_three_class/`, 20,000 draws a
 cell, n = 30 to 1,000; shares of up, flat and down): with the same moderate shares in both series
@@ -280,7 +294,9 @@ with very skewed shares in both (85/10/5), 0.076 at n = 30 falling to 0.056 by d
 to 0.036 with `"observed"`; with different shares (1/3 each against 20/60/20; 70/20/10 against
 10/20/70), 0.049 to 0.056 by default and 0.047 to 0.066 with `"observed"`; with opposed shares and
 no flat values (80/0/20 against 20/0/80), 0.020 to 0.049 by default, and with `"observed"` 0.205
-at n = 30, 0.145 at 50 and 0.081 at 100.
+at n = 30, 0.145 at 50 and 0.081 at 100; with 80/0/20 and 90/0/10 in both, 0.053 to 0.064 and
+0.055 to 0.088 by default, 0.023 to 0.044 and 0.002 to 0.029 with `"observed"`. The 2-class test
+on the same draws rejects as the default does (0.020 to 0.049; 0.053 to 0.066; 0.055 to 0.089).
 
 The normal approximation assumes serially independent periods.
 
@@ -493,7 +509,7 @@ audit, source P4; the audit read the paper, not chapter 7 of the book).
 | Context | Enforced Min | Recommended Min | Justification |
 |---------|--------------|-----------------|---------------|
 | DM test | 30 | 50 | CLT requirement for asymptotic normality + Harvey adjustment |
-| PT test | 30 (2 classes: 30 periods whose actual and predicted values are not zero) | 30 | Normal approximation; at n = 30 the 3-class size at 5% is 0.054 to 0.057 with the same moderate class shares in both series and 0.076 with very skewed ones (§3.5; #125) |
+| PT test | 30 (2 classes: 30 periods whose actual and predicted values are not zero) | 30 | Normal approximation; at n = 30 the 3-class size at 5% is 0.054 to 0.057 with the same moderate class shares in both series and 0.076 with very skewed ones, and both modes reach 0.088 at n = 50 with 90/10 shares of up and down; a warning where the number of correct forecasts takes few values (§3.5; #125) |
 | Conformal | 10 | 30-50 | Quantile estimation; below 10 `calibrate` raises. A finite interval also needs ceil((1 - alpha) / alpha) samples (19 at alpha = 0.05, see 4.1); 50 for reliable inference |
 
 ### 5.3 Nested Cross-Validation [T1]
@@ -708,7 +724,7 @@ Each change adds a row to the Amendment History below.
 | 2026-12-21 | 5.2 | Conformal row: a finite interval needs ceil((1-alpha)/alpha) calibration samples | Follows from 4.1: 10 samples at alpha = 0.05 give an unbounded interval |
 | 2026-12-21 | Header, Amendment Process | The amendment process is stated in this document | The header pointed at `AI_CONTEXT.md`, a file removed from the repository; its five requirements are restored here unchanged |
 | 2026-12-22 | 6.1, 6.2, 9.1, 9.2 | n^(1/3) is the optimal order, its constant 1 a convention [T3]; `"politis_white"` added; 6.1 and 6.2 name the parameters the code has | The rule was tagged [T1] optimal and credited to Politis & Romano (1994); its interval covered 62% at φ = 0.9 in the 2026-12-08 audit (STAT-21, LIT-06), and 57% in the check of #135 |
-| 2026-12-23 | 3.5, 5.2 | 3-class PT: the statistic of Pesaran & Timmermann (1992, section 2) replaces the ad hoc variance, [T3] to [T1], with its variance under independence by default and at the observed shares (the paper's Table 2) as `variance_method="observed"`. The 2-class mode leaves out zero predictions as it leaves out zero actuals, and its minimum of 30 counts the periods that remain; the table's enforced minimum is 30, as the code has it | The ad hoc variance gave s_n² = 59.0 where Table 2 prints 285.6, and rejected in at most 0.03% of samples at a nominal 5%; five non-zero actual values passed a minimum of 30 (2026-12-08 audit, STAT-02, STAT-24; #125). A zero prediction counted as wrong in p_hat but as "not up" in p_star, and with 10% zero predictions the 2-class size at 5% was 0.001 (#196). At the observed shares the 3-class size reached 0.205 at n = 30 with opposed class shares, and a perfect forecast had no finite statistic |
+| 2026-12-23 | 3.5, 5.2 | 3-class PT: the statistic of Pesaran & Timmermann (1992, section 2) replaces the ad hoc variance, [T3] to [T1], with its variance under independence by default and at the observed shares (the paper's Table 2) as `variance_method="observed"`. A zero variance gives `nan` with a p-value of 1 in both modes. Both modes warn where the number of correct forecasts has a permutation standard deviation below one period. The 2-class mode leaves out zero predictions as it leaves out zero actuals, with a warning, and its minimum of 30 counts the periods that remain; the table's enforced minimum is 30, as the code has it | The ad hoc variance gave s_n² = 59.0 where Table 2 prints 285.6, and rejected in at most 0.03% of samples at a nominal 5%; five non-zero actual values passed a minimum of 30 (2026-12-08 audit, STAT-02, STAT-24; #125). A zero prediction counted as wrong in p_hat but as "not up" in p_star, and with 10% zero predictions the 2-class size at 5% was 0.001 (#196). At the observed shares the 3-class size reached 0.205 at n = 30 with opposed class shares, and informative tables had no finite statistic. The default is exactly the normal approximation to the exact conditional test, which is coarse where one class dominates: p = 0.033 against an exact 0.167 on a 30-period table |
 
 ---
 

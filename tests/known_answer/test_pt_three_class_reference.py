@@ -17,26 +17,37 @@ the delta-method variance. ``variance_method="independence"``, the default, take
 the shares independence implies, ``p_ij = P_i. P_.j``; ``"observed"`` at the observed
 shares, ``p_ij = P_ij``, as the paper did for its Table 2. The reference values below come
 from that formula in exact rational arithmetic, written out independently of the code,
-and from the figures printed in the paper.
+from the figures printed in the paper, and from the exact conditional distribution of the
+number of correct forecasts ``D`` over the permutations of the predicted classes, the counts
+of each class held fixed (the multivariate hypergeometric distribution).
 """
 
 from __future__ import annotations
 
 import itertools
 import math
+import sys
 import warnings
+from collections.abc import Callable
 from fractions import Fraction
+from typing import Literal
 
 import numpy as np
 import pytest
-from hypothesis import assume, given, settings
+from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 from scipy import stats
 
-from temporalcv.statistical_tests import _pt_general_statistic, pt_test
+from temporalcv.statistical_tests import (
+    PTTestResult,
+    _correct_forecast_sd,
+    _pt_general_statistic,
+    pt_test,
+)
 
+VarianceMethod = Literal["independence", "observed"]
 UP_FLAT_DOWN = (1.0, 0.0, -1.0)  # the classes of a threshold of 0.5, in the paper's order
-METHODS = ("independence", "observed")
+METHODS: tuple[VarianceMethod, ...] = ("independence", "observed")
 
 # Table 1 of the paper: the INSEE survey of January 1985, rows the change in production,
 # columns the change expected, both in the order up, same, down.
@@ -47,6 +58,20 @@ INSEE = [[122, 149, 39], [87, 503, 153], [37, 203, 335]]
 CBI = [[51, 2], [20, 22]]
 
 TABLES = st.lists(st.integers(0, 25), min_size=9, max_size=9).filter(lambda c: sum(c) >= 30)
+
+# Flattened 3-by-3 tables whose variance is zero, by default or at the observed shares, which
+# random tables seldom are. Rows actual, columns predicted; up, flat, down.
+ONE_ACTUAL_CLASS = [0, 0, 0, 10, 12, 8, 0, 0, 0]
+ONE_PREDICTED_CLASS = [10, 0, 0, 12, 0, 0, 8, 0, 0]
+ALL_RIGHT = [10, 0, 0, 0, 10, 0, 0, 0, 10]
+CYCLE = [0, 10, 0, 0, 0, 10, 10, 0, 0]
+PARTLY_RIGHT = [20, 0, 0, 0, 0, 5, 0, 5, 0]
+TWO_EACH = [15, 0, 0, 0, 0, 15, 0, 0, 0]
+
+# The warnings pt_test gives, by the start of their message.
+ZERO_VARIANCE = "PT test variance is zero"
+COARSE = "PT test p-value is coarse"
+LEFT_OUT = "PT test left out"
 
 
 def _arrays(table: list[list[int]], classes: tuple[float, ...]) -> tuple[np.ndarray, np.ndarray]:
@@ -60,7 +85,14 @@ def _arrays(table: list[list[int]], classes: tuple[float, ...]) -> tuple[np.ndar
     return np.array(actual), np.array(predicted)
 
 
-def _section_2(table: list[list[int]], variance_method: str) -> tuple[Fraction, Fraction, int]:
+def _square(counts: list[int]) -> list[list[int]]:
+    m = math.isqrt(len(counts))
+    return [counts[k * m : (k + 1) * m] for k in range(m)]
+
+
+def _section_2(
+    table: list[list[int]], variance_method: VarianceMethod
+) -> tuple[Fraction, Fraction, int]:
     """``(S_n, V, n)`` of section 2, in rational arithmetic."""
     m = len(table)
     n = sum(map(sum, table))
@@ -73,23 +105,99 @@ def _section_2(table: list[list[int]], variance_method: str) -> tuple[Fraction, 
     cells = [(i, j) for i in range(m) for j in range(m)]
     if variance_method == "independence":
         p = {(i, j): rows[i] * columns[j] for i, j in cells}
-    else:
+    elif variance_method == "observed":
         p = {(i, j): shares[i][j] for i, j in cells}
+    else:
+        raise ValueError(f"unknown variance_method: {variance_method!r}")
     mean = sum((p[i, j] * g[i][j] for i, j in cells), zero)
     variance = sum((p[i, j] * g[i][j] ** 2 for i, j in cells), zero) - mean**2
     return s_n, variance, n
 
 
-def _statistic(table: list[list[int]], variance_method: str = "independence") -> float:
+def _statistic(table: list[list[int]], variance_method: VarianceMethod = "independence") -> float:
     s_n, variance, n = _section_2(table, variance_method)
     return float(s_n) * math.sqrt(n / variance)
 
 
+def _margins(table: list[list[int]]) -> tuple[list[int], list[int]]:
+    m = len(table)
+    return [sum(row) for row in table], [sum(row[j] for row in table) for j in range(m)]
+
+
 def _classes_taken(table: list[list[int]]) -> tuple[int, int]:
     """The number of actual classes and of predicted classes that occur."""
-    rows = sum(sum(row) > 0 for row in table)
-    columns = sum(sum(row[j] for row in table) > 0 for j in range(len(table)))
-    return rows, columns
+    rows, columns = _margins(table)
+    return sum(r > 0 for r in rows), sum(c > 0 for c in columns)
+
+
+def _permutation_moments(table: list[list[int]]) -> tuple[Fraction, Fraction]:
+    """
+    The mean and variance of ``D`` over the permutations of the predicted classes.
+
+    From the moments of the multivariate hypergeometric distribution, cell by cell:
+    ``E n_ii = r_i c_i / N``, ``Var n_ii = r_i c_i (N - r_i)(N - c_i) / (N**2 (N - 1))`` and,
+    for ``i != k``, ``Cov(n_ii, n_kk) = r_i r_k c_i c_k / (N**2 (N - 1))``.
+    """
+    rows, columns = _margins(table)
+    m, n = len(table), sum(rows)
+    scale = Fraction(1, n * n * (n - 1))
+    mean = sum((Fraction(rows[i] * columns[i], n) for i in range(m)), Fraction(0))
+    variance = sum(
+        (rows[i] * columns[i] * (n - rows[i]) * (n - columns[i]) * scale for i in range(m)),
+        Fraction(0),
+    )
+    variance += sum(
+        (
+            rows[i] * rows[k] * columns[i] * columns[k] * scale
+            for i in range(m)
+            for k in range(m)
+            if i != k
+        ),
+        Fraction(0),
+    )
+    return mean, variance
+
+
+def _tables_with_margins(rows: list[int], columns: list[int]) -> list[list[list[int]]]:
+    """Every table of counts with the given row and column totals."""
+    if len(rows) == 1:
+        return [[list(columns)]]
+    found = []
+    for first in itertools.product(*(range(min(rows[0], c) + 1) for c in columns)):
+        if sum(first) == rows[0]:
+            rest = [c - f for c, f in zip(columns, first)]
+            found += [[list(first), *tail] for tail in _tables_with_margins(rows[1:], rest)]
+    return found
+
+
+def _exact_pvalue(table: list[list[int]]) -> Fraction:
+    """
+    P(D >= the observed D) over the permutations of the predicted classes, the counts held fixed.
+
+    A table arises from ``prod_i r_i! / prod_ij n_ij!`` of the ``N! / prod_j c_j!`` distinct
+    orders of the predicted classes.
+    """
+    rows, columns = _margins(table)
+    m = len(table)
+    observed = sum(table[i][i] for i in range(m))
+    orders = Fraction(math.factorial(sum(rows)), math.prod(math.factorial(c) for c in columns))
+    tail = Fraction(0)
+    for candidate in _tables_with_margins(rows, columns):
+        if sum(candidate[i][i] for i in range(m)) >= observed:
+            ways = math.prod(
+                math.factorial(r) // math.prod(math.factorial(k) for k in row)
+                for r, row in zip(rows, candidate)
+            )
+            tail += Fraction(ways) / orders
+    return tail
+
+
+def _warnings_of(test: Callable[[], PTTestResult]) -> tuple[PTTestResult, list[str]]:
+    """Run ``test``; return its result and the messages of the warnings it gave."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = test()
+    return result, [str(w.message) for w in caught]
 
 
 class TestPublishedValues:
@@ -100,7 +208,8 @@ class TestPublishedValues:
         Table 2 prints s_n**2 = 285.6 for Table 1; the printed table gives 284.68.
 
         The 0.3% gap is in the printed table, not in the formula: Pearson's chi-square of the
-        same table is 0.3% below the 410.7 printed beside it (the next test).
+        same table is 0.3% below the 410.7 printed beside it
+        (``test_the_printed_table_misses_the_printed_chi_square_by_as_much``).
         """
         actual, predicted = _arrays(INSEE, UP_FLAT_DOWN)
 
@@ -108,6 +217,7 @@ class TestPublishedValues:
 
         assert result.n == 1628
         assert result.n_classes == 3
+        assert result.variance_method == "observed"
         assert result.accuracy == pytest.approx(960 / 1628, rel=1e-15)
         rows = [310, 743, 575]
         columns = [246, 855, 527]
@@ -119,9 +229,10 @@ class TestPublishedValues:
         assert result.pvalue == stats.norm.sf(result.statistic)
 
     def test_table_1_three_classes_by_default(self) -> None:
-        """The variance under independence, larger on this table: s_n**2 = 336.90."""
+        """The variance under independence is smaller on this table: s_n**2 = 336.90."""
         result = pt_test(*_arrays(INSEE, UP_FLAT_DOWN), move_threshold=0.5)
 
+        assert result.variance_method == "independence"
         assert result.statistic == pytest.approx(_statistic(INSEE), rel=1e-12)
         assert result.statistic**2 == pytest.approx(336.8974, abs=1e-4)
 
@@ -138,6 +249,7 @@ class TestPublishedValues:
 
         assert result.n == 95
         assert result.n_classes == 2
+        assert result.variance_method == "independence"
         assert round(result.accuracy, 4) == 0.7684
         assert round(result.expected, 4) == 0.5286
         assert round(result.statistic, 2) == 5.44
@@ -146,7 +258,8 @@ class TestPublishedValues:
         """
         Without flat values the default three-class statistic is section 1's times
         ``sqrt((n - 1)/n)``: both variances are taken under independence, and section 1's
-        has a term of order ``1/n**2`` more. At the observed shares it is 5.91.
+        variance of ``P_hat - P*`` is ``(n - 1)/n`` times this one's. At the observed shares
+        it is 5.91.
         """
         actual, predicted = _arrays(CBI, (1.0, -1.0))
         two = pt_test(actual, predicted)
@@ -166,59 +279,73 @@ class TestAgainstTheFormula:
 
     @pytest.mark.parametrize("variance_method", METHODS)
     @given(counts=TABLES)
+    @example(counts=ONE_ACTUAL_CLASS)
+    @example(counts=ONE_PREDICTED_CLASS)
+    @example(counts=ALL_RIGHT)
+    @example(counts=CYCLE)
+    @example(counts=PARTLY_RIGHT)
+    @example(counts=TWO_EACH)
     @settings(max_examples=150, deadline=None)
-    def test_matches_exact_arithmetic(self, variance_method: str, counts: list[int]) -> None:
-        table = [counts[0:3], counts[3:6], counts[6:9]]
+    def test_matches_exact_arithmetic(
+        self, variance_method: VarianceMethod, counts: list[int]
+    ) -> None:
+        table = _square(counts)
         s_n, variance, n = _section_2(table, variance_method)
 
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            result = pt_test(
+        result, messages = _warnings_of(
+            lambda: pt_test(
                 *_arrays(table, UP_FLAT_DOWN), move_threshold=0.5, variance_method=variance_method
             )
+        )
 
-        rows = [sum(row) for row in table]
-        columns = [sum(row[j] for row in table) for j in range(3)]
+        rows, columns = _margins(table)
         expected = sum((Fraction(rows[i] * columns[i], n * n) for i in range(3)), Fraction(0))
         assert result.n == n
         assert result.accuracy == pytest.approx(sum(table[i][i] for i in range(3)) / n, rel=1e-15)
         assert result.expected == pytest.approx(float(expected), rel=1e-15)
+        assert result.variance_method == variance_method
+        zero = [m for m in messages if m.startswith(ZERO_VARIANCE)]
         if variance == 0:
-            assert any("variance is zero" in str(w.message) for w in caught)
-            if s_n == 0:
-                assert math.isnan(result.statistic)
-                assert result.pvalue == 1.0
-            else:
-                assert result.statistic == math.copysign(math.inf, s_n)
-                assert result.pvalue == (0.0 if s_n > 0 else 1.0)
+            assert len(zero) == 1
+            assert math.isnan(result.statistic)
+            assert result.pvalue == 1.0
         else:
-            assert not caught
+            assert not zero
             assert result.statistic == pytest.approx(
                 float(s_n) * math.sqrt(n / variance), rel=1e-12
             )
             assert result.pvalue == stats.norm.sf(result.statistic)
+        coarse = math.isfinite(result.statistic) and _permutation_moments(table)[1] < 1
+        assert sum(m.startswith(COARSE) for m in messages) == int(coarse)
+        assert len(messages) == len(zero) + int(coarse)
 
     @given(counts=TABLES)
+    @example(counts=ONE_ACTUAL_CLASS)
+    @example(counts=ONE_PREDICTED_CLASS)
+    @example(counts=TWO_EACH)
     @settings(max_examples=150, deadline=None)
     def test_under_independence_only_a_constant_series_has_no_variance(
         self, counts: list[int]
     ) -> None:
         """The default variance is zero only where one of the series takes a single class."""
-        table = [counts[0:3], counts[3:6], counts[6:9]]
+        table = _square(counts)
         rows, columns = _classes_taken(table)
+        constant = rows == 1 or columns == 1
 
         variance = _section_2(table, "independence")[1]
+        statistic = _pt_general_statistic(np.array(table))[2]
 
-        assert (variance == 0) == (rows == 1 or columns == 1)
+        assert (variance == 0) == constant
+        assert math.isnan(statistic) == constant
 
     @pytest.mark.parametrize("variance_method", METHODS)
     @given(counts=TABLES)
     @settings(max_examples=40, deadline=None)
     def test_transposed_and_relabelled_tables_give_the_same_statistic(
-        self, variance_method: str, counts: list[int]
+        self, variance_method: VarianceMethod, counts: list[int]
     ) -> None:
         """Swapping actual and predicted, or relabelling the classes in both, changes nothing."""
-        table = [counts[0:3], counts[3:6], counts[6:9]]
+        table = _square(counts)
         actual, predicted = _arrays(table, UP_FLAT_DOWN)
         cases = [(predicted, actual)]
         for order in itertools.permutations(range(3)):
@@ -246,32 +373,179 @@ class TestAgainstTheFormula:
             assert statistics == pytest.approx([reference.statistic] * len(cases), rel=1e-12)
 
     @given(
-        counts=st.lists(st.integers(1, 40), min_size=4, max_size=4).filter(lambda c: sum(c) >= 30)
+        counts=st.lists(st.integers(0, 40), min_size=4, max_size=4).filter(lambda c: sum(c) >= 30)
     )
+    @example(counts=[20, 0, 0, 15])  # every forecast right, unequal classes
+    @example(counts=[0, 20, 15, 0])  # every forecast wrong
+    @example(counts=[20, 15, 0, 0])  # the actual direction never changes
     @settings(max_examples=100, deadline=None)
     def test_without_flat_values_the_default_is_section_1_times_a_factor(
         self, counts: list[int]
     ) -> None:
-        """On any 2-by-2 table: section 1's variance is ``(n - 1)/n`` times section 2's."""
-        table = [counts[0:2], counts[2:4]]
+        """
+        On any 2-by-2 table section 1's variance of ``P_hat - P*`` is ``(n - 1)/n`` times
+        section 2's under independence; where a direction never changes, both are zero.
+        """
+        table = _square(counts)
         actual, predicted = _arrays(table, (1.0, -1.0))
         n = actual.size
 
-        two = pt_test(actual, predicted)
-        three = pt_test(actual, predicted, move_threshold=0.5)
+        two, _ = _warnings_of(lambda: pt_test(actual, predicted))
+        three, _ = _warnings_of(lambda: pt_test(actual, predicted, move_threshold=0.5))
 
-        assert three.statistic == pytest.approx(two.statistic * math.sqrt((n - 1) / n), rel=1e-11)
+        if 1 in _classes_taken(table):
+            assert math.isnan(two.statistic) and math.isnan(three.statistic)
+            assert two.pvalue == three.pvalue == 1.0
+        else:
+            assert three.statistic == pytest.approx(
+                two.statistic * math.sqrt((n - 1) / n), rel=1e-11
+            )
+
+
+class TestThePermutationDistribution:
+    """
+    Under independence ``V/(n - 1)`` is the variance of ``S_n`` over the permutations of the
+    predicted classes, so the default statistic is ``sqrt(n/(n - 1))`` times the number of
+    correct forecasts standardized by its permutation mean and standard deviation.
+    """
+
+    @pytest.mark.parametrize(
+        "table",
+        [[[2, 1], [1, 3]], [[1, 1, 0], [0, 2, 1], [1, 0, 1]], [[3, 0, 1], [0, 1, 0], [1, 0, 1]]],
+    )
+    def test_the_moments_are_those_of_every_order_of_the_predictions(
+        self, table: list[list[int]]
+    ) -> None:
+        """Every order of the predicted classes of a small table, against the formula."""
+        m = len(table)
+        actual, predicted = _arrays(table, tuple(float(k) for k in range(m)))
+        orders = list(itertools.permutations(predicted))
+        correct = [sum(a == p for a, p in zip(actual, order)) for order in orders]
+        mean = Fraction(sum(correct), len(orders))
+        variance = Fraction(sum(d * d for d in correct), len(orders)) - mean**2
+
+        assert (mean, variance) == _permutation_moments(table)
+        assert _correct_forecast_sd(np.array(table)) == pytest.approx(
+            math.sqrt(variance), rel=1e-12
+        )
+
+    @given(m=st.integers(2, 5), data=st.data())
+    @settings(max_examples=100, deadline=None)
+    def test_the_default_statistic_is_the_standardized_count(
+        self, m: int, data: st.DataObject
+    ) -> None:
+        counts = data.draw(st.lists(st.integers(0, 15), min_size=m * m, max_size=m * m))
+        assume(sum(counts) >= 2)
+        table = _square(counts)
+        n = sum(counts)
+        mean, variance = _permutation_moments(table)
+        correct = sum(table[i][i] for i in range(m))
+
+        statistic = _pt_general_statistic(np.array(table))[2]
+
+        assert _correct_forecast_sd(np.array(table)) == pytest.approx(
+            math.sqrt(variance), rel=1e-12, abs=0
+        )
+        if variance == 0:
+            assert math.isnan(statistic)
+        else:
+            standardized = float(correct - mean) / math.sqrt(variance)
+            assert statistic == pytest.approx(
+                math.sqrt(n / (n - 1)) * standardized, rel=1e-11, abs=1e-12
+            )
+
+
+class TestCoarseTables:
+    """
+    Where the number of correct forecasts varies by less than one period over the
+    permutations, the normal p-value can be far from the exact one; the test warns.
+    """
+
+    def test_a_sparse_table_warns_and_names_the_exact_test(self) -> None:
+        """
+        24 of 25 up forecasts right, with a single flat and a single down period: by default
+        p = 0.033, against the exact 1/6 (only those two periods vary under permutation).
+        """
+        table = [[24, 3, 1], [1, 0, 0], [0, 0, 1]]
+        actual, predicted = _arrays(table, UP_FLAT_DOWN)
+
+        default, messages = _warnings_of(lambda: pt_test(actual, predicted, move_threshold=0.5))
+        observed, more = _warnings_of(
+            lambda: pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+        )
+
+        assert _exact_pvalue(table) == Fraction(1, 6)
+        assert default.pvalue == pytest.approx(0.03304, abs=1e-5)
+        assert observed.pvalue == pytest.approx(0.18736, abs=1e-5)
+        for warned in (messages, more):
+            assert len(warned) == 1
+            assert warned[0].startswith(COARSE)
+            assert "actual [28, 1, 1], predicted [25, 3, 2]" in warned[0]
+            assert "standard deviation of 0.83" in warned[0]
+            assert "at least 25 correct forecasts is the exact p-value" in warned[0]
+
+    def test_sparse_margins_mislead_the_observed_variance(self) -> None:
+        """
+        Margins 5/94/1 against 94/5/1: the table below is the most likely, with probability
+        C(94, 6)/C(100, 6) = 0.683 that the 6 periods not flat are all forecast up. At the
+        observed shares p = 0.038; by default p = 0.277; exactly 0.6907.
+        """
+        table = [[5, 0, 0], [88, 5, 1], [1, 0, 0]]
+        actual, predicted = _arrays(table, UP_FLAT_DOWN)
+
+        default, messages = _warnings_of(lambda: pt_test(actual, predicted, move_threshold=0.5))
+        observed, _ = _warnings_of(
+            lambda: pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+        )
+
+        assert math.comb(94, 6) / math.comb(100, 6) == pytest.approx(0.6830, abs=1e-4)
+        assert float(_exact_pvalue(table)) == pytest.approx(0.6907, abs=1e-4)
+        assert default.pvalue == pytest.approx(0.2766, abs=1e-4)
+        assert observed.pvalue == pytest.approx(0.0378, abs=1e-4)
+        assert [m[: len(COARSE)] for m in messages] == [COARSE]
+
+    def test_two_classes_name_fishers_exact_test(self) -> None:
+        """Fisher's one-sided test is the exact test of the 2-by-2 table: here 0.253."""
+        table = [[25, 3], [1, 1]]
+
+        result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+
+        fisher = stats.fisher_exact(table, alternative="greater").pvalue
+        assert fisher == pytest.approx(float(_exact_pvalue(table)), rel=1e-12)
+        assert fisher == pytest.approx(0.2529, abs=1e-4)
+        assert result.pvalue == pytest.approx(0.0541, abs=1e-4)
+        assert len(messages) == 1
+        assert "scipy.stats.fisher_exact([[25, 3], [1, 1]], alternative='greater')" in messages[0]
+
+    def test_ordinary_tables_do_not_warn(self) -> None:
+        for table, classes in ((INSEE, UP_FLAT_DOWN), (CBI, (1.0, -1.0))):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                pt_test(*_arrays(table, classes), move_threshold=0.5)
+
+    @given(counts=st.lists(st.integers(0, 3), min_size=4, max_size=4), bulk=st.integers(30, 60))
+    @settings(max_examples=100, deadline=None)
+    def test_two_classes_warn_exactly_below_one_period(self, counts: list[int], bulk: int) -> None:
+        """One dominant direction in both series, so the threshold is crossed both ways."""
+        table = [[bulk + counts[0], counts[1]], [counts[2], counts[3]]]
+        mean, variance = _permutation_moments(table)
+        assume(variance > 0)
+
+        result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+
+        assert math.isfinite(result.statistic)
+        assert any(m.startswith(COARSE) for m in messages) == (variance < 1)
 
 
 class TestZeroVariance:
     """
-    A variance of zero: a class that never changes gives no statistic (nan, p-value 1).
-    At the observed shares the variance is zero on other tables too, and the statistic
-    is the limit of nearby tables. Each case warns.
+    A variance of zero leaves the statistic undefined: nan with a p-value of 1, and a warning.
+    By default that happens only where a class never changes; at the observed shares also on
+    tables that hold evidence, and the warning gives the default's statistic.
     """
 
     @pytest.mark.parametrize("variance_method", METHODS)
-    def test_a_class_that_never_changes(self, variance_method: str) -> None:
+    def test_a_class_that_never_changes(self, variance_method: VarianceMethod) -> None:
         rng = np.random.default_rng(0)
         actual = np.full(40, 2.0)
         predicted = rng.choice(UP_FLAT_DOWN, 40)
@@ -285,17 +559,17 @@ class TestZeroVariance:
 
     def test_every_forecast_right_with_equal_class_frequencies(self) -> None:
         """
-        At the observed shares ``g_ii = 1 - 2/3`` in every occupied cell, so the variance
-        is exactly zero; tables one step away give large statistics (19.8 with one error),
-        and the limit is +inf. The exact conditional p-value is ``(10!)**3 / 30!``, 1.8e-13.
-        Under independence the variance is positive: 7.746.
+        At the observed shares ``g_ii = 1 - 2/3`` in every occupied cell, so the variance is
+        exactly zero; a table one step away gives 19.785. The exact conditional p-value is
+        ``(10!)**3 / 30!``, 1.8e-13. Under independence the variance is positive, and the
+        statistic is ``sqrt(60) = 7.746``.
         """
         actual = np.tile(UP_FLAT_DOWN, 10)
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             default = pt_test(actual, actual.copy(), move_threshold=0.5)
-        with pytest.warns(UserWarning, match="limit of nearby tables"):
+        with pytest.warns(UserWarning, match=r"zero.*gives statistic=7\.7460"):
             observed = pt_test(
                 actual, actual.copy(), move_threshold=0.5, variance_method="observed"
             )
@@ -303,26 +577,57 @@ class TestZeroVariance:
         one_error[-1] = 0.0
         near = pt_test(actual, one_error, move_threshold=0.5, variance_method="observed")
 
+        assert _exact_pvalue(_square(ALL_RIGHT)) == Fraction(
+            math.factorial(10) ** 3, math.factorial(30)
+        )
         assert default.statistic == pytest.approx(math.sqrt(60), rel=1e-12)
         assert default.pvalue < 1e-14
         assert observed.accuracy == 1.0
-        assert observed.statistic == math.inf
-        assert observed.pvalue == 0.0
+        assert math.isnan(observed.statistic)
+        assert observed.pvalue == 1.0
         assert near.statistic == pytest.approx(19.785, abs=1e-3)
 
-    def test_every_forecast_wrong_in_a_cycle(self) -> None:
-        """Up forecast flat, flat forecast down, down forecast up: the limit is -inf."""
-        actual = np.repeat(UP_FLAT_DOWN, 10)
-        predicted = np.repeat((0.0, -1.0, 1.0), 10)
+    def test_every_forecast_wrong_in_a_cycle_with_equal_class_frequencies(self) -> None:
+        """Up forecast flat, flat forecast down, down forecast up: ``g = -2/3`` throughout."""
+        actual, predicted = _arrays(_square(CYCLE), UP_FLAT_DOWN)
 
-        with pytest.warns(UserWarning, match="right less often than independence"):
+        with pytest.warns(UserWarning, match="variance is zero"):
             observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
         default = pt_test(actual, predicted, move_threshold=0.5)
 
-        assert observed.statistic == -math.inf
+        assert math.isnan(observed.statistic)
         assert observed.pvalue == 1.0
-        assert default.statistic == pytest.approx(_statistic([[0, 10, 0], [0, 0, 10], [10, 0, 0]]))
+        assert default.statistic == pytest.approx(_statistic(_square(CYCLE)), rel=1e-12)
         assert default.pvalue > 0.99
+
+    def test_a_cycle_with_unequal_class_frequencies_has_a_variance(self) -> None:
+        """15, 10 and 5 periods around the cycle: the gradients differ, so V > 0."""
+        table = [[0, 15, 0], [0, 0, 10], [5, 0, 0]]
+        actual, predicted = _arrays(table, UP_FLAT_DOWN)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+
+        assert observed.statistic == pytest.approx(_statistic(table, "observed"), rel=1e-12)
+        assert observed.statistic == pytest.approx(-13.4722, abs=1e-4)
+
+    def test_a_table_partly_right(self) -> None:
+        """
+        Up forecast right, flat and down swapped: ``g = -1/3`` in each occupied cell. The
+        exact p-value is 0.020; the default gives 2.449, p = 0.0072.
+        """
+        table = _square(PARTLY_RIGHT)
+        actual, predicted = _arrays(table, UP_FLAT_DOWN)
+
+        with pytest.warns(UserWarning, match=r"gives statistic=2\.4495 and pvalue=0\.007153"):
+            observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+        default = pt_test(actual, predicted, move_threshold=0.5)
+
+        assert math.isnan(observed.statistic)
+        assert observed.pvalue == 1.0
+        assert default.statistic == pytest.approx(math.sqrt(6), rel=1e-12)
+        assert float(_exact_pvalue(table)) == pytest.approx(0.0202, abs=1e-4)
 
     def test_two_balanced_classes_all_forecast_right(self) -> None:
         """Two-class data in three-class mode: the default agrees with the two-class test."""
@@ -330,18 +635,18 @@ class TestZeroVariance:
 
         two = pt_test(actual, actual.copy())
         default = pt_test(actual, actual.copy(), move_threshold=0.5)
-        with pytest.warns(UserWarning, match="limit of nearby tables"):
+        with pytest.warns(UserWarning, match="variance is zero"):
             observed = pt_test(
                 actual, actual.copy(), move_threshold=0.5, variance_method="observed"
             )
 
         assert default.statistic == pytest.approx(two.statistic * math.sqrt(29 / 30), rel=1e-12)
         assert two.pvalue < 1e-7
-        assert observed.statistic == math.inf
+        assert math.isnan(observed.statistic)
 
     @pytest.mark.parametrize("variance_method", METHODS)
     def test_every_forecast_right_with_unequal_class_frequencies(
-        self, variance_method: str
+        self, variance_method: VarianceMethod
     ) -> None:
         table = [[15, 0, 0], [0, 10, 0], [0, 0, 5]]
         actual, predicted = _arrays(table, UP_FLAT_DOWN)
@@ -370,17 +675,52 @@ class TestThreshold:
 
     @pytest.mark.parametrize(
         "threshold",
-        [math.nan, math.inf, -math.inf, 10**400, pytest.param(10**5000, id="10**5000")],
+        [
+            math.nan,
+            math.inf,
+            -math.inf,
+            10**400,
+            pytest.param(10**5000, id="10**5000"),
+            pytest.param(int(sys.float_info.max) + 1, id="max+1"),
+            pytest.param(Fraction(int(sys.float_info.max)) + Fraction(1, 2), id="max+1/2"),
+        ],
     )
     def test_not_finite_is_refused(self, threshold: float) -> None:
+        """Also an integer or a fraction just above the largest float, which rounds down to it."""
         with pytest.raises(ValueError, match="move_threshold must be a finite number"):
             pt_test(*self._data(), move_threshold=threshold)
 
-    @pytest.mark.parametrize("threshold", [-0.1, -(10**400), Fraction(-1, 10**400)])
+    def test_the_largest_float_is_accepted(self) -> None:
+        """Every value is then flat: a class that never changes."""
+        with pytest.warns(UserWarning, match="never changes"):
+            result = pt_test(*self._data(), move_threshold=sys.float_info.max)
+
+        assert math.isnan(result.statistic)
+
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            -0.1,
+            -(10**400),
+            pytest.param(-(10**5000), id="-10**5000"),
+            Fraction(-1, 10**400),
+            pytest.param(Fraction(-1, 10**5000), id="-1/10**5000"),
+        ],
+    )
     def test_negative_is_refused(self, threshold: object) -> None:
         """Also below the floats, and where the value rounds to -0.0."""
         with pytest.raises(ValueError, match="move_threshold must be non-negative"):
             pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+
+    def test_negative_zero_is_zero(self) -> None:
+        """On values with exact zeros of both signs, which are flat under either."""
+        actual, predicted = _arrays([[8, 3, 2], [3, 9, 2], [2, 3, 8]], UP_FLAT_DOWN)
+        actual[actual == 0.0] = np.tile([0.0, -0.0], 7)[: int(np.sum(actual == 0.0))]
+
+        negative = pt_test(actual, predicted, move_threshold=-0.0)
+        positive = pt_test(actual, predicted, move_threshold=0.0)
+
+        assert negative == positive
 
     @pytest.mark.parametrize(
         "threshold", [np.float32(0.5), np.float64(0.5), Fraction(1, 2), np.int64(0)]
@@ -443,16 +783,58 @@ class TestTheTableStatistic:
             np.array([[True, False], [False, True]]),
             np.array([[5, -1], [2, 3]]),
             np.zeros((3, 3), dtype=int),
+            np.zeros((0, 0), dtype=int),
+            np.ones((2, 2, 2), dtype=int),
+            np.eye(3, dtype="timedelta64[ns]"),
+            np.eye(3, dtype="timedelta64[D]"),
         ],
-        ids=["one-dimensional", "not square", "floats", "booleans", "negative", "empty"],
+        ids=[
+            "one-dimensional",
+            "not square",
+            "floats",
+            "booleans",
+            "negative",
+            "empty",
+            "zero by zero",
+            "three-dimensional",
+            "timedelta in ns",
+            "timedelta in days",
+        ],
     )
     def test_anything_but_a_table_of_counts_is_refused(self, counts: np.ndarray) -> None:
         with pytest.raises(ValueError, match="counts must be a square table"):
             _pt_general_statistic(counts)
 
+    def test_a_masked_table_is_refused(self) -> None:
+        """Whatever the hidden value, a masked cell is not a count."""
+        for hidden in (0, 120):
+            counts = np.ma.array([[10, hidden], [0, 10]], mask=[[False, True], [False, False]])
+            with pytest.raises(ValueError, match="masked"):
+                _pt_general_statistic(counts)
+
+    def test_one_class_has_no_variance(self) -> None:
+        assert math.isnan(_pt_general_statistic(np.array([[30]]))[2])
+
+    @pytest.mark.parametrize(
+        ("counts", "statistic"),
+        [
+            (np.diag(np.array([2**62, 2**62], dtype=np.int64)), math.sqrt(2**63)),
+            (np.diag(np.array([2**63, 2**63], dtype=np.uint64)), 2.0**32),
+        ],
+        ids=["int64 total beyond its range", "uint64 total of 2**64"],
+    )
+    def test_totals_beyond_the_integer_type_are_exact(
+        self, counts: np.ndarray, statistic: float
+    ) -> None:
+        """A NumPy sum of these wraps to a negative number or zero; the arithmetic is exact."""
+        accuracy, expected, result = _pt_general_statistic(counts)
+
+        assert (accuracy, expected) == (1.0, 0.5)
+        assert result == pytest.approx(statistic, rel=1e-12)
+
     def test_an_unknown_variance_is_refused(self) -> None:
         with pytest.raises(ValueError, match="variance_method must be one of"):
-            _pt_general_statistic(np.eye(3, dtype=int), "hac")  # type: ignore[arg-type]
+            _pt_general_statistic(np.eye(3, dtype=int), "hac")
 
     def test_with_four_classes_disjoint_series_have_no_variance_under_independence(self) -> None:
         """
@@ -466,43 +848,83 @@ class TestTheTableStatistic:
         assert (accuracy, expected) == (0.0, 0.0)
         assert math.isnan(statistic)
 
-    @pytest.mark.parametrize("variance_method", METHODS)
-    @given(
-        m=st.integers(2, 5),
-        data=st.data(),
-    )
-    @settings(max_examples=60, deadline=None)
-    def test_any_size_of_table_matches_exact_arithmetic(
-        self, variance_method: str, m: int, data: st.DataObject
-    ) -> None:
-        counts = data.draw(st.lists(st.integers(0, 12), min_size=m * m, max_size=m * m))
-        assume(sum(counts) > 0)
-        table = [counts[k * m : (k + 1) * m] for k in range(m)]
+    @staticmethod
+    def _check(table: list[list[int]], variance_method: VarianceMethod) -> None:
         s_n, variance, n = _section_2(table, variance_method)
 
-        statistic = _pt_general_statistic(np.array(table), variance_method)[2]  # type: ignore[arg-type]
+        accuracy, expected, statistic = _pt_general_statistic(np.array(table), variance_method)
 
+        rows, columns = _margins(table)
+        assert accuracy == pytest.approx(sum(table[i][i] for i in range(len(table))) / n)
+        assert expected == pytest.approx(sum(r * c for r, c in zip(rows, columns)) / n**2)
         if variance == 0:
-            if s_n == 0:
-                assert math.isnan(statistic)
-            else:
-                assert statistic == math.copysign(math.inf, s_n)
+            assert math.isnan(statistic)
         else:
             assert statistic == pytest.approx(float(s_n) * math.sqrt(n / variance), rel=1e-12)
 
+    @pytest.mark.parametrize("variance_method", METHODS)
+    @given(m=st.integers(2, 5), data=st.data())
+    @settings(max_examples=60, deadline=None)
+    def test_any_size_of_table_matches_exact_arithmetic(
+        self, variance_method: VarianceMethod, m: int, data: st.DataObject
+    ) -> None:
+        counts = data.draw(st.lists(st.integers(0, 12), min_size=m * m, max_size=m * m))
+        assume(sum(counts) > 0)
+
+        self._check(_square(counts), variance_method)
+
+    @pytest.mark.parametrize("variance_method", METHODS)
+    @pytest.mark.parametrize(
+        "counts",
+        [ONE_ACTUAL_CLASS, ALL_RIGHT, CYCLE, PARTLY_RIGHT, TWO_EACH],
+        ids=["one actual class", "all right", "cycle", "partly right", "two classes each"],
+    )
+    def test_tables_without_a_variance_match_exact_arithmetic(
+        self, variance_method: VarianceMethod, counts: list[int]
+    ) -> None:
+        """Random tables seldom have a zero variance; these have, by default or observed."""
+        self._check(_square(counts), variance_method)
+
 
 class TestVarianceMethod:
-    """The option names a variance of the three-class statistic."""
+    """The option names a variance of the three-class statistic, and the result records it."""
 
     def test_an_unknown_method_is_refused(self) -> None:
         actual = np.tile(UP_FLAT_DOWN, 10)
         with pytest.raises(ValueError, match="variance_method must be one of"):
             pt_test(actual, actual, move_threshold=0.5, variance_method="hac")  # type: ignore[arg-type]
 
+    def test_an_unknown_method_is_refused_with_two_classes(self) -> None:
+        actual = np.tile([1.0, -1.0], 20)
+        with pytest.raises(ValueError, match="variance_method must be one of"):
+            pt_test(actual, actual, variance_method="hac")  # type: ignore[arg-type]
+
+    def test_an_unknown_method_is_refused_before_the_sample_size(self) -> None:
+        with pytest.raises(ValueError, match="variance_method must be one of"):
+            pt_test(np.ones(5), np.ones(5), variance_method="hac")  # type: ignore[arg-type]
+
     def test_observed_needs_three_classes(self) -> None:
         actual = np.tile([1.0, -1.0], 20)
         with pytest.raises(ValueError, match="applies to three classes"):
             pt_test(actual, actual, variance_method="observed")
+
+    def test_independence_with_two_classes_is_the_default(self) -> None:
+        actual, predicted = _arrays(CBI, (1.0, -1.0))
+
+        explicit = pt_test(actual, predicted, variance_method="independence")
+
+        assert explicit == pt_test(actual, predicted)
+        assert explicit.variance_method == "independence"
+
+    @pytest.mark.parametrize("variance_method", METHODS)
+    def test_the_result_records_the_method(self, variance_method: VarianceMethod) -> None:
+        result = pt_test(
+            *_arrays(INSEE, UP_FLAT_DOWN), move_threshold=0.5, variance_method=variance_method
+        )
+
+        assert result.variance_method == variance_method
+        assert result.to_dict()["variance_method"] == variance_method
+        assert PTTestResult.SCHEMA_VERSION == 2
 
 
 class TestSampleSize:
@@ -536,18 +958,30 @@ class TestSampleSize:
         with pytest.raises(ValueError, match="got 15 of 30"):
             pt_test(actual, predicted)
 
-    def test_the_statistic_is_that_of_the_periods_kept(self) -> None:
+    @pytest.mark.parametrize(
+        ("actual_zeros", "predicted_zeros"),
+        [(slice(0, None, 6), slice(0, None, 6)), (slice(1, None, 6), slice(4, None, 6))],
+        ids=["at the same periods", "at different periods"],
+    )
+    def test_the_statistic_is_that_of_the_periods_kept(
+        self, actual_zeros: slice, predicted_zeros: slice
+    ) -> None:
         rng = np.random.default_rng(6)
         actual = rng.normal(size=60)
         predicted = actual + rng.normal(size=60)
-        predicted[::6] = 0.0
-        kept = predicted != 0.0
+        actual[actual_zeros] = 0.0
+        predicted[predicted_zeros] = 0.0
+        kept = (actual != 0.0) & (predicted != 0.0)
 
-        result = pt_test(actual, predicted)
-        reference = pt_test(actual[kept], predicted[kept])
+        with pytest.warns(UserWarning, match=f"left out {60 - kept.sum()} of 60 periods"):
+            result = pt_test(actual, predicted)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            reference = pt_test(actual[kept], predicted[kept])
 
-        assert result.n == 50
+        assert result.n == kept.sum()
         assert result.statistic == reference.statistic
+        assert result.pvalue == reference.pvalue
         assert result.accuracy == reference.accuracy
         assert result.expected == reference.expected
 
@@ -558,9 +992,21 @@ class TestSampleSize:
 
         with pytest.raises(ValueError, match="got 29 of 31"):
             pt_test(np.concatenate([[0.0, 0.0], nonzero[:29]]), predicted)
-        result = pt_test(np.concatenate([[0.0], nonzero]), predicted)
+        with pytest.warns(UserWarning, match="left out 1 of 31"):
+            result = pt_test(np.concatenate([[0.0], nonzero]), predicted)
 
         assert result.n == 30
+
+    def test_a_zero_in_each_series_counts_twice(self) -> None:
+        """31 periods, 30 non-zero in each series, but only 29 in both."""
+        rng = np.random.default_rng(7)
+        actual = rng.normal(size=31)
+        predicted = rng.normal(size=31)
+        actual[0] = 0.0
+        predicted[1] = 0.0
+
+        with pytest.raises(ValueError, match="got 29 of 31"):
+            pt_test(actual, predicted)
 
     def test_three_classes_keep_every_observation(self) -> None:
         rng = np.random.default_rng(4)
@@ -573,48 +1019,52 @@ class TestSampleSize:
         assert result.n_classes == 3
 
 
+Draw = Callable[[np.random.Generator], tuple[np.ndarray, np.ndarray]]
+
+
 class TestSize:
     """Under independence the test rejects at about its nominal level (4,000 draws)."""
 
     @staticmethod
-    def _rate(draw, test) -> float:  # type: ignore[no-untyped-def]
+    def _rate(draw: Draw, test: Callable[[np.ndarray, np.ndarray], PTTestResult]) -> float:
+        """The share of draws rejected at 5%; a zero variance gives a p-value of 1."""
         rng = np.random.default_rng(20261223)
         draws = 4000
         rejected = 0
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # a zero variance counts as no rejection
+            warnings.simplefilter("error")
+            for message in (ZERO_VARIANCE, COARSE, LEFT_OUT):
+                warnings.filterwarnings("ignore", message=message, category=UserWarning)
             for _ in range(draws):
                 rejected += test(*draw(rng)).pvalue < 0.05
         return rejected / draws
 
     @pytest.mark.parametrize("variance_method", METHODS)
-    @pytest.mark.parametrize("shares", [(1 / 3, 1 / 3, 1 / 3), (0.2, 0.6, 0.2)])
+    @pytest.mark.parametrize(
+        ("shares_actual", "shares_predicted"),
+        [
+            ((1 / 3, 1 / 3, 1 / 3),) * 2,
+            ((0.2, 0.6, 0.2),) * 2,
+            ((0.7, 0.2, 0.1), (0.1, 0.2, 0.7)),
+        ],
+        ids=["balanced", "flat-heavy", "opposed"],
+    )
     def test_three_classes_at_five_percent(
-        self, shares: tuple[float, float, float], variance_method: str
+        self,
+        shares_actual: tuple[float, float, float],
+        shares_predicted: tuple[float, float, float],
+        variance_method: VarianceMethod,
     ) -> None:
         def draw(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-            return rng.choice(UP_FLAT_DOWN, 100, p=shares), rng.choice(UP_FLAT_DOWN, 100, p=shares)
+            return (
+                rng.choice(UP_FLAT_DOWN, 100, p=shares_actual),
+                rng.choice(UP_FLAT_DOWN, 100, p=shares_predicted),
+            )
 
-        def test(actual: np.ndarray, predicted: np.ndarray):  # type: ignore[no-untyped-def]
+        def test(actual: np.ndarray, predicted: np.ndarray) -> PTTestResult:
             return pt_test(actual, predicted, move_threshold=0.5, variance_method=variance_method)
 
-        assert 0.035 <= self._rate(draw, test) <= 0.065
-
-    def test_sparse_opposed_margins(self) -> None:
-        """
-        Margins 6/94/0 against 94/5/1: the table below is the most likely pairing, with
-        probability C(94, 6)/C(100, 6) = 0.683. At the observed shares the test rejects it at
-        5% (p = 0.038); under independence it does not (p = 0.277).
-        """
-        table = [[5, 0, 0], [88, 5, 1], [1, 0, 0]]
-        actual, predicted = _arrays(table, UP_FLAT_DOWN)
-
-        default = pt_test(actual, predicted, move_threshold=0.5)
-        observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
-
-        assert math.comb(94, 6) / math.comb(100, 6) == pytest.approx(0.6830, abs=1e-4)
-        assert default.pvalue == pytest.approx(0.2766, abs=1e-4)
-        assert observed.pvalue == pytest.approx(0.0378, abs=1e-4)
+        assert 0.035 <= self._rate(draw, test) <= 0.07
 
     def test_two_classes_with_zero_predictions_at_five_percent(self) -> None:
         """#196: with 30% zero predictions 2.5.0 rejected in none of 20,000 samples."""

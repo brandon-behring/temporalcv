@@ -34,9 +34,11 @@ These assumptions apply across all modules:
 | Assumption | Required For | Violation Consequence | Validation |
 |------------|--------------|----------------------|------------|
 | n ≥ 30; with two classes, 30 periods whose actual and predicted values are both non-zero | Asymptotic normality | Unreliable p-values | Raises `ValueError` |
-| No zero values with two classes (section 1) | A direction in every period | Periods with a zero are left out | Counted against the minimum of 30 |
+| No zero values with two classes (section 1) | A direction in every period | Periods with a zero are left out | Warns (`UserWarning`) when any is left out; the minimum of 30 counts the periods kept |
 | Independence under H₀ | Valid null distribution | p-values too optimistic | Check residual ACF |
 | Each series changes class | A finite statistic | No evidence: `nan`, p-value 1 | Warns (`UserWarning`) |
+| With `variance_method="observed"`, a gradient that differs between occupied cells | A finite statistic | Undefined even on tables that hold evidence: `nan`, p-value 1 | Warns (`UserWarning`), naming the default's statistic |
+| No class dominating either series | A normal p-value close to the exact one | Too small or too large | Warns (`UserWarning`) where the number of correct forecasts has a permutation standard deviation below one period |
 | Same-length arrays | Paired comparison | Cannot compute | Raises `ValueError` |
 
 **Warning**: For h > 1, HAC correction is NOT applied to PT test. P-values may be overly optimistic. Use DM test for rigorous multi-step comparison.

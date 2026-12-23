@@ -5,6 +5,8 @@ Tests for move-conditional metrics, MC-SS skill score, and
 direction accuracy with thresholded signs.
 """
 
+import dataclasses
+import sys
 from fractions import Fraction
 from typing import Any
 
@@ -502,11 +504,20 @@ class TestPersistenceIntegration:
 # =============================================================================
 
 
-def _with_threshold(name: str, threshold: Any) -> object:
-    """Call one public function of the module with the given threshold."""
+def _with_threshold(name: str, threshold: Any, zeros: bool = False) -> object:
+    """
+    Call one public function of the module with the given threshold.
+
+    With ``zeros``, some actual values are exactly 0.0 or -0.0, and some predictions 0.0, so a
+    threshold of zero has FLAT periods.
+    """
     rng = np.random.default_rng(5)
     actuals = rng.normal(0, 0.1, 50)
     predictions = actuals + rng.normal(0, 0.05, 50)
+    if zeros:
+        actuals[::5] = 0.0
+        actuals[1::10] = -0.0
+        predictions[::7] = 0.0
     calls = {
         "classify_moves": lambda: classify_moves(actuals, threshold),
         "compute_move_conditional_metrics": lambda: compute_move_conditional_metrics(
@@ -519,6 +530,13 @@ def _with_threshold(name: str, threshold: Any) -> object:
         "compute_persistence_mae": lambda: compute_persistence_mae(actuals, threshold=threshold),
     }
     return calls[name]()
+
+
+def _fields(result: object) -> object:
+    """A result's values, for ``np.testing.assert_equal``: a dataclass as a dict."""
+    if dataclasses.is_dataclass(result) and not isinstance(result, type):
+        return dataclasses.asdict(result)
+    return result
 
 
 FUNCTIONS = [
@@ -560,14 +578,53 @@ class TestThresholdIsChecked:
             _with_threshold("compute_direction_accuracy", np.nan)
 
     @pytest.mark.parametrize("name", FUNCTIONS)
-    def test_a_negative_value_that_rounds_to_zero_is_refused(self, name: str) -> None:
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            pytest.param(Fraction(-1, 10**400), id="-1/10**400"),
+            pytest.param(Fraction(-1, 10**5000), id="-1/10**5000"),
+        ],
+    )
+    def test_a_negative_value_that_rounds_to_zero_is_refused(
+        self, name: str, threshold: Fraction
+    ) -> None:
         with pytest.raises(ValueError, match="non-negative, got a negative value that rounds"):
-            _with_threshold(name, Fraction(-1, 10**400))
+            _with_threshold(name, threshold)
 
-    @pytest.mark.filterwarnings("ignore:No FLAT periods:UserWarning")
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            pytest.param(-(int(sys.float_info.max) + 1), id="-(max+1)"),
+            pytest.param(-(10**5000), id="-10**5000"),
+        ],
+    )
+    def test_below_the_lowest_float_is_refused(self, name: str, threshold: int) -> None:
+        with pytest.raises(ValueError, match="non-negative, got a value below the lowest float"):
+            _with_threshold(name, threshold)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            pytest.param(int(sys.float_info.max) + 1, id="max+1"),
+            pytest.param(Fraction(int(sys.float_info.max)) + Fraction(1, 2), id="max+1/2"),
+            pytest.param(10**5000, id="10**5000"),
+        ],
+    )
+    def test_beyond_the_largest_float_is_refused(self, name: str, threshold: object) -> None:
+        """An integer or a fraction just above the largest float rounds down to it."""
+        with pytest.raises(ValueError, match="finite number, got a value beyond the largest float"):
+            _with_threshold(name, threshold)
+
     @pytest.mark.parametrize("name", FUNCTIONS)
     def test_negative_zero_is_zero(self, name: str) -> None:
-        assert repr(_with_threshold(name, -0.0)) == repr(_with_threshold(name, 0.0))
+        """On values with exact zeros of both signs, FLAT under either threshold."""
+        result = _with_threshold(name, -0.0, zeros=True)
+
+        np.testing.assert_equal(  # distinguishes -0.0 from 0.0, and takes NaN as equal to NaN
+            _fields(result), _fields(_with_threshold(name, 0.0, zeros=True))
+        )
 
     @pytest.mark.parametrize("name", FUNCTIONS)
     def test_numpy_and_python_numbers_give_the_same_answer(self, name: str) -> None:
@@ -575,4 +632,4 @@ class TestThresholdIsChecked:
 
         result = _with_threshold(name, np.float64(0.05))
 
-        assert repr(result) == repr(reference)
+        np.testing.assert_equal(_fields(result), _fields(reference))

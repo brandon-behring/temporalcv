@@ -288,7 +288,9 @@ For the three tests delegated to arch, the scripts and their outputs are in
   statistic and p-value changes.
   - By default `V` is taken at the shares that independence implies, as section 1 takes the
     two-class variances; on a table without flat values the three-class statistic is then the
-    two-class one times `sqrt((n - 1)/n)`. The new option `variance_method="observed"` takes it
+    two-class one times `sqrt((n - 1)/n)`. `V/(n - 1)` is then exactly the variance of `S_n`
+    over the permutations of the predicted classes with the counts of each class held fixed, so
+    the default is the normal approximation to the exact conditional test. The new option `variance_method="observed"` takes it
     at the observed shares, as the paper did: Table 1 gives s_n² = 284.68 (s_n = 16.87), and
     the default 336.90 (s_n = 18.35). Pearson's chi-square of the printed table, 409.5 against
     the 410.7 printed beside it, is off by the same 0.3%, so the printed counts are not exactly
@@ -297,24 +299,38 @@ For the three tests delegated to arch, the scripts and their outputs are in
   - The default is the variance with the better size, and the paper's is the option, as with
     `cw_test` (#175). At the observed shares the variance is zero on tables that hold evidence:
     ten periods in each class, all forecast right, have an exact conditional p-value of 1.8e-13
-    but no finite statistic. With opposed class shares and no flat values (80/0/20 against
-    20/0/80) it rejected in 20.5% of samples at n = 30, where the default rejects in 2.0%.
+    but no finite statistic. Near such tables it is small: `[[19, 1, 0], [0, 0, 5], [0, 5, 0]]`
+    gives p = 4.4e-20 at the observed shares, against an exact 0.036 and 0.016 by default. With
+    opposed class shares and no flat values (80/0/20 against 20/0/80) it rejected in 20.5% of
+    samples at n = 30, where the default rejects in 2.0%.
   - Size at 5% under independence, n from 30 to 1,000, 20,000 draws a cell: by default 0.048
     to 0.057 with the same moderate class shares in both series, 0.049 to 0.056 with different
     shares that include flat values, 0.020 to 0.049 with opposed shares and no flat values, and
     0.076 at n = 30 falling to 0.056 with very skewed shares (85/10/5); with `"observed"`, in the
-    same order, 0.041 to 0.049, 0.047 to 0.066, 0.058 to 0.205, and 0.008 to 0.036. The script
-    and both outputs are in `docs/audits/evidence_2.6.0/pt_three_class/`.
-  - Under independence the variance is zero only where a class never changes: the statistic is
-    undefined, and the test warns and returns `nan` with a p-value of 1. With `"observed"` it is
-    zero also where every forecast is right with the classes equally frequent, or every forecast
-    is wrong in a cycle: the test warns and returns the limit of nearby tables, `inf` with a
-    p-value of 0 or `-inf` with a p-value of 1.
+    same order, 0.041 to 0.049, 0.047 to 0.066, 0.058 to 0.205, and 0.008 to 0.036. With 90/10
+    shares of up and down in both series and no flat values, the default and the two-class test
+    reject in 0.055 to 0.089, and `"observed"` in 0.002 to 0.029. The script and both outputs
+    are in `docs/audits/evidence_2.6.0/pt_three_class/`.
+  - Where one class dominates either series, the number of correct forecasts takes few values
+    over the permutations, and the normal p-value can be far from the exact one in either
+    direction: `[[24, 3, 1], [1, 0, 0], [0, 0, 1]]` gives 0.033 by default against an exact 1/6.
+    Where its permutation standard deviation is below one period, both modes warn and name the
+    exact test (Fisher's, with two classes). In the simulations the default rejected in 0 to 15%
+    of the draws so warned and in 2.0% to 7.7% of the others.
+  - Where the variance is zero the statistic is undefined: the test warns and returns `nan` with
+    a p-value of 1. Under independence that happens only where a class never changes. With
+    `"observed"` it happens also on tables that hold evidence, such as every forecast right with
+    the classes equally frequent, and the warning gives the default's statistic and p-value.
+  - `PTTestResult` has a field `variance_method`, the variance used, as `DMTestResult` and
+    `CWTestResult` have; its `SCHEMA_VERSION` is 2. `_pt_general_statistic` refuses a masked
+    table and a `timedelta64` one, and adds counts beyond the range of their integer type
+    exactly.
   - `move_threshold`, and the thresholds of `classify_moves`, `compute_move_conditional_metrics`,
     `compute_direction_accuracy`, `compute_move_only_mae` and `compute_persistence_mae`, must be
     real numbers, finite and at least 0: `TypeError` for a boolean or a non-number, `ValueError`
-    otherwise, also for an integer beyond the largest float and for a negative value that rounds
-    to -0.0. In 2.5.0 a NaN or infinite threshold labelled every value flat without an error,
+    otherwise. The sign and the range are checked on the value itself, so an integer or a
+    fraction beyond the largest float is refused, though it rounds down to it, and so is a
+    negative value that rounds to -0.0. In 2.5.0 a NaN or infinite threshold labelled every value flat without an error,
     and `pt_test` and `compute_persistence_mae` accepted a negative one.
   - The module docstring said that the test needs 20 observations and that the three-class mode
     was unpublished. Both are corrected, and its tag moves from [T3] to [T1].
@@ -326,8 +342,9 @@ For the three tests delegated to arch, the scripts and their outputs are in
   assumes that neither series is zero. Release 2.5.0 left out zero actual values but kept zero
   predictions, counted as wrong in `P̂` but as "not up" in `P*`, so `P*` overstated the accuracy
   that independence implies: at n = 200 it rejected in 1.0% of samples with 5% zero predictions,
-  0.1% with 10%, and none of 20,000 with 30%. It now rejects in 0.047 to 0.053. Below 30
-  remaining periods the test raises `ValueError`: on the audit's case, 30 periods with 25 zero
+  0.1% with 10%, and none of 20,000 with 30%. It now rejects in 0.047 to 0.053, with balanced
+  signs and zero predictions drawn independently. The test warns when it leaves periods out, and
+  the result's `n` counts those kept. Below 30 remaining periods the test raises `ValueError`: on the audit's case, 30 periods with 25 zero
   actual values, release 2.5.0 tested 5 observations (z = 1.52, p = 0.064) without a warning,
   and when every actual value was zero it warned and returned `nan`. A forecast that never
   changes class, such as persistence, gives the test no evidence; compare its losses with

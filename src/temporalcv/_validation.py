@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import math
 import numbers
+import sys
 from typing import Any
 
 import numpy as np
@@ -48,9 +49,10 @@ def checked_threshold(value: object, name: str) -> float:
     ``value`` as a float, after checking that it is a real number, finite and at least 0.
 
     A NaN threshold is neither above nor below any value, and an infinite one classes every
-    value as flat: both would give an answer without a warning. The sign is checked on
-    ``value`` itself, so a negative number that rounds to ``-0.0`` is refused; ``-0.0`` is
-    returned as ``0.0``.
+    value as flat: both would give an answer without a warning. The sign and the range are
+    checked on ``value`` itself, before it is rounded to a float: a negative number that rounds
+    to ``-0.0`` is refused, and so is an integer or a fraction beyond the largest float, which
+    can round down to it. ``-0.0`` is returned as ``0.0``.
 
     Parameters
     ----------
@@ -88,27 +90,34 @@ def checked_threshold(value: object, name: str) -> float:
     Traceback (most recent call last):
         ...
     TypeError: move_threshold must be a real number, got bool.
-    >>> checked_threshold(10**400, "threshold")
+    >>> checked_threshold(int(sys.float_info.max) + 1, "threshold")
     Traceback (most recent call last):
         ...
     ValueError: threshold must be a finite number, got a value beyond the largest float.
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
         raise TypeError(f"{name} must be a real number, got {type(value).__name__}.")
-    try:
-        threshold = float(value)
-    except OverflowError:  # an integer or fraction beyond the largest float
-        # The value itself is not shown: an integer of more than 4300 digits has no str()
-        if value < 0:
-            raise ValueError(f"{name} must be non-negative, got a value below -1.8e308.") from None
-        raise ValueError(
-            f"{name} must be a finite number, got a value beyond the largest float."
-        ) from None
-    if not math.isfinite(threshold):
-        raise ValueError(f"{name} must be a finite number, got {threshold}.")
+    # Compared before any conversion. A value that is not a float is not shown as itself: an
+    # integer of more than 4300 digits has no str(). NumPy compares its floats in their own
+    # width, in which the largest Python float overflows: one of 64 bits or fewer is compared
+    # as the Python float that holds it exactly.
+    if isinstance(value, np.floating) and np.finfo(value.dtype).bits <= 64:
+        value = float(value)
+    if value != value:
+        raise ValueError(f"{name} must be a finite number, got nan.")
+    if abs(value) == math.inf:
+        raise ValueError(f"{name} must be a finite number, got {float(value)}.")
     if value < 0:
-        shown = "a negative value that rounds to -0.0" if threshold == 0.0 else str(threshold)
+        if value < -sys.float_info.max:
+            shown = "a value below the lowest float"
+        elif float(value) == 0.0:
+            shown = "a negative value that rounds to -0.0"
+        else:
+            shown = str(float(value))
         raise ValueError(f"{name} must be non-negative, got {shown}.")
+    if not value <= sys.float_info.max:  # numbers.Real declares < and <=; NaN is refused above
+        raise ValueError(f"{name} must be a finite number, got a value beyond the largest float.")
+    threshold = float(value)
     return 0.0 if threshold == 0.0 else threshold
 
 
