@@ -147,17 +147,80 @@ PT = (p̂ - p*) / √(V(p̂) - V(p*))
 V(p*) is subtracted, because p* is estimated from the same sample (Pesaran and Timmermann
 1992). Under H₀, PT → N(0,1) asymptotically. One-sided test: reject if PT > z_α.
 
-### 3.5 Three-Class Extension [T3]
+### 3.5 Three-Class Extension [T1]
 
-**Warning**: The 3-class mode (UP/DOWN/FLAT) is an ad-hoc extension not published in the academic literature.
-
-For 3 classes with marginal probabilities p_y^k and p_x^k for k ∈ {UP, DOWN, FLAT}:
+Section 2 of Pesaran and Timmermann (1992) generalizes the test to an m × m table. With P_ij the
+share of periods whose actual class is i and predicted class j (classes UP, FLAT, DOWN):
 
 ```
-p* = Σₖ p_y^k × p_x^k
+S_n  = Σᵢ (P_ii − P_i· P_·i)
+g_ij = [i = j] − P_·i − P_j·
+V    = Σᵢⱼ p_ij g_ij² − (Σᵢⱼ p_ij g_ij)²
+s_n  = √n S_n / √V
 ```
 
-The variance formulas are approximations. Use 2-class mode for rigorous testing.
+g_ij is the derivative of S_n with respect to P_ij, so V is the delta-method variance. Under H₀,
+s_n → N(0,1) asymptotically, for serially independent periods. V depends on the shares p_ij at
+which it is evaluated:
+
+- **Under independence** (the default), p_ij = P_i· P_·j. Then Σᵢⱼ p_ij g_ij = −R with
+  R = Σᵢ P_i· P_·i, and expanding the square gives V = R + R² − Σᵢ P_i· P_·i (P_i· + P_·i).
+  On a 2 × 2 table V = 4 p_y p_x (1 − p_y)(1 − p_x), and n times the variance of 3.4 is
+  n V(p̂) − n V(p*) = V − V/n: the two-class statistic is the three-class one times
+  √(n/(n − 1)). (The term −4 p_y p_x (1 − p_y)(1 − p_x)/n, which is −V/n, is the same on both
+  sides. For any fixed n, what remains are polynomials of degree at most 2 in p_y and in p_x, so
+  agreeing on a 3 × 3 grid of points makes them equal; they agree exactly on a 5 × 5 grid of
+  rational points.) On the paper's CBI counts, read as a table without flat values, the three-class
+  statistic is 5.41 against 5.44.
+
+  V/(n − 1) is also exactly the variance of S_n over the permutations of the predicted classes
+  with the counts of each class held fixed, the distribution of an exact conditional test
+  (Fisher's, with two classes). With r_i and c_i the counts of class i in the actual and the
+  predicted series and D = Σᵢ D_i the number of correct forecasts, D_i those in class i: each
+  D_i is hypergeometric, with variance r_i c_i (n − r_i)(n − c_i)/(n²(n − 1)), and for i ≠ j
+  Cov(D_i, D_j) = +r_i c_i r_j c_j/(n²(n − 1)). So n²(n − 1) Var(D) = Σᵢ r_i c_i (n − r_i)(n − c_i)
+  + (Σᵢ r_i c_i)² − Σᵢ (r_i c_i)², which expands to n⁴ times the V above, and
+  s_n = √(n/(n − 1)) (D − E D)/sd(D), E D = Σᵢ r_i c_i / n: the default is a normal
+  approximation to the exact test, larger than the standardized D by the factor √(n/(n − 1)).
+  The exact test needs every order of the predicted classes to be equally likely given the
+  counts, as under independence with class probabilities that do not change over time. Where
+  one class dominates either series, D takes few values and the approximation is coarse in
+  either direction: on [[24, 3, 1], [1, 0, 0], [0, 0, 1]] (rows actual), sd(D) = 0.83 and the
+  default p-value is 0.033 against an exact 0.167. Where the two series use two classes between
+  them, D = 2 D_0 + n − r_0 − c_0 moves in steps of 2, otherwise in steps of 1; `pt_test` warns
+  where sd(D) is above 0 and below one step. That threshold is a heuristic:
+  [[1, 0, 0], [0, 1, 0], [9, 9, 10]] has sd(D) = 1.14, yet the default p-value is 0.038 against
+  an exact 0.115.
+- **At the observed shares** (`variance_method="observed"`), p_ij = P_ij, as the paper took it.
+  On its Table 1 (the INSEE survey, n = 1628) that gives s_n² = 284.68 against the 285.6 printed
+  in Table 2; under independence 336.90. Pearson's χ² of the same printed table is 409.5 against
+  the printed 410.7, so the printed counts are not exactly those the figures came from. On the
+  CBI counts it gives 5.91.
+
+V is the variance of g_ij over the cells weighted by p_ij, so it is zero exactly where g_ij takes
+one value on every cell with p_ij > 0. Under independence those cells are every pair of an
+occupied row and an occupied column. Suppose each series takes at least two classes. For an
+occupied row i and occupied columns j ≠ j′, g_ij − g_ij′ = [i = j] − [i = j′] − P_j· + P_j′·,
+whose last two terms do not depend on i, so [i = j] − [i = j′] must be the same for every
+occupied row. Were j also an occupied row, it would be 1 at i = j and 0 or −1 at the other
+occupied rows. So no class is taken by both series, and three classes cannot hold two disjoint
+sets of at least two. Under independence, then, V = 0 only where a series never changes class;
+S_n is then 0 too, and the statistic is undefined. At the observed shares V is zero also on
+tables that hold evidence, wherever g_ij takes one value on the occupied cells: ten periods in
+each class, all forecast right (g_ii = 1/3 in every occupied cell; the exact conditional
+p-value is (10!)³/30! ≈ 1.8 × 10⁻¹³); every forecast wrong in a cycle with the classes equally
+frequent (g = −2/3); or [[20, 0, 0], [0, 0, 5], [0, 5, 0]], partly right (g = −1/3; exact
+p = 0.020; by default s_n = 2.449, p = 0.0072). There the statistic is undefined, and `pt_test`
+warns and returns nan with a p-value of nan: such tables can hold strong evidence either way.
+Where a series never changes class the p-value is 1. Near such tables V is small, the statistic
+large, and nothing warns:
+[[19, 1, 0], [0, 0, 5], [0, 5, 0]] gives 9.10 (p = 4.4 × 10⁻²⁰) at the observed shares, 2.15
+(p = 0.016) by default, and an exact p-value of 0.036.
+
+Size at 5% (`docs/audits/evidence_2.6.0/pt_three_class/`) is 0.048 to 0.057 under independence and
+0.041 to 0.049 at the observed shares when both series share moderate class shares; with
+opposed shares and no flat values (80/0/20 against 20/0/80) the observed-share variance rejects
+in 20.5% of samples at n = 30, and the default in 2.0%.
 
 ---
 
@@ -364,7 +427,7 @@ HALT if: model_MAE < (1/1.5) × theoretical_MAE
 | DM Test | T1 | Academically validated |
 | HAC Variance | T1 | Academically validated |
 | PT Test (2-class) | T1 | Academically validated |
-| PT Test (3-class) | T3 | Ad-hoc extension |
+| PT Test (3-class) | T1 | Pesaran & Timmermann (1992), section 2 |
 | Conformal | T1 | Academically validated |
 | MC-SS | T2 | Empirical (v2) |
 | AR(1) Bounds | T1 | Standard statistics |

@@ -18,11 +18,11 @@ Knowledge Tiers
 [T1] Harvey small-sample adjustment (Harvey et al. 1997)
 [T1] HAC variance with Bartlett kernel (Newey & West 1987)
 [T1] Self-normalized variance (Shao 2010, Lobato 2001)
-[T1] PT test 2-class formulas (Pesaran & Timmermann 1992)
+[T1] PT test, 2-class (section 1) and 3-class (section 2) statistics (Pesaran & Timmermann 1992)
 [T1] Automatic bandwidth selection (Andrews 1991)
 [T2] Self-normalized critical values (simulation-derived)
-[T2] Minimum sample size n >= 30 for DM/CW, n >= 50 for GW, n >= 20 for PT
-[T3] PT 3-class mode is ad-hoc extension, not published (exploratory use only)
+[T2] Minimum sample size n >= 30 for DM, CW and PT (30 non-zero actual values in PT's
+     2-class mode), n >= 50 effective observations for GW
 
 Example
 -------
@@ -90,7 +90,7 @@ from scipy.linalg import solve_triangular
 from temporalcv._optional import arch_scale, import_arch
 from temporalcv._serialization import _jsonify, result_to_dict
 from temporalcv._typing import ArrayLike, as_array
-from temporalcv._validation import as_vector
+from temporalcv._validation import as_vector, checked_threshold
 from temporalcv._validation import check_option as _check_option
 
 # =============================================================================
@@ -185,9 +185,13 @@ class PTTestResult:
         Number of observations
     n_classes : int
         Number of direction classes (2 or 3)
+    variance_method : str
+        The variance of the statistic: "independence", or with three classes
+        "observed" (``pt_test``). ``SCHEMA_VERSION`` is 2 since 2.6.0, when this
+        field was added as the last.
     """
 
-    SCHEMA_VERSION: ClassVar[int] = 1
+    SCHEMA_VERSION: ClassVar[int] = 2
 
     statistic: float
     pvalue: float
@@ -195,6 +199,7 @@ class PTTestResult:
     expected: float
     n: int
     n_classes: int
+    variance_method: str = "independence"
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable mapping of this result."""
@@ -4529,10 +4534,162 @@ def cw_test(
 # =============================================================================
 
 
+_PT_VARIANCE_METHODS = ("independence", "observed")
+
+
+def _count_table(counts: np.ndarray) -> list[list[int]]:
+    """
+    ``counts`` as rows of Python integers, after checking that it is a table of counts.
+
+    Python integers keep the arithmetic on the table exact: a NumPy sum of large counts
+    wraps around.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of counts.
+
+    Returns
+    -------
+    list of list of int
+        The rows of the table.
+
+    Raises
+    ------
+    ValueError
+        If ``counts`` is a masked array, is not a square table of whole numbers (booleans and
+        ``timedelta64`` are not), holds a negative number, or sums to zero.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> _count_table(np.array([[3, 1], [0, 2]], dtype=np.uint8))
+    [[3, 1], [0, 2]]
+    """
+    if np.ma.isMaskedArray(counts):
+        raise ValueError("counts must not be a masked array: a masked cell is not a count.")
+    array = np.asarray(counts)
+    if (
+        array.ndim != 2
+        or array.shape[0] != array.shape[1]
+        or array.dtype.kind not in "iu"  # not timedelta64, which NumPy counts as an integer
+        or bool((array < 0).any())
+        or not bool((array > 0).any())  # a positive sum, without a fixed-width sum that wraps
+    ):
+        raise ValueError(
+            "counts must be a square table of non-negative whole numbers with a positive sum, "
+            f"got shape {array.shape} and dtype {array.dtype}."
+        )
+    return [[int(x) for x in row] for row in array]
+
+
+def _pt_general_statistic(
+    counts: np.ndarray, variance_method: str = "independence"
+) -> tuple[float, float, float]:
+    """
+    The statistic of Pesaran and Timmermann (1992, section 2) for an m-by-m table of counts.
+
+    Rows are the actual classes and columns the predicted ones, in the same order. With
+    ``N`` the number of observations, ``D`` the count on the diagonal, ``r`` and ``c`` the
+    row and column totals, ``R = sum_i r_i c_i`` and ``G_ij = N [i = j] - c_i - r_j`` (``N``
+    times the derivative of ``S_n`` with respect to ``P_ij``), the statistic is
+    ``s_n = sqrt(n) S_n / sqrt(V)``, where ``S_n = (N D - R) / N**2`` and ``V`` is the
+    delta-method variance of ``S_n``:
+
+    - ``"independence"``: ``V`` at the shares that independence implies,
+      ``P_ij = r_i c_j / N**2``, as section 1 takes its variances. With
+      ``Q_0 = sum r_i c_j G_ij**2``, ``s_n = (N D - R) * sqrt(N / (Q_0 - R**2))``. On a
+      2-by-2 table ``N`` times section 1's variance is ``(N - 1)/N`` times ``V``, so this is
+      section 1's statistic times ``sqrt((N - 1) / N)``.
+    - ``"observed"``: ``V`` at the observed shares, the estimate behind the paper's
+      Table 2. With ``Q = sum n_ij G_ij**2`` and ``L = N D - 2 R``,
+      ``s_n = (N D - R) * sqrt(N / (N Q - L**2))``.
+
+    The arithmetic is in integers, so whether the variance is zero is decided exactly. It is
+    zero where ``G_ij`` is the same in every cell the shares occupy (Cauchy-Schwarz), and the
+    statistic is then undefined: NaN. Under ``"independence"`` that needs one of the series
+    to take a single class, or the two to take disjoint sets of classes, which with three
+    classes or fewer cannot both have two (``docs/knowledge/mathematical_foundations.md``
+    §3.5). Under ``"observed"`` it happens also on tables that hold evidence, such as every
+    forecast right with the classes equally frequent. The statistic does not change when the
+    table is transposed, or when its classes are relabelled in the rows and the columns
+    together.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of non-negative whole numbers (a signed or unsigned integer dtype,
+        not masked) with a positive sum.
+    variance_method : {"independence", "observed"}, default="independence"
+        Where the variance is taken.
+
+    Returns
+    -------
+    accuracy : float
+        ``D / N``, the proportion of correct forecasts.
+    expected : float
+        ``R / N**2``, the proportion expected under independence.
+    statistic : float
+        ``s_n``; ``nan`` where the variance is zero.
+
+    Raises
+    ------
+    ValueError
+        If ``counts`` is not a square table of non-negative whole numbers with a positive
+        sum, or ``variance_method`` is not one of the two.
+
+    Examples
+    --------
+    Table 1 of Pesaran and Timmermann (1992), the INSEE survey of January 1985 (rows: the
+    change in production, columns: the change expected, both in the order up, same, down):
+
+    >>> import math
+    >>> import numpy as np
+    >>> table = np.array([[122, 149, 39], [87, 503, 153], [37, 203, 335]])
+    >>> accuracy, expected, statistic = _pt_general_statistic(table, "observed")
+    >>> round(accuracy, 4), round(expected, 4), round(statistic**2, 2)  # Table 2: 285.6
+    (0.5897, 0.3828, 284.68)
+    >>> round(_pt_general_statistic(table)[2] ** 2, 2)  # the variance under independence
+    336.9
+
+    Every forecast right, with the classes equally frequent:
+
+    >>> perfect = np.diag([10, 10, 10])
+    >>> round(_pt_general_statistic(perfect)[2], 4)  # sqrt(60)
+    7.746
+    >>> math.isnan(_pt_general_statistic(perfect, "observed")[2])  # zero at the observed shares
+    True
+    >>> math.isnan(_pt_general_statistic(np.array([[10, 5], [0, 0]]))[2])  # one actual class
+    True
+    """
+    _check_option("variance_method", variance_method, _PT_VARIANCE_METHODS)
+    table = _count_table(counts)
+    m = len(table)
+    n = sum(map(sum, table))
+    rows = [sum(row) for row in table]
+    columns = [sum(table[i][j] for i in range(m)) for j in range(m)]
+    diagonal = sum(table[i][i] for i in range(m))
+    products = sum(rows[i] * columns[i] for i in range(m))
+    gradients = [[n * (i == j) - columns[i] - rows[j] for j in range(m)] for i in range(m)]
+    if variance_method == "independence":
+        weighted = sum(
+            rows[i] * columns[j] * gradients[i][j] ** 2 for i in range(m) for j in range(m)
+        )
+        variance = weighted - products * products  # N**4 times V; never negative
+    else:
+        squares = sum(table[i][j] * gradients[i][j] ** 2 for i in range(m) for j in range(m))
+        linear = n * diagonal - 2 * products
+        variance = n * squares - linear * linear  # N**4 times V; never negative
+    numerator = n * diagonal - products  # N**2 times S_n
+    statistic = math.nan if variance == 0 else numerator * math.sqrt(n / variance)
+    return diagonal / n, products / n**2, statistic
+
+
 def pt_test(
     actual: ArrayLike,
     predicted: ArrayLike,
     move_threshold: float | None = None,
+    variance_method: Literal["independence", "observed"] = "independence",
 ) -> PTTestResult:
     """
     Pesaran-Timmermann test for directional accuracy.
@@ -4547,34 +4704,154 @@ def pt_test(
     predicted : array-like
         Predicted values (typically changes/returns)
     move_threshold : float, optional
-        If provided, uses 3-class classification (UP/DOWN/FLAT):
-        - UP: value > threshold
-        - DOWN: value < -threshold
-        - FLAT: |value| <= threshold
+        If provided, three classes: up (value > threshold), down
+        (value < -threshold) and flat (the rest, the endpoints included), and
+        the statistic of Pesaran and Timmermann (1992, section 2) for the
+        3-by-3 table of actual against predicted classes. Every observation
+        counts. It must be a real number, finite and at least 0.
 
-        If None, uses 2-class (positive/negative sign).
+        If None, two classes (the sign), and the statistic of their section 1,
+        which assumes that neither series is zero. A period whose actual or
+        predicted value is zero has no direction and is left out, with a
+        warning. A value near zero only through rounding counts by its sign;
+        a threshold makes small moves a class of their own.
 
-        Using a threshold is recommended when comparing against persistence
-        baseline (which predicts 0 = FLAT).
+        A forecast that never changes class gives the test no evidence. A
+        persistence forecast of no change predicts zero throughout: with two
+        classes its zeros leave no periods, and the test raises; with three
+        it is flat throughout, and the test warns and returns nan with a
+        p-value of 1. A forecast that never changes sign, without zeros, does
+        the same with two classes. To compare such a forecast with a model,
+        compare their losses (:func:`dm_test`).
+    variance_method : {"independence", "observed"}, default="independence"
+        The variance of the three-class statistic. "independence": the
+        delta-method variance at the shares that independence implies, as
+        section 1 takes its variances. "observed": at the observed shares, the
+        estimate behind the paper's Table 2, for replicating it. With two
+        classes only "independence" applies.
 
     Returns
     -------
     PTTestResult
-        Test results including accuracy, expected, and significance
+        Test results including accuracy, expected, and significance. With
+        two classes ``n`` counts the periods kept; ``variance_method``
+        records the variance used.
 
     Raises
     ------
+    TypeError
+        If move_threshold is not a real number (a boolean or a
+        ``numpy.timedelta64`` included)
     ValueError
-        If inputs are invalid (not one-dimensional, different lengths, NaN,
-        fewer than 30 observations)
+        If inputs are invalid (not one-dimensional, different lengths, NaN),
+        if there are fewer than 30 observations, or, without move_threshold,
+        fewer than 30 periods whose actual and predicted values are both
+        non-zero; if move_threshold is negative, NaN, infinite or beyond the
+        largest float; if variance_method is not one of the two, or is
+        "observed" without move_threshold
+
+    Warns
+    -----
+    UserWarning
+        Where the variance is zero; where the number of correct forecasts
+        varies by less than one of its steps over the permutations of the
+        predicted classes (a coarse table); with two classes, where periods
+        with a zero value are left out and at least 30 remain (see Notes).
 
     Notes
     -----
-    H0: Direction predictions are no better than random (independence)
-    H1: Direction predictions have skill (one-sided test)
+    H0: the predicted class is independent of the actual one.
+    H1: the predictions have directional skill (one-sided test).
+    The normal approximation assumes serially independent periods (see the
+    Warning below for multi-step forecasts).
 
-    The test accounts for marginal probabilities of directions in both
-    actual and predicted series, providing a proper baseline comparison.
+    **Two classes** (section 1). With ``P_hat`` the share of correct signs and
+    ``P*`` the share expected under independence from the two marginals,
+    ``S_n = (P_hat - P*) / sqrt(V(P_hat) - V(P*))``, both variances taken under
+    independence, in the periods where both values are non-zero. It
+    reproduces the paper's CBI example, 5.44. Until 2.6.0 a zero prediction
+    was kept, and counted as wrong in ``P_hat`` but as "not up" in ``P*``.
+    Where a direction never changes the variance is zero: the test warns and
+    returns ``nan`` with a p-value of 1. The signs are those of the values
+    after their conversion to float64: a nonzero value of a wider type that
+    underflows to zero there is a zero.
+
+    **Three classes** (section 2). With ``P_ij`` the share of periods whose
+    actual class is ``i`` and predicted class ``j``,
+    ``S_n = sum_i (P_ii - P_i. P_.i)`` and ``s_n = sqrt(n) S_n / sqrt(V)``,
+    with ``V`` the delta-method variance of ``S_n``. By default ``V`` is taken
+    at the shares independence implies, ``P_i. P_.j``. ``V/(n - 1)`` is then
+    exactly the variance of ``S_n`` over the permutations of the predicted
+    classes with the counts of each class held fixed, so with ``D`` the
+    number of correct forecasts ``s_n = sqrt(n/(n - 1)) (D - E D) / sd(D)``:
+    a normal approximation to the exact conditional test (Fisher's, with
+    two classes), larger than the standardized ``D`` by the factor
+    ``sqrt(n/(n - 1))``. That test is exact where, given the counts, every
+    order of the predicted classes is equally likely, as under independence
+    with class probabilities that do not change over time; where both series
+    trend, neither its p-value nor the normal one holds. On a 2-by-2 table section 1's variance of
+    ``P_hat - P*`` is ``V (n - 1)/n**2``, against ``V/n`` here, so on a table
+    without flat values the three-class statistic is the two-class one times
+    ``sqrt((n - 1)/n)`` (5.41 against 5.44 on the CBI table). With
+    ``variance_method="observed"`` ``V`` is taken at the observed shares, as
+    the paper did: on its Table 1 (the INSEE survey, n = 1628) that gives
+    ``s_n**2 = 284.68`` against 285.6 printed in Table 2, and the default
+    gives 336.90. Pearson's chi-square of the same printed table is 409.5
+    against the 410.7 printed beside it, so the printed table is not
+    exactly the one the figures came from.
+
+    **Zero variance.** ``V`` is computed from the counts in integers, so
+    whether it is zero is decided exactly. With ``g_ij = [i = j] - P_.i - P_j.``
+    the derivative of ``S_n`` with respect to ``P_ij``, ``V`` is zero where
+    ``g_ij`` takes one value on every cell whose share (``P_i. P_.j`` by
+    default, ``P_ij`` at the observed shares) is positive. The statistic is
+    then undefined, and the test warns. By default that happens only where a
+    class never changes, and the p-value is 1. At the observed shares it
+    happens also on tables where both series change class, which can hold
+    strong evidence either way; the p-value is then ``nan`` too, and the
+    warning gives the default's statistic and p-value. With rows the actual
+    classes (up, flat, down) and columns the predicted ones:
+    ``[[10, 0, 0], [0, 10, 0], [0, 0, 10]]`` (exact conditional p-value
+    ``(10!)**3 / 30! = 1.8e-13``; default s_n = 7.75) and
+    ``[[20, 0, 0], [0, 0, 5], [0, 5, 0]]`` (exact p = 0.020; default
+    s_n = 2.45, p = 0.0072). Near such tables that variance is small, the
+    statistic large, and nothing warns: ``[[19, 1, 0], [0, 0, 5], [0, 5, 0]]``
+    gives 9.10 (p = 4.4e-20) at the observed shares, against 2.15
+    (p = 0.016) by default and an exact p-value of 0.036. Use the default on
+    or near such tables.
+
+    **Coarse tables.** Where one class dominates either series, ``D`` takes
+    few values over the permutations, and the normal p-value can be far from
+    the exact one in either direction: ``[[24, 3, 1], [1, 0, 0], [0, 0, 1]]``
+    gives 0.033 by default and 0.187 at the observed shares against an exact
+    0.167. Where the two series use two classes between them, as with two
+    classes always, ``D`` moves in steps of 2, otherwise in steps of 1.
+    Where the standard deviation of ``D`` over the permutations is above 0
+    and below one step, the test warns, with two classes or three and with
+    either variance, and names an exact conditional test of ``D``. The
+    threshold is a heuristic: ``[[1, 0, 0], [0, 1, 0], [9, 9, 10]]`` has a
+    standard deviation of 1.14 and no warning, yet gives 0.038 by default
+    against an exact 0.115 (#200). In the simulations below the default
+    rejected in 0 to 0.098 of the draws so warned (where they were at least
+    1% of a cell) and in 0 to 0.072 of the others; ``"observed"`` in up to
+    0.288 of the draws so warned.
+
+    **Size** (``docs/audits/evidence_2.6.0/pt_three_class/``; independent
+    draws, 20,000 a cell, one-sided 5%, n = 30 to 1000). With the same
+    moderate class shares in both series (1/3 each; 20/60/20; 60/30/10 of
+    up, flat and down) the default rejects in 0.048 to 0.057 of samples and
+    ``"observed"`` in 0.041 to 0.049. With very skewed shares in both
+    (85/10/5) the default rejects in 0.076 at n = 30, falling to 0.056 at
+    1000, and ``"observed"`` in 0.008 to 0.036. With opposed shares and no
+    flat values (80/0/20 against 20/0/80) ``"observed"`` rejects in 0.205 at
+    n = 30, 0.145 at 50 and 0.081 at 100, and the default in 0.020 to 0.049.
+    With 90/0/10 in both, the default rejects in 0.055 to 0.088, the
+    two-class test in 0.055 to 0.089, and ``"observed"`` in 0.002 to 0.029.
+    The two-class statistic is larger by ``sqrt(n/(n - 1))``, so near the
+    level the two can decide differently: ``[[11, 31], [0, 8]]`` gives
+    p = 0.0489 with two classes and 0.0506 with three. With balanced signs,
+    n = 200 and zero predictions drawn independently in up to 30% of periods,
+    the two-class test rejects in 0.047 to 0.053.
 
     Warning
     -------
@@ -4582,11 +4859,6 @@ def pt_test(
     The current variance formula does NOT apply HAC correction, so p-values
     for h > 1 may be overly optimistic. For rigorous multi-step testing,
     consider the DM test which includes proper HAC adjustment.
-
-    The 3-class mode (using move_threshold) employs an ad-hoc variance
-    formula that has not been validated against published extensions of
-    Pesaran-Timmermann (1992). Use 2-class mode for rigorous hypothesis
-    testing. The 3-class mode is suitable for exploratory analysis only.
 
     Example
     -------
@@ -4606,6 +4878,16 @@ def pt_test(
     dm_test : Complementary test for predictive accuracy (magnitude).
     compute_direction_accuracy : Simpler direction accuracy metric.
     """
+    threshold = (
+        None if move_threshold is None else checked_threshold(move_threshold, "move_threshold")
+    )
+    _check_option("variance_method", variance_method, _PT_VARIANCE_METHODS)
+    if variance_method == "observed" and threshold is None:
+        raise ValueError(
+            'variance_method="observed" applies to three classes: give move_threshold. With two '
+            "classes the variance is taken under independence (Pesaran and Timmermann 1992, "
+            "section 1)."
+        )
     actual = as_vector(actual, "actual", allow_empty=True, allow_nan=True)
     predicted = as_vector(predicted, "predicted", allow_empty=True, allow_nan=True)
 
@@ -4631,102 +4913,58 @@ def pt_test(
     if n < 30:
         raise ValueError(f"Insufficient samples for PT test. Need >= 30, got {n}")
 
-    # Classify directions
-    if move_threshold is not None:
-        # 3-class: UP=1, DOWN=-1, FLAT=0
-        def classify(values: np.ndarray, threshold: float) -> np.ndarray:
-            classes: np.ndarray = np.zeros(len(values), dtype=np.int8)
-            classes[values > threshold] = 1  # UP
-            classes[values < -threshold] = -1  # DOWN
-            return classes
+    if threshold is not None:
+        return _pt_three_classes(actual, predicted, threshold, variance_method)
 
-        actual_class = classify(actual, move_threshold)
-        pred_class = classify(predicted, move_threshold)
-        n_classes = 3
+    # 2-class: the signs, in the periods where both values have one. Section 1 assumes that
+    # neither series is zero; a zero left in would count as wrong in P_hat but as "not up"
+    # in P* (#196).
+    directed = (actual != 0.0) & (predicted != 0.0)
+    n_effective = int(np.count_nonzero(directed))
+    if n_effective < 30:
+        raise ValueError(
+            "Insufficient samples for PT test. Need >= 30 periods whose actual and predicted "
+            f"values are both non-zero, got {n_effective} of {n}. A value of zero has no "
+            "direction; with move_threshold, values within it form a class of their own."
+        )
+    if n_effective < n:
+        warnings.warn(
+            f"PT test left out {n - n_effective} of {n} periods whose actual or predicted value "
+            "is zero: a value of zero has no direction. The result's n counts the "
+            f"{n_effective} periods kept; with move_threshold, values within it form a class of "
+            "their own.",
+            UserWarning,
+            stacklevel=2,
+        )
+    actual_up = actual[directed] > 0.0
+    predicted_up = predicted[directed] > 0.0
+    p_hat = float(np.mean(actual_up == predicted_up))
+
+    # Marginal probabilities
+    p_y_pos = float(np.mean(actual_up))
+    p_x_pos = float(np.mean(predicted_up))
+
+    # Expected accuracy under independence
+    p_star = p_y_pos * p_x_pos + (1 - p_y_pos) * (1 - p_x_pos)
+
+    # Variance estimates, Pesaran and Timmermann (1992) [T1]:
+    #   V(P_hat)  = P*(1 - P*) / n
+    #   V(P*_hat) = (2 p_y - 1)^2 p_x (1 - p_x) / n + (2 p_x - 1)^2 p_y (1 - p_y) / n
+    #               + 4 p_y p_x (1 - p_y)(1 - p_x) / n^2
+    #   S_n = (P_hat - P*_hat) / sqrt(V(P_hat) - V(P*_hat))
+    # P*_hat is estimated from the same sample, so its variance is subtracted.
+    var_p_hat = p_star * (1 - p_star) / n_effective
+    term1 = (2 * p_y_pos - 1) ** 2 * p_x_pos * (1 - p_x_pos) / n_effective
+    term2 = (2 * p_x_pos - 1) ** 2 * p_y_pos * (1 - p_y_pos) / n_effective
+    term3 = 4 * p_y_pos * p_x_pos * (1 - p_y_pos) * (1 - p_x_pos) / n_effective**2
+    var_p_star = term1 + term2 + term3
+    if p_y_pos in (0.0, 1.0) or p_x_pos in (0.0, 1.0):
+        # A direction that never changes: the two variances are equal, so their
+        # difference is exactly zero. Computed in floating point it can come out
+        # as a small positive number, so it is set here.
+        var_total = 0.0
     else:
-        # 2-class: sign comparison
-        actual_class = np.sign(actual)
-        pred_class = np.sign(predicted)
-        n_classes = 2
-
-    # Compute directional accuracy
-    correct = actual_class == pred_class
-
-    if move_threshold is not None:
-        # 3-class: use all samples
-        n_effective = n
-        p_hat = float(np.mean(correct))
-
-        # Marginal probabilities for each class
-        p_y = {
-            1: float(np.mean(actual_class == 1)),
-            -1: float(np.mean(actual_class == -1)),
-            0: float(np.mean(actual_class == 0)),
-        }
-        p_x = {
-            1: float(np.mean(pred_class == 1)),
-            -1: float(np.mean(pred_class == -1)),
-            0: float(np.mean(pred_class == 0)),
-        }
-
-        # Expected accuracy under independence (null)
-        p_star = p_y[1] * p_x[1] + p_y[-1] * p_x[-1] + p_y[0] * p_x[0]
-
-        # Variance estimates (simplified for 3-class)
-        # Note: The * 4 factor is a [T3] approximation for 3-class case
-        var_p_hat = p_star * (1 - p_star) / n_effective
-        var_p_star = p_star * (1 - p_star) / n_effective * 4
-        var_total = var_p_hat + var_p_star
-
-    else:
-        # 2-class: exclude zeros (undefined direction)
-        nonzero_mask = actual_class != 0
-        n_effective = int(np.sum(nonzero_mask))
-
-        if n_effective == 0:
-            warnings.warn(
-                "PT test has no non-zero observations for 2-class mode. "
-                "All actual values may be zero. Returning pvalue=1.0. "
-                "Consider using 3-class mode with move_threshold parameter.",
-                UserWarning,
-                stacklevel=2,
-            )
-            return PTTestResult(
-                statistic=float("nan"),
-                pvalue=1.0,
-                accuracy=0.0,
-                expected=0.5,
-                n=n,
-                n_classes=2,
-            )
-
-        p_hat = float(np.mean(correct[nonzero_mask]))
-
-        # Marginal probabilities
-        p_y_pos = float(np.mean(actual[nonzero_mask] > 0))
-        p_x_pos = float(np.mean(predicted[nonzero_mask] > 0))
-
-        # Expected accuracy under independence
-        p_star = p_y_pos * p_x_pos + (1 - p_y_pos) * (1 - p_x_pos)
-
-        # Variance estimates, Pesaran and Timmermann (1992) [T1]:
-        #   V(P_hat)  = P*(1 - P*) / n
-        #   V(P*_hat) = (2 p_y - 1)^2 p_x (1 - p_x) / n + (2 p_x - 1)^2 p_y (1 - p_y) / n
-        #               + 4 p_y p_x (1 - p_y)(1 - p_x) / n^2
-        #   S_n = (P_hat - P*_hat) / sqrt(V(P_hat) - V(P*_hat))
-        # P*_hat is estimated from the same sample, so its variance is subtracted.
-        var_p_hat = p_star * (1 - p_star) / n_effective
-        term1 = (2 * p_y_pos - 1) ** 2 * p_x_pos * (1 - p_x_pos) / n_effective
-        term2 = (2 * p_x_pos - 1) ** 2 * p_y_pos * (1 - p_y_pos) / n_effective
-        term3 = 4 * p_y_pos * p_x_pos * (1 - p_y_pos) * (1 - p_x_pos) / n_effective**2
-        var_p_star = term1 + term2 + term3
-        if p_y_pos in (0.0, 1.0) or p_x_pos in (0.0, 1.0):
-            # A direction that never changes: the two variances are equal, so their
-            # difference is exactly zero. Computed in floating point it can come out
-            # as a small positive number, so it is set here.
-            var_total = 0.0
-        else:
-            var_total = var_p_hat - var_p_star
+        var_total = var_p_hat - var_p_star
 
     if var_total <= 0:
         warnings.warn(
@@ -4743,8 +4981,24 @@ def pt_test(
             accuracy=p_hat,
             expected=p_star,
             n=n_effective,
-            n_classes=n_classes,
+            n_classes=2,
         )
+
+    _warn_if_coarse(
+        np.array(
+            [
+                [
+                    np.count_nonzero(actual_up & predicted_up),
+                    np.count_nonzero(actual_up & ~predicted_up),
+                ],
+                [
+                    np.count_nonzero(~actual_up & predicted_up),
+                    np.count_nonzero(~actual_up & ~predicted_up),
+                ],
+            ]
+        ),
+        stacklevel=3,
+    )
 
     # PT statistic (z-score)
     pt_stat = (p_hat - p_star) / np.sqrt(var_total)
@@ -4759,7 +5013,280 @@ def pt_test(
         accuracy=float(p_hat),
         expected=float(p_star),
         n=n_effective,
-        n_classes=n_classes,
+        n_classes=2,
+    )
+
+
+# Below this standard deviation, in its own steps, the number of correct forecasts takes few
+# values over the permutations of the predicted classes, and pt_test warns that its p-value is
+# coarse. A heuristic: a table above it can still be far from normal (#200).
+_PT_COARSE_SD = 1.0
+
+
+def _correct_forecast_sd(counts: np.ndarray) -> float:
+    """
+    The standard deviation of the number of correct forecasts over permutations of the predictions.
+
+    The predicted classes are permuted with the counts of each class in both series held
+    fixed, as an exact conditional test does (Fisher's, with two classes). With ``r`` and
+    ``c`` the row and column totals of the table, ``N`` its sum and ``R = sum_i r_i c_i``,
+    ``N**2 (N - 1)`` times the variance is
+    ``sum_i r_i c_i (N - r_i) (N - c_i) + R**2 - sum_i (r_i c_i)**2``. That is
+    ``Q_0 - R**2`` of ``_pt_general_statistic``, so the statistic under independence is
+    ``sqrt(N / (N - 1))`` times the number of correct forecasts less its permutation mean
+    ``R / N``, over this standard deviation.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of counts, rows actual and columns predicted, summing to 2 or more.
+
+    Returns
+    -------
+    float
+        The standard deviation, in periods.
+
+    Raises
+    ------
+    ValueError
+        If ``counts`` is not a table of counts (``_count_table``), or sums to less than 2.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> round(_correct_forecast_sd(np.array([[24, 3, 1], [1, 0, 0], [0, 0, 1]])), 4)
+    0.8301
+    """
+    table = _count_table(counts)
+    rows = [sum(row) for row in table]
+    columns = [sum(column) for column in zip(*table)]
+    n = sum(rows)
+    if n < 2:
+        raise ValueError(f"counts must sum to 2 or more, got {n}")
+    products = [r * c for r, c in zip(rows, columns)]
+    total = sum(products)
+    numerator = (
+        sum(p * (n - r) * (n - c) for p, r, c in zip(products, rows, columns))
+        + total**2
+        - sum(p * p for p in products)
+    )
+    return math.sqrt(numerator / (n * n * (n - 1)))
+
+
+def _correct_forecast_step(counts: np.ndarray) -> int:
+    """
+    The step of the number of correct forecasts over the permutations of the predictions.
+
+    Where the two series use two classes between them, moving a prediction from one period
+    to another changes two cells of the diagonal together, and the number moves by 2: with
+    ``r_0`` and ``c_0`` periods of the first class it is ``2 T_00 + N - r_0 - c_0``. With three
+    classes it can move by 1. A table of one class, or of constant margins, does not move.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of counts, rows actual and columns predicted.
+
+    Returns
+    -------
+    int
+        2 or 1.
+
+    Raises
+    ------
+    ValueError
+        If ``counts`` is not a table of counts (``_count_table``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> _correct_forecast_step(np.array([[2, 0], [11, 17]]))
+    2
+    >>> _correct_forecast_step(np.array([[24, 3, 1], [1, 0, 0], [0, 0, 1]]))
+    1
+    """
+    table = _count_table(counts)
+    rows = [sum(row) for row in table]
+    columns = [sum(column) for column in zip(*table)]
+    used = sum(1 for r, c in zip(rows, columns) if r > 0 or c > 0)
+    return 2 if used <= 2 else 1
+
+
+def _warn_if_coarse(counts: np.ndarray, stacklevel: int) -> None:
+    """
+    Warn where the number of correct forecasts varies by less than one of its steps.
+
+    Over the permutations of the predicted classes the number then takes few values, and the
+    normal p-value can be far from an exact one in either direction. The threshold,
+    ``_PT_COARSE_SD`` steps (``_correct_forecast_step``), is a heuristic: a table with sparse
+    margins can be far from normal above it. A table whose margins do not vary has no
+    permutation distribution, and the zero-variance warning covers it.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of counts summing to 2 or more, rows actual and columns predicted.
+    stacklevel : int
+        Passed to ``warnings.warn``, to point at the caller of ``pt_test``.
+
+    Warns
+    -----
+    UserWarning
+        With the counts of each class, the standard deviation and the step, and an exact
+        conditional test of the number of correct forecasts.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import warnings
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     _warn_if_coarse(np.array([[1, 0], [13, 16]]), stacklevel=2)
+    >>> "standard deviation, 0.99 periods, is below one step of 2" in str(caught[0].message)
+    True
+    """
+    sd = _correct_forecast_sd(counts)
+    step = _correct_forecast_step(counts)
+    if sd == 0.0 or sd >= _PT_COARSE_SD * step:
+        return
+    if counts.shape == (2, 2):
+        exact = (
+            f"scipy.stats.fisher_exact({counts.tolist()}, alternative='greater'), whose table has "
+            "rows actual (up, down) and columns predicted (up, down), gives an exact conditional "
+            "p-value of the number of correct forecasts"
+        )
+    else:
+        exact = (
+            "the share of the permutations of the predicted classes that give at least "
+            f"{int(np.trace(counts))} correct forecasts is an exact conditional p-value of that "
+            "number"
+        )
+    shown = math.floor(sd * 100) / 100  # so that a value below the threshold never shows it
+    warnings.warn(
+        f"PT test p-value is coarse: with the counts of each class held fixed (actual "
+        f"{counts.sum(axis=1).tolist()}, predicted {counts.sum(axis=0).tolist()}), the number of "
+        f"correct forecasts moves in steps of {step} over the permutations of the predicted "
+        f"classes, and its standard deviation, {shown:.2f} periods, is below one step of {step}, "
+        "so the normal p-value can be far from an exact one in either direction; "
+        f"{exact}.",
+        UserWarning,
+        stacklevel=stacklevel,
+    )
+
+
+def _three_class_codes(values: np.ndarray, threshold: float) -> np.ndarray:
+    """
+    0 for up (above ``threshold``), 1 for flat (within it, the endpoints included), 2 for down.
+
+    Parameters
+    ----------
+    values : np.ndarray
+        Without NaN, which would count as flat; ``pt_test`` refuses NaN first.
+    threshold : float
+        Finite and at least 0.
+
+    Returns
+    -------
+    np.ndarray
+        The codes, ``int8``, of the shape of ``values``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> _three_class_codes(np.array([0.7, 0.5, 0.2, -0.5, -0.6]), 0.5).tolist()
+    [0, 1, 1, 1, 2]
+    """
+    codes = np.ones(values.shape, dtype=np.int8)
+    codes[values > threshold] = 0
+    codes[values < -threshold] = 2
+    return codes
+
+
+def _pt_three_classes(
+    actual: np.ndarray, predicted: np.ndarray, threshold: float, variance_method: str
+) -> PTTestResult:
+    """
+    ``pt_test`` with the classes up (above ``threshold``), flat and down (below its negative).
+
+    The statistic is that of Pesaran and Timmermann (1992, section 2) for the 3-by-3 table
+    of actual against predicted classes (``_pt_general_statistic``), with the one-sided
+    normal p-value. Where its variance is zero the statistic is undefined, and the test warns.
+    Where a series never changes class it returns ``nan`` with a p-value of 1: the sample holds
+    no evidence. Where both change class, which only ``variance_method="observed"`` allows,
+    the p-value is ``nan`` too: such a table can hold strong evidence either way (every
+    forecast right, or every one wrong in a cycle), which a p-value of 1 would deny.
+    Where the number of correct forecasts varies by less than one of its steps over the
+    permutations of the predicted classes, it warns that the p-value is coarse
+    (``_warn_if_coarse``).
+
+    Parameters
+    ----------
+    actual, predicted : np.ndarray
+        The values, one-dimensional, of the same length, without NaN.
+    threshold : float
+        Finite and at least 0 (``checked_threshold``).
+    variance_method : {"independence", "observed"}
+        Where the variance is taken (``_pt_general_statistic``).
+
+    Returns
+    -------
+    PTTestResult
+        With ``n`` the number of periods and ``n_classes = 3``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> actual = np.tile([1.0, 0.0, -1.0, 1.0, 0.0], 8)
+    >>> predicted = np.tile([1.0, 0.0, -1.0, 0.0, 0.0], 8)  # wrong in every fifth period
+    >>> result = _pt_three_classes(actual, predicted, 0.5, "independence")
+    >>> result.accuracy, result.expected, round(result.statistic, 3), result.n_classes
+    (0.8, 0.36, 6.459, 3)
+    """
+    codes = 3 * _three_class_codes(actual, threshold) + _three_class_codes(predicted, threshold)
+    counts = np.bincount(codes, minlength=9).reshape(3, 3)
+    p_hat, p_star, statistic = _pt_general_statistic(counts, variance_method)
+    if math.isfinite(statistic):
+        pvalue = float(stats.norm.sf(statistic))
+        _warn_if_coarse(counts, stacklevel=4)
+    else:
+        constant = (
+            np.count_nonzero(counts.sum(axis=1)) == 1 or np.count_nonzero(counts.sum(axis=0)) == 1
+        )
+        if constant:
+            pvalue = 1.0
+            reason = (
+                "the actual or the predicted class never changes, so the sample holds no "
+                "evidence about directional skill"
+            )
+        else:
+            pvalue = math.nan
+            default = _pt_general_statistic(counts, "independence")[2]
+            reason = (
+                "the delta-method variance at the observed shares is zero at this table of "
+                "classes, though both series change class: the derivative of the statistic "
+                "with respect to each cell's share is the same in every occupied cell, as when "
+                "the classes are equally frequent and every forecast is right, or every one "
+                "wrong in a cycle. Such a table can hold strong evidence either way, which a "
+                "p-value of 1 would deny, so the p-value is nan too. The default variance_method="
+                f'"independence" gives statistic={default:.4f} and '
+                f"pvalue={float(stats.norm.sf(default)):.4g}"
+            )
+        warnings.warn(
+            f"PT test variance is zero: {reason}. The statistic is undefined: returning "
+            f"statistic=nan and pvalue={pvalue}.",
+            UserWarning,
+            stacklevel=3,
+        )
+        if not constant:
+            _warn_if_coarse(counts, stacklevel=4)  # of the default's p-value, quoted above
+    return PTTestResult(
+        statistic=float(statistic),
+        pvalue=pvalue,
+        accuracy=p_hat,
+        expected=p_star,
+        n=actual.size,
+        n_classes=3,
+        variance_method=variance_method,
     )
 
 

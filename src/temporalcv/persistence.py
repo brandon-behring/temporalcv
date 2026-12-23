@@ -67,7 +67,7 @@ from typing import ClassVar, Literal
 import numpy as np
 
 from temporalcv._typing import ArrayLike
-from temporalcv._validation import as_vector, check_option
+from temporalcv._validation import as_vector, check_option, checked_threshold
 
 # Type alias for target mode
 TargetMode = Literal["change", "level"]
@@ -267,9 +267,11 @@ def classify_moves(
 
     Raises
     ------
+    TypeError
+        If threshold is not a real number (a boolean included)
     ValueError
-        If threshold is negative, or if values is not one-dimensional or
-        contains NaN
+        If threshold is negative, NaN or infinite, or if values is not
+        one-dimensional or contains NaN
 
     Examples
     --------
@@ -282,9 +284,7 @@ def classify_moves(
     # One label per value, so an empty input has an empty answer. A NaN is
     # neither above nor below the threshold and would be labelled FLAT.
     values = as_vector(values, "values", allow_empty=True)
-
-    if threshold < 0:
-        raise ValueError(f"threshold must be non-negative, got {threshold}")
+    threshold = checked_threshold(threshold, "threshold")
 
     classifications: list[MoveDirection] = []
     for v in values:
@@ -369,9 +369,12 @@ def compute_move_conditional_metrics(
 
     Raises
     ------
+    TypeError
+        If a given threshold is not a real number (a boolean included)
     ValueError
         If an array is not one-dimensional, is empty or contains NaN, if the
-        arrays have different lengths, or if target_mode is "level" or unknown
+        arrays have different lengths, if a given threshold is negative, NaN
+        or infinite, or if target_mode is "level" or unknown
 
     Notes
     -----
@@ -441,6 +444,8 @@ def compute_move_conditional_metrics(
     # Compute or use provided threshold
     if threshold is None:
         threshold = compute_move_threshold(actuals, threshold_percentile)
+    else:
+        threshold = checked_threshold(threshold, "threshold")
 
     # Classify moves based on ACTUALS
     classifications = classify_moves(actuals, threshold)
@@ -564,9 +569,12 @@ def compute_direction_accuracy(
 
     Raises
     ------
+    TypeError
+        If a given move_threshold is not a real number (a boolean included)
     ValueError
-        If an array is not one-dimensional, is empty or contains NaN, or if
-        the arrays have different lengths
+        If an array is not one-dimensional, is empty or contains NaN, if the
+        arrays have different lengths, or if a given move_threshold is
+        negative, NaN or infinite
 
     Notes
     -----
@@ -621,6 +629,7 @@ def compute_direction_accuracy(
 
     if move_threshold is not None:
         # 3-class comparison
+        move_threshold = checked_threshold(move_threshold, "move_threshold")
         pred_dirs = classify_moves(predictions, move_threshold)
         actual_dirs = classify_moves(actuals, move_threshold)
 
@@ -666,9 +675,12 @@ def compute_move_only_mae(
 
     Raises
     ------
+    TypeError
+        If threshold is not a real number (a boolean included)
     ValueError
         If an array is not one-dimensional, is empty or contains NaN, if the
-        arrays have different lengths, or if threshold is negative
+        arrays have different lengths, or if threshold is negative, NaN or
+        infinite
 
     Notes
     -----
@@ -689,9 +701,7 @@ def compute_move_only_mae(
     """
     predictions = as_vector(predictions, "predictions")
     actuals = as_vector(actuals, "actuals")
-
-    if threshold < 0:
-        raise ValueError(f"threshold must be non-negative, got {threshold}")
+    threshold = checked_threshold(threshold, "threshold")
 
     if len(predictions) != len(actuals):
         raise ValueError(
@@ -734,8 +744,11 @@ def compute_persistence_mae(
 
     Raises
     ------
+    TypeError
+        If a given threshold is not a real number (a boolean included)
     ValueError
-        If actuals is not one-dimensional, is empty or contains NaN
+        If actuals is not one-dimensional, is empty or contains NaN, or if a
+        given threshold is negative, NaN or infinite
 
     Examples
     --------
@@ -749,7 +762,7 @@ def compute_persistence_mae(
     actuals = as_vector(actuals, "actuals")
 
     if threshold is not None:
-        move_mask = np.abs(actuals) > threshold
+        move_mask = np.abs(actuals) > checked_threshold(threshold, "threshold")
         if np.sum(move_mask) == 0:
             return float("nan")
         return float(np.mean(np.abs(actuals[move_mask])))
