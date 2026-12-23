@@ -26,6 +26,7 @@ Four layers:
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import FrozenInstanceError
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -762,6 +763,39 @@ _KV_975 = (
 )  # fmt: skip
 # Its column b = 1, whose values are analytical (Abadir and Paruolo 2002).
 _KV_AT_ONE = {0.90: 2.740, 0.95: 3.764, 0.975: 4.771, 0.99: 6.090}
+# The four rows of Table I, b = 0.02, ..., 1.0: the paper's text as two extractions of the
+# PDF page agree on it (pdftotext with -layout and with -raw), kept apart from hac.py's copy
+# so that a change to either is caught.
+_KV_TABLE = {
+    0.90: (
+        1.323, 1.343, 1.368, 1.390, 1.414, 1.442, 1.469, 1.498, 1.529, 1.563,
+        1.587, 1.615, 1.644, 1.674, 1.709, 1.737, 1.767, 1.796, 1.830, 1.865,
+        1.901, 1.931, 1.963, 1.994, 2.022, 2.053, 2.086, 2.117, 2.149, 2.183,
+        2.211, 2.242, 2.272, 2.297, 2.325, 2.359, 2.389, 2.418, 2.450, 2.477,
+        2.506, 2.533, 2.560, 2.591, 2.618, 2.649, 2.678, 2.706, 2.733, 2.740,
+    ),
+    0.95: (
+        1.690, 1.731, 1.772, 1.813, 1.861, 1.902, 1.944, 1.988, 2.030, 2.081,
+        2.124, 2.179, 2.222, 2.274, 2.324, 2.367, 2.412, 2.459, 2.505, 2.556,
+        2.601, 2.651, 2.696, 2.739, 2.781, 2.828, 2.872, 2.913, 2.956, 3.007,
+        3.048, 3.082, 3.124, 3.162, 3.198, 3.245, 3.291, 3.330, 3.367, 3.408,
+        3.444, 3.494, 3.537, 3.579, 3.616, 3.654, 3.692, 3.727, 3.764, 3.764,
+    ),
+    0.975: (
+        2.018, 2.072, 2.125, 2.179, 2.235, 2.296, 2.355, 2.417, 2.481, 2.553,
+        2.617, 2.678, 2.736, 2.805, 2.878, 2.930, 2.999, 3.067, 3.129, 3.192,
+        3.253, 3.318, 3.382, 3.447, 3.514, 3.567, 3.636, 3.684, 3.740, 3.783,
+        3.834, 3.880, 3.934, 3.995, 4.054, 4.101, 4.153, 4.208, 4.260, 4.312,
+        4.367, 4.417, 4.470, 4.524, 4.568, 4.617, 4.664, 4.713, 4.764, 4.771,
+    ),
+    0.99: (
+        2.377, 2.459, 2.537, 2.627, 2.709, 2.792, 2.882, 2.961, 3.051, 3.140,
+        3.229, 3.315, 3.385, 3.476, 3.580, 3.707, 3.791, 3.858, 3.942, 4.038,
+        4.111, 4.212, 4.306, 4.399, 4.480, 4.567, 4.645, 4.711, 4.762, 4.831,
+        4.912, 4.981, 5.041, 5.124, 5.190, 5.279, 5.333, 5.376, 5.445, 5.493,
+        5.554, 5.609, 5.672, 5.724, 5.782, 5.868, 5.933, 5.998, 6.058, 6.090,
+    ),
+}  # fmt: skip
 
 
 def _ar1(rng: np.random.Generator, phi: float, n: int, draws: int) -> np.ndarray:
@@ -818,10 +852,39 @@ class TestFixedBCriticalValues:
         expected = fixed_b_critical_value(0.1, alpha=0.05)
         assert fixed_b_critical_value(np.float64(0.1), alpha=np.float64(0.05)) == expected
 
-    @pytest.mark.parametrize("b", [0.0, -0.1, 1.0 + 1e-9, float("nan"), float("inf")])
+    @pytest.mark.parametrize("b", [0.0, -0.1, 1.0 + 1e-9, float("inf"), 10**400])
     def test_b_outside_the_unit_interval_raises(self, b: float) -> None:
         with pytest.raises(ValueError, match=r"b must be in \(0, 1\]"):
             fixed_b_critical_value(b)
+
+    def test_b_nan_raises(self) -> None:
+        with pytest.raises(ValueError, match="b must be a number, got nan"):
+            fixed_b_critical_value(float("nan"))
+
+    def test_bounds_are_compared_before_rounding(self) -> None:
+        """A fraction just above 1 rounds to 1.0 and one just above 0 to 0.0: both refused."""
+        with pytest.raises(ValueError, match=r"b must be in \(0, 1\]"):
+            fixed_b_critical_value(Fraction(2**60 + 1, 2**60))
+        with pytest.raises(ValueError, match="rounds to 0.0"):
+            fixed_b_critical_value(Fraction(1, 10**400))
+        assert fixed_b_critical_value(Fraction(1, 10)) == fixed_b_critical_value(0.1)
+
+    @pytest.mark.parametrize("point", sorted(_KV_TABLE))
+    def test_every_entry_of_the_table(self, point: float) -> None:
+        for k, value in enumerate(_KV_TABLE[point], start=1):
+            computed = fixed_b_critical_value(0.02 * k, alpha=1 - point, alternative="greater")
+            assert computed == pytest.approx(value, abs=1e-12), (point, 0.02 * k)
+
+    @pytest.mark.parametrize("width", [np.float16, np.float32, np.float64])
+    def test_levels_in_narrower_floats(self, width: type) -> None:
+        for two_sided, one_sided in ((0.20, 0.10), (0.10, 0.05), (0.05, 0.025), (0.02, 0.01)):
+            expected = fixed_b_critical_value(0.3, alpha=one_sided, alternative="greater")
+            assert fixed_b_critical_value(0.3, alpha=width(two_sided)) == expected
+            assert fixed_b_critical_value(0.3, alpha=width(one_sided), alternative="less") == (
+                expected
+            )
+        with pytest.raises(ValueError, match="has no column"):
+            fixed_b_critical_value(0.3, alpha=np.float32(0.051))
 
     @pytest.mark.parametrize("b", [True, "0.1", None])
     def test_b_of_another_type_raises(self, b: object) -> None:
@@ -833,8 +896,18 @@ class TestFixedBCriticalValues:
             fixed_b_critical_value(0.1, alpha=0.03)
         with pytest.raises(ValueError, match="0.10, 0.05, 0.025, 0.01"):
             fixed_b_critical_value(0.1, alpha=0.2, alternative="greater")
+        with pytest.raises(ValueError, match="has no column"):
+            fixed_b_critical_value(0.1, alpha=10**400)
         with pytest.raises(TypeError, match="alpha must be a real number"):
             fixed_b_critical_value(0.1, alpha=True)
+        assert fixed_b_critical_value(0.1, alpha=Fraction(1, 20)) == fixed_b_critical_value(0.1)
+
+    @pytest.mark.parametrize("value", [np.timedelta64(1, "ns"), np.bool_(True)])
+    def test_a_duration_or_boolean_is_no_number(self, value: object) -> None:
+        with pytest.raises(TypeError, match="b must be a real number"):
+            fixed_b_critical_value(value)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="alpha must be a real number"):
+            fixed_b_critical_value(0.1, alpha=value)  # type: ignore[arg-type]
 
 
 class TestHACResultFixedB:
@@ -871,6 +944,22 @@ class TestHACResultFixedB:
         with pytest.raises(ValueError, match="prewhitened"):
             newey_west_se(e, prewhiten=True).fixed_b_critical_value()
 
+    def test_a_bandwidth_beyond_the_sample_names_both(self) -> None:
+        result = HACResult(
+            se=0.1,
+            variance=0.01,
+            long_run_variance=0.5,
+            covariance=None,
+            bandwidth=100,
+            kernel="bartlett",
+            n_samples=50,
+            effective_dof=-50.0,
+            prewhitened=False,
+            ar_coef=None,
+        )
+        with pytest.raises(ValueError, match="bandwidth \\+ 1 = 101 exceeds n_samples = 50"):
+            result.fixed_b_critical_value()
+
 
 class TestLLSWRules:
     """The rules of Lazarus, Lewis, Stock and Watson (2018), exactly in integers."""
@@ -900,6 +989,28 @@ class TestLLSWRules:
         scores = np.random.default_rng(61).standard_normal((300, 2))
         expected = long_run_covariance(scores, bandwidth=_llsw_truncation(300) - 1)
         np.testing.assert_array_equal(long_run_covariance(scores, bandwidth="llsw"), expected)
+
+    @pytest.mark.parametrize("kernel", ["parzen", "quadratic_spectral"])
+    def test_the_rule_is_for_the_bartlett_kernel(self, kernel: str) -> None:
+        e = np.random.default_rng(62).standard_normal(100)
+        with pytest.raises(ValueError, match="for the Bartlett kernel"):
+            optimal_bandwidth(e, method="llsw", kernel=kernel)
+        with pytest.raises(ValueError, match="for the Bartlett kernel"):
+            optimal_bandwidth([1.0], method="llsw", kernel=kernel)  # checked for any length
+        with pytest.raises(ValueError, match="for the Bartlett kernel"):
+            newey_west_se(e, bandwidth="llsw", kernel=kernel)
+        with pytest.raises(ValueError, match="for the Bartlett kernel"):
+            long_run_covariance(np.column_stack([e, e**2]), bandwidth="llsw", kernel=kernel)
+
+    def test_the_rule_does_not_apply_with_prewhitening(self) -> None:
+        rng = np.random.default_rng(63)
+        e = rng.standard_normal(100)
+        with pytest.raises(ValueError, match="prewhiten=True"):
+            newey_west_se(e, bandwidth="llsw", prewhiten=True)
+        with pytest.raises(ValueError, match="prewhiten=True"):
+            newey_west_covariance(
+                e, rng.standard_normal((100, 2)), bandwidth="llsw", prewhiten=True
+            )
 
 
 class TestEWC:
@@ -989,6 +1100,99 @@ class TestEWC:
         with pytest.raises(ValueError, match="nu must be 'llsw' or an integer"):
             ewc_se(np.random.default_rng(71).standard_normal(50), nu=nu)  # type: ignore[arg-type]
 
+    def test_a_nearly_collinear_design(self) -> None:
+        """
+        The sandwich comes from QR, not from inverting X'X (review of #56, C1 and G1).
+
+        X1 = [1 + d z, 1] and X2 = [d z, 1] = X1 M with M = [[1, 0], [-1, 1]] span the same
+        space, so V1 = M V2 M'. At cond(X1) = 3.3e7 the QR form agrees with M V2 M' to 1.2e-8
+        of its norm, about cond * eps; through X'X the agreement was 1.6e-2, about
+        cond**2 * eps. The variance of the sum of X1's coefficients, X2's intercept, can be
+        no more exact than the rounding of V1's entries of order 1e12 allows, and it is
+        not negative.
+        """
+        z = np.repeat([-1.0, 1.0], 10)
+        x1 = np.column_stack([1 + 6e-8 * z, np.ones(20)])
+        x2 = np.column_stack([6e-8 * z, np.ones(20)])
+        residuals = np.array([1.0, -1.0] * 5 + [2.0, -2.0] * 5)
+        v1 = ewc_se(residuals, x1).covariance
+        v2 = ewc_se(residuals, x2).covariance
+        assert v1 is not None and v2 is not None
+        m = np.array([[1.0, 0.0], [-1.0, 1.0]])
+        target = m @ v2 @ m.T
+        assert np.linalg.norm(v1 - target, 2) <= 1e-6 * np.linalg.norm(target, 2)
+        contrast = np.array([1.0, 1.0]) @ v1 @ np.array([1.0, 1.0])
+        assert contrast >= 0
+        assert abs(contrast - v2[1, 1]) <= 1e-14 * np.abs(v1).max()
+        assert np.linalg.eigvalsh(v1)[0] >= 0
+
+    def test_reparameterization(self) -> None:
+        """V(X A) = A^-1 V(X) A^-T: the sandwich follows a change of coordinates."""
+        rng = np.random.default_rng(74)
+        x = np.column_stack([rng.standard_normal((60, 2)), np.ones(60)])
+        y = x @ np.array([1.0, -0.5, 0.2]) + rng.standard_normal(60)
+        residuals = y - x @ np.linalg.lstsq(x, y, rcond=None)[0]
+        a = np.array([[2.0, 0.3, 0.0], [0.1, 1.0, 0.0], [1.0, -1.0, 3.0]])
+        v = ewc_se(residuals, x, nu=9).covariance
+        v_a = ewc_se(residuals, x @ a, nu=9).covariance
+        assert v is not None and v_a is not None
+        inverse = np.linalg.inv(a)
+        np.testing.assert_allclose(v_a, inverse @ v @ inverse.T, rtol=1e-10, atol=1e-14)
+
+    @pytest.mark.parametrize("scale", [1e-90, 1e90])
+    def test_a_joint_rescaling_changes_nothing(self, scale: float) -> None:
+        """Residuals and design in other units: the coefficient's SE is the same (C2)."""
+        residuals = np.array([1.0, -1.0, 2.0, -2.0])
+        expected = ewc_se(residuals, np.ones(4), nu=2).se
+        rescaled = ewc_se(scale * residuals, scale * np.ones(4), nu=2).se
+        assert rescaled == pytest.approx(expected, rel=1e-12)
+        assert expected > 0
+
+    def test_a_small_series_keeps_its_standard_error(self) -> None:
+        """The projections are scaled before squaring: se survives where se**2 underflows."""
+        y = np.random.default_rng(75).standard_normal(50)
+        small = ewc_se(1e-170 * y)
+        assert small.se > 0
+        assert small.se == pytest.approx(1e-170 * ewc_se(y).se, rel=1e-12, abs=0)
+
+    def test_overflow_raises_with_its_cause(self) -> None:
+        with pytest.raises(ValueError, match="overflows float64"):
+            ewc_se(np.array([1e200, -1e200] * 10))
+        with pytest.raises(ValueError, match="overflows float64"):
+            ewc_se(np.array([1e100, -1e100] * 10), 1e-100 * np.arange(1.0, 21.0))
+
+    @pytest.mark.parametrize("n", [5, 13, 64, 101])
+    @pytest.mark.parametrize("value", [0.1, 1 / 3, 7.7])
+    def test_a_constant_series_has_standard_error_zero(self, n: int, value: float) -> None:
+        """Not the rounding of its mean (C4): 0.1 thirteen times gave 5.2e-34."""
+        result = ewc_se(np.full(n, value), nu=1)
+        assert (result.se, result.variance, result.long_run_variance) == (0.0, 0.0, 0.0)
+
+    def test_all_cosines_give_the_sample_variance(self) -> None:
+        """With nu = n - 1 the cosines span every direction but the constant."""
+        y = np.random.default_rng(76).standard_normal(50) + 3.0
+        omega = ewc_se(y, nu=49).long_run_variance
+        assert omega == pytest.approx(float(np.var(y, ddof=1)), rel=1e-12)
+
+    def test_fewer_cosines_than_coefficients(self) -> None:
+        """The covariance has rank at most nu; the leading variance is still a variance."""
+        rng = np.random.default_rng(77)
+        x = np.column_stack([rng.standard_normal((40, 3)), np.ones(40)])
+        result = ewc_se(rng.standard_normal(40), x, nu=2)
+        assert result.covariance is not None
+        assert np.linalg.matrix_rank(result.covariance) <= 2
+        assert np.all(np.diag(result.covariance) >= 0)
+        assert result.se > 0
+
+    def test_regression_result_serializes_and_is_read_only(self) -> None:
+        rng = np.random.default_rng(78)
+        result = ewc_se(rng.standard_normal(30), rng.standard_normal((30, 2)), nu=4)
+        payload = json.loads(json.dumps(result.to_dict()))
+        assert payload["nu"] == 4 and len(payload["covariance"]) == 2
+        assert result.covariance is not None
+        with pytest.raises(ValueError, match="read-only"):
+            result.covariance[0, 0] = 1.0
+
     def test_llsw_needs_four_observations(self) -> None:
         with pytest.raises(ValueError, match="needs n >= 4"):
             ewc_se([1.0, 2.0, 4.0])
@@ -1012,6 +1216,8 @@ class TestEWC:
             ewc_se(e, np.ones((40, 1, 1)))
         with pytest.raises(ValueError, match="n >= k"):
             ewc_se(e[:3], np.eye(3)[:, :3].repeat(1, axis=0)[:3] @ np.ones((3, 4)), nu=1)
+        with pytest.raises(ValueError, match="at least one column"):
+            ewc_se(e, np.empty((40, 0)))
 
 
 class TestEWCResult:
@@ -1035,10 +1241,29 @@ class TestEWCResult:
         assert result.p_value(-statistic) == pytest.approx(2 * greater, rel=1e-14)
         assert result.p_value(float("inf")) == 0.0
 
-    @pytest.mark.parametrize("alpha", [0.0, 1.0, 1.5, float("nan")])
+    @pytest.mark.parametrize("alpha", [0.0, 1.0, 1.5, -0.1, 10**400])
     def test_alpha_outside_the_unit_interval_raises(self, alpha: float) -> None:
         with pytest.raises(ValueError, match=r"alpha must be in \(0, 1\)"):
             self._result().critical_value(alpha)
+
+    @pytest.mark.parametrize("alternative", ["greater", "less"])
+    @pytest.mark.parametrize("alpha", [0.5, 0.7])
+    def test_one_sided_alpha_is_below_one_half(self, alternative: str, alpha: float) -> None:
+        """c > 0 as documented: at alpha >= 0.5 a one-sided quantile is not positive."""
+        with pytest.raises(ValueError, match=r"alpha must be in \(0, 0.5\)"):
+            self._result().critical_value(alpha, alternative)  # type: ignore[arg-type]
+        assert self._result().critical_value(alpha) > 0  # two-sided: the tail is alpha / 2
+
+    def test_an_alpha_too_small_for_a_float_quantile_raises(self) -> None:
+        with pytest.raises(ValueError, match="too small"):
+            self._result().critical_value(5e-324)  # its half rounds to zero
+        result = ewc_se(np.arange(21.0))  # nu = 3
+        try:
+            critical = result.critical_value(1e-300)
+        except ValueError as error:  # SciPy's quantile far in the tail may not be finite
+            assert "too small" in str(error)
+        else:
+            assert math.isfinite(critical) and critical > 0
 
     def test_arguments_of_another_type_raise(self) -> None:
         result = self._result()
@@ -1046,8 +1271,16 @@ class TestEWCResult:
             result.critical_value(True)
         with pytest.raises(TypeError, match="statistic must be a real number"):
             result.p_value("1.0")  # type: ignore[arg-type]
-        with pytest.raises(ValueError, match="NaN"):
+        with pytest.raises(TypeError, match="statistic must be a real number"):
+            result.p_value(np.timedelta64(2, "s"))  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="alpha must be a real number"):
+            result.critical_value(np.timedelta64(1, "ns"))  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="statistic must be a number, got nan"):
             result.p_value(float("nan"))
+        with pytest.raises(ValueError, match="alpha must be a number, got nan"):
+            result.critical_value(float("nan"))
+        assert result.p_value(10**400) == 0.0
+        assert result.p_value(Fraction(3, 2)) == result.p_value(1.5)
 
     def test_post_init_guards(self) -> None:
         kwargs: dict = {
@@ -1076,7 +1309,84 @@ class TestEWCResult:
             EWCResult(**{**regression, "covariance": np.ones((2, 3))})
         with pytest.raises(ValueError, match="non-finite"):
             EWCResult(**{**regression, "covariance": np.array([[1.0, np.nan], [np.nan, 1.0]])})
+        with pytest.raises(ValueError, match="nonempty"):
+            EWCResult(**{**regression, "covariance": np.empty((0, 0))})
+        with pytest.raises(ValueError, match="real numbers"):
+            EWCResult(**{**regression, "covariance": np.array([[0.01 + 1j]])})
+        with pytest.raises(ValueError, match="negative diagonal"):
+            EWCResult(**{**regression, "covariance": np.array([[0.01, 0.0], [0.0, -1.0]])})
+        with pytest.raises(ValueError, match="must be covariance"):
+            EWCResult(**{**regression, "covariance": np.array([[0.02]])})
+        for name, value in (("nu", True), ("nu", 1.5), ("n_samples", float("inf"))):
+            with pytest.raises(TypeError, match=f"{name} must be an integer"):
+                EWCResult(**{**kwargs, name: value})
+        result = EWCResult(**{**kwargs, "nu": np.int64(13), "n_samples": np.int32(100)})
+        assert type(result.nu) is int and type(result.n_samples) is int
+
+    def test_covariance_is_a_read_only_copy(self) -> None:
+        given = np.array([[0.01, 0.0], [0.0, 0.02]])
+        result = EWCResult(
+            se=0.1, variance=0.01, long_run_variance=None, covariance=given, nu=13, n_samples=100
+        )
+        given[0, 0] = 5.0
+        assert result.covariance is not None
+        assert result.covariance[0, 0] == 0.01
+        assert not result.covariance.flags.writeable
 
     def test_frozen(self) -> None:
         with pytest.raises(FrozenInstanceError):
             self._result().nu = 3  # type: ignore[misc]
+
+
+class TestInputsAreRealNumbers:
+    """Every array of the HAC module is checked before conversion (review of #56, C5, C6)."""
+
+    _MASKED = np.ma.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], mask=[1, 0, 0, 0, 0, 0])
+
+    def test_masked_arrays_are_refused(self) -> None:
+        """
+        The value under a mask was used: in 2.5.0, newey_west_se gave 0.7483 and 173.6087 for
+        two arrays that both print as [-- 2.0 3.0 4.0 5.0].
+        """
+        x = np.column_stack([np.arange(6.0), np.ones(6)])
+        calls = [
+            lambda: newey_west_se(self._MASKED),
+            lambda: long_run_covariance(self._MASKED),
+            lambda: newey_west_covariance(np.arange(6.0), np.ma.array(x)),
+            lambda: ewc_se(self._MASKED, nu=2),
+            lambda: ewc_se(np.arange(6.0), np.ma.array(x), nu=2),
+        ]
+        for call in calls:
+            with pytest.raises(ValueError, match="masked array"):
+                call()
+
+    @pytest.mark.parametrize(
+        "values",
+        [
+            np.array(["NaT", "NaT", "2001-01-01", "2001-01-01"], dtype="datetime64[D]"),
+            np.array([1, 2, 3, 4], dtype="timedelta64[s]"),
+            np.array(["1.0", "2.0", "3.0", "4.0"]),
+        ],
+        ids=["datetime-with-NaT", "timedelta", "strings"],
+    )
+    def test_dates_durations_and_strings_are_refused(self, values: np.ndarray) -> None:
+        with pytest.raises(ValueError, match="expected real numbers"):
+            ewc_se([1.0, -1.0, 2.0, -2.0], values, nu=1)
+        with pytest.raises(ValueError, match="expected real numbers"):
+            newey_west_se(values)
+        with pytest.raises(ValueError, match="expected real numbers"):
+            newey_west_covariance([1.0, -1.0, 2.0, -2.0], values)
+
+    def test_object_arrays(self) -> None:
+        reals = np.array([1.0, 2, 3.5, True, 5.0], dtype=object)
+        assert newey_west_se(reals).se == newey_west_se(reals.astype(float)).se
+        with pytest.raises(ValueError, match="complex"):
+            ewc_se(np.array([1.0, 2.0, np.complex128(3 + 1j), 4.0], dtype=object), nu=1)
+        with pytest.raises(ValueError, match="holds a NoneType"):
+            newey_west_se(np.array([1.0, None, 3.0], dtype=object))
+
+    def test_booleans_are_numbers(self) -> None:
+        dummy = np.array([True, False] * 10)
+        rng = np.random.default_rng(79)
+        result = ewc_se(rng.standard_normal(20), np.column_stack([dummy, np.ones(20)]), nu=3)
+        assert result.se > 0

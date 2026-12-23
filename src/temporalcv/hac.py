@@ -108,6 +108,7 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 from scipy import stats
 from scipy.fft import dct
+from scipy.linalg import solve_triangular
 
 from temporalcv._integer import floor_cuberoot
 from temporalcv._serialization import result_to_dict
@@ -242,10 +243,22 @@ class HACResult:
 
         Raises
         ------
+        TypeError
+            If ``alpha`` is not a real number, or is a boolean or a duration.
         ValueError
             If the kernel is not ``"bartlett"``, if the series was prewhitened
-            (the table is for the Bartlett kernel on the series itself), or for
-            an ``alpha`` the table has no column for.
+            (the table is for the Bartlett kernel on the series itself), if
+            ``bandwidth + 1`` exceeds ``n_samples``, for an ``alpha`` the table
+            has no column for, or for an unknown ``alternative``.
+
+        Notes
+        -----
+        The critical value holds for the bandwidth as a fixed fraction of the
+        sample. Kiefer and Vogelsang (2005, section 4.1) also use it at the
+        realized fraction of Andrews' data-dependent bandwidth (``"andrews"``
+        here). With positive serial correlation they find rejection rates closer
+        to the nominal level than with normal critical values; with negative
+        serial correlation the test tends to under-reject.
 
         Examples
         --------
@@ -263,6 +276,11 @@ class HACResult:
             raise ValueError(
                 "fixed-b critical values are for the Bartlett kernel on the series itself; "
                 "this result was prewhitened"
+            )
+        if self.bandwidth + 1 > self.n_samples:
+            raise ValueError(
+                f"bandwidth + 1 = {self.bandwidth + 1} exceeds n_samples = {self.n_samples}: "
+                "the bandwidth is no fraction of the sample"
             )
         return fixed_b_critical_value(
             (self.bandwidth + 1) / self.n_samples, alpha=alpha, alternative=alternative
@@ -492,9 +510,115 @@ _KIEFER_VOGELSANG_BARTLETT: dict[float, tuple[float, ...]] = {
 }
 
 
+def _read_only(values: tuple[float, ...]) -> np.ndarray:
+    """
+    Return ``values`` as a float64 array that cannot be written.
+
+    Parameters
+    ----------
+    values : tuple of float
+        The values.
+
+    Returns
+    -------
+    np.ndarray
+        A read-only array.
+
+    Examples
+    --------
+    >>> _read_only((0.0, 1.0)).flags.writeable
+    False
+    """
+    array = np.array(values, dtype=np.float64)
+    array.flags.writeable = False
+    return array
+
+
+# The interpolation's abscissae and ordinates, built once: b = 0, where the limit is the
+# standard normal, then the table's grid. Read-only, as the table is.
+_FIXED_B_ABSCISSAE = _read_only((0.0, *_FIXED_B_GRID))
+_FIXED_B_CURVES: dict[float, np.ndarray] = {
+    point: _read_only((float(stats.norm.ppf(point)), *row))
+    for point, row in _KIEFER_VOGELSANG_BARTLETT.items()
+}
+
+
+def _shown(value: object) -> str:
+    """
+    Return ``repr(value)``, or the name of its type where Python will not print it.
+
+    An integer of more than 4,300 digits has no ``repr``.
+
+    Parameters
+    ----------
+    value : object
+        The value to show in a message.
+
+    Returns
+    -------
+    str
+        Its ``repr``, at most 60 characters, or ``"a value of type <name>"``.
+
+    Examples
+    --------
+    >>> _shown(0.5), _shown(10**5000)
+    ('0.5', 'a value of type int')
+    """
+    try:
+        text = repr(value)
+    except ValueError:
+        return f"a value of type {type(value).__name__}"
+    return text if len(text) <= 60 else f"a value of type {type(value).__name__}"
+
+
+def _exact_real(value: object, name: str) -> Any:
+    """
+    Return a real number to compare exactly, after checking its type and that it is a number.
+
+    A NumPy float of 64 bits or fewer is returned as the Python float that holds it exactly;
+    any other real number is returned as itself, so that a bound is compared before the
+    number is rounded to a float, as in :func:`temporalcv._validation.checked_threshold`.
+
+    Parameters
+    ----------
+    value : object
+        The value given: ``int``, ``float``, ``fractions.Fraction`` or a NumPy number, but
+        not a boolean or a ``numpy.timedelta64``.
+    name : str
+        Its name, for the messages.
+
+    Returns
+    -------
+    Any
+        The number, ready for exact comparisons.
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is not a real number, or is a boolean or a duration.
+    ValueError
+        If ``value`` is NaN.
+
+    Examples
+    --------
+    >>> _exact_real(np.float32(0.5), "b")
+    0.5
+    """
+    # numpy.timedelta64 is a numpy.signedinteger, and so a numbers.Real, but a duration.
+    if isinstance(value, (bool, np.bool_, np.timedelta64)) or not isinstance(value, numbers.Real):
+        raise TypeError(f"{name} must be a real number, got {type(value).__name__}")
+    if isinstance(value, np.floating) and np.finfo(value.dtype).bits <= 64:
+        value = float(value)
+    if value != value:
+        raise ValueError(f"{name} must be a number, got nan")
+    return value
+
+
 def _real_in_unit_interval(value: object, name: str) -> float:
     """
     Return a real number in (0, 1] as a float, or raise.
+
+    The bounds are compared on the number itself, before it is rounded to a float.
 
     Parameters
     ----------
@@ -511,20 +635,21 @@ def _real_in_unit_interval(value: object, name: str) -> float:
     Raises
     ------
     TypeError
-        If ``value`` is a boolean or not a real number.
+        If ``value`` is not a real number, or is a boolean or a duration.
     ValueError
-        If it is not finite or not in (0, 1].
+        If it is NaN, not in (0, 1], or a positive number that rounds to 0.0.
 
     Examples
     --------
     >>> _real_in_unit_interval(0.5, "b")
     0.5
     """
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
-        raise TypeError(f"{name} must be a real number, got {value!r}")
-    number = float(value)
-    if not (math.isfinite(number) and 0 < number <= 1):
-        raise ValueError(f"{name} must be in (0, 1], got {value!r}")
+    exact = _exact_real(value, name)
+    if not 0 < exact <= 1:
+        raise ValueError(f"{name} must be in (0, 1], got {_shown(value)}")
+    number = float(exact)
+    if number == 0.0:
+        raise ValueError(f"{name} must be in (0, 1], got a positive value that rounds to 0.0")
     return number
 
 
@@ -547,26 +672,37 @@ def _table_point(alpha: object, alternative: str) -> float:
     Raises
     ------
     TypeError
-        If ``alpha`` is a boolean or not a real number.
+        If ``alpha`` is not a real number, or is a boolean or a duration.
     ValueError
         If the table has no column for ``alpha``.
 
+    Notes
+    -----
+    A level matches a column to within 1e-12, or to within four rounding units of the
+    caller's float where that float is narrower: ``np.float32(0.05)`` is 0.05. The
+    columns are 0.015 or more apart, so no tolerance here confuses two of them.
+
     Examples
     --------
-    >>> _table_point(0.05, "two-sided"), _table_point(0.05, "greater")
+    >>> _table_point(0.05, "two-sided"), _table_point(np.float32(0.05), "greater")
     (0.975, 0.95)
     """
-    if isinstance(alpha, (bool, np.bool_)) or not isinstance(alpha, numbers.Real):
-        raise TypeError(f"alpha must be a real number, got {alpha!r}")
-    tail = float(alpha) / 2 if alternative == "two-sided" else float(alpha)
-    for point in _KIEFER_VOGELSANG_BARTLETT:
-        if math.isclose(1 - point, tail, rel_tol=0, abs_tol=1e-12):
-            return point
+    tolerance = 1e-12
+    if isinstance(alpha, np.floating):
+        tolerance = max(tolerance, 4.0 * float(np.finfo(alpha.dtype).eps))
+    exact = _exact_real(alpha, "alpha")
     levels = "0.20, 0.10, 0.05, 0.02" if alternative == "two-sided" else "0.10, 0.05, 0.025, 0.01"
-    raise ValueError(
-        f"alpha={alpha!r} has no column in Kiefer and Vogelsang's table: for a {alternative} "
-        f"test it must be one of {levels}"
+    message = (
+        f"alpha={_shown(alpha)} has no column in Kiefer and Vogelsang's table: for a "
+        f"{alternative} test it must be one of {levels}"
     )
+    if not 0 < exact < 1:
+        raise ValueError(message)
+    tail = float(exact) / 2 if alternative == "two-sided" else float(exact)
+    for point in _KIEFER_VOGELSANG_BARTLETT:
+        if abs((1 - point) - tail) <= tolerance:
+            return point
+    raise ValueError(message)
 
 
 def fixed_b_critical_value(
@@ -609,7 +745,7 @@ def fixed_b_critical_value(
     Raises
     ------
     TypeError
-        If ``b`` or ``alpha`` is a boolean or not a real number.
+        If ``b`` or ``alpha`` is not a real number, or is a boolean or a duration.
     ValueError
         If ``b`` is not in (0, 1], if the table has no column for ``alpha``, or if
         ``alternative`` is unknown.
@@ -622,6 +758,11 @@ def fixed_b_critical_value(
     analytical. A reproduction with this library's estimator and 100,000 draws
     (``docs/audits/evidence_2.6.0/har/fixed_b_table.py``) agrees with every entry within
     2.02 standard errors, and with the analytical column within 0.01.
+
+    The limit assumes stationary scores and, in a regression, regressors whose sample second
+    moments settle, as in the model of Lazarus et al. (2018, equation (1)). A deterministic
+    trend among the regressors changes the limit, and these critical values do not apply
+    to it.
 
     References
     ----------
@@ -643,9 +784,7 @@ def fixed_b_critical_value(
     check_option("alternative", alternative, ("two-sided", "less", "greater"))
     fraction = _real_in_unit_interval(b, "b")
     point = _table_point(alpha, alternative)
-    grid = (0.0, *_FIXED_B_GRID)
-    values = (float(stats.norm.ppf(point)), *_KIEFER_VOGELSANG_BARTLETT[point])
-    return float(np.interp(fraction, grid, values))
+    return float(np.interp(fraction, _FIXED_B_ABSCISSAE, _FIXED_B_CURVES[point]))
 
 
 def _llsw_truncation(n: int) -> int:
@@ -855,16 +994,73 @@ def _get_kernel(kernel: str) -> Callable[[int, int], float]:
 # ---------------------------------------------------------------------------
 
 
-def _as_series(x: ArrayLike, name: str) -> np.ndarray:
-    """Normalize to a finite 1-D float series; refuse None/complex/matrix."""
-    if x is None:
-        raise ValueError(f"{name} is None — expected a 1-D numeric series")
-    raw = np.asarray(x)
-    if np.iscomplexobj(raw):
+def _real_array(values: object, name: str) -> np.ndarray:
+    """
+    Return ``values`` as a float64 array, after checking that it holds real numbers.
+
+    ``np.asarray(values, dtype=float)`` alone would take the value under a mask, turn a
+    missing date (NaT) into a finite number, parse strings, and drop the imaginary part of
+    a NumPy complex number held in an object array. Each of those is refused here.
+
+    Parameters
+    ----------
+    values : object
+        Array-like of booleans, integers or floats; an object array of real numbers.
+    name : str
+        Its name, for the messages.
+
+    Returns
+    -------
+    np.ndarray
+        ``values`` as float64, of the same shape.
+
+    Raises
+    ------
+    ValueError
+        If ``values`` is None or a masked array, holds a complex number, or holds anything
+        but real numbers: a date, a duration, a string or another object.
+
+    Examples
+    --------
+    >>> _real_array([1, 2.5, True], "x")
+    array([1. , 2.5, 1. ])
+    >>> _real_array(np.array(["2001-01-01"], dtype="datetime64[D]"), "X")
+    Traceback (most recent call last):
+        ...
+    ValueError: X has dtype datetime64[D]; expected real numbers (a date, a duration or a string is not one)
+    """
+    if values is None:
+        raise ValueError(f"{name} is None — expected numbers")
+    if np.ma.isMaskedArray(values):
         raise ValueError(
-            f"{name} has complex dtype {raw.dtype} — refusing to silently discard imaginary parts"
+            f"{name} is a masked array: a masked entry is not an observation, and converting it "
+            "would use the value under the mask. Pass the observations, aligned and complete"
         )
-    arr = np.asarray(raw, dtype=float)
+    raw = np.asarray(values)
+    complex_message = (
+        f"{name} has complex values (dtype {raw.dtype}) — refusing to silently discard "
+        "imaginary parts"
+    )
+    if raw.dtype.kind == "c":
+        raise ValueError(complex_message)
+    if raw.dtype.kind == "O":
+        for item in raw.flat:
+            if isinstance(item, numbers.Real) and not isinstance(item, np.timedelta64):
+                continue
+            if isinstance(item, numbers.Complex):
+                raise ValueError(complex_message)
+            raise ValueError(f"{name} holds a {type(item).__name__}; expected real numbers")
+    elif raw.dtype.kind not in "biuf":
+        raise ValueError(
+            f"{name} has dtype {raw.dtype}; expected real numbers (a date, a duration or a "
+            "string is not one)"
+        )
+    return np.asarray(raw, dtype=float)
+
+
+def _as_series(x: ArrayLike, name: str) -> np.ndarray:
+    """Normalize to a finite 1-D float series; refuse None/complex/matrix and non-numbers."""
+    arr = _real_array(x, name)
     if arr.ndim != 1:
         raise ValueError(
             f"{name} must be a 1-D series, got shape {arr.shape} "
@@ -873,6 +1069,37 @@ def _as_series(x: ArrayLike, name: str) -> np.ndarray:
     if not np.all(np.isfinite(arr)):
         raise ValueError(f"{name} contains non-finite values")
     return arr
+
+
+def _refuse_llsw_with_prewhitening(bandwidth: object, prewhiten: bool) -> None:
+    """
+    Raise if ``bandwidth="llsw"`` comes with prewhitening.
+
+    The rule and its fixed-b critical values are for the Bartlett kernel on the series
+    itself; on a whitened series the rule would count one row fewer, and no critical
+    value of the library applies to the recolored estimate.
+
+    Parameters
+    ----------
+    bandwidth : object
+        The bandwidth argument.
+    prewhiten : bool
+        The prewhitening argument.
+
+    Raises
+    ------
+    ValueError
+        If ``bandwidth == "llsw"`` and ``prewhiten`` is true.
+
+    Examples
+    --------
+    >>> _refuse_llsw_with_prewhitening("llsw", False)
+    """
+    if prewhiten and isinstance(bandwidth, str) and bandwidth == "llsw":
+        raise ValueError(
+            "bandwidth='llsw' is for the Bartlett kernel on the series itself, with fixed-b "
+            "critical values; it does not apply with prewhiten=True"
+        )
 
 
 def _resolve_bandwidth(bandwidth: int | str, series: np.ndarray, kernel: KernelName, n: int) -> int:
@@ -928,9 +1155,10 @@ def optimal_bandwidth(
           ``S = ceil(1.3 * T**(1/2))`` of Lazarus, Lewis, Stock and Watson
           (2018, rule (3), rounded up as their footnote 3 says) in this
           library's convention, where lag j has weight
-          ``1 - j / (bandwidth + 1)``. Use it with the Bartlett kernel and
-          fixed-b critical values (:meth:`HACResult.fixed_b_critical_value`):
-          with normal critical values a large bandwidth over-rejects.
+          ``1 - j / (bandwidth + 1)``. It is for the Bartlett kernel (another
+          kernel raises), with fixed-b critical values
+          (:meth:`HACResult.fixed_b_critical_value`): with normal critical
+          values a large bandwidth over-rejects.
     kernel : {"bartlett", "parzen", "quadratic_spectral"}
         Kernel (affects the Andrews constants only).
 
@@ -942,13 +1170,20 @@ def optimal_bandwidth(
     Raises
     ------
     ValueError
-        On unknown method/kernel or non-1-D input. Both names are checked for
-        every input, a series of fewer than 2 observations included.
+        On unknown method/kernel, ``"llsw"`` with a kernel other than
+        ``"bartlett"``, or non-1-D input. Both names are checked for every
+        input, a series of fewer than 2 observations included.
     """
     # Both names are checked for EVERY call: before the short-series return below,
     # and for the methods that do not use the kernel.
     _get_kernel(kernel)
     check_option("method", method, _BANDWIDTH_METHODS)
+    if method == "llsw" and kernel != "bartlett":
+        raise ValueError(
+            "method='llsw' is the rule of Lazarus, Lewis, Stock and Watson (2018) for the "
+            f"Bartlett kernel, to be used with fixed-b critical values; got kernel={kernel!r}. "
+            "For another kernel, pass an integer bandwidth"
+        )
     arr = _as_series(residuals, "residuals")
     n = arr.size
     if n < 2:
@@ -1032,17 +1267,12 @@ def long_run_covariance(
     Raises
     ------
     ValueError
-        On None/complex/non-finite input, ndim > 2, fewer than 2 rows, or
-        ``bandwidth="andrews"`` with ``k > 1``.
+        On None/complex/non-finite input, a masked array, dates, durations or
+        strings, ndim > 2, fewer than 2 rows, ``bandwidth="andrews"`` with
+        ``k > 1``, or ``bandwidth="llsw"`` with a kernel other than
+        ``"bartlett"``.
     """
-    if scores is None:
-        raise ValueError("scores is None — expected a numeric series or matrix")
-    raw = np.asarray(scores)
-    if np.iscomplexobj(raw):
-        raise ValueError(
-            f"scores has complex dtype {raw.dtype} — refusing to silently discard imaginary parts"
-        )
-    u = np.asarray(raw, dtype=float)
+    u = _real_array(scores, "scores")
     if u.ndim == 1:
         u = u.reshape(-1, 1)
     if u.ndim != 2:
@@ -1199,7 +1429,10 @@ def newey_west_se(
     Raises
     ------
     ValueError
-        On invalid inputs, n < 2, or prewhitening with n < 3.
+        On invalid inputs (masked arrays, dates, durations, strings and complex
+        numbers included), n < 2, prewhitening with n < 3, or
+        ``bandwidth="llsw"`` with a kernel other than ``"bartlett"`` or with
+        prewhitening.
 
     Examples
     --------
@@ -1222,6 +1455,7 @@ def newey_west_se(
         return newey_west_covariance(e, X, bandwidth=bandwidth, kernel=kernel, prewhiten=prewhiten)
 
     _get_kernel(kernel)  # an unknown kernel raises before any work
+    _refuse_llsw_with_prewhitening(bandwidth, prewhiten)
     ar_coef: float | None = None
     if prewhiten:
         work, ar_coef = _prewhiten(e)
@@ -1275,9 +1509,10 @@ def newey_west_covariance(
     X : ArrayLike
         Design matrix ``(n, k)`` (a 1-D X is treated as one column).
     bandwidth, kernel, prewhiten
-        As in :func:`newey_west_se`. Prewhitening whitens the RESIDUALS
-        (scalar AR(1)), drops the first row of X to stay aligned, and
-        recolors the covariance by ``1/(1-phi)^2`` — a scalar
+        As in :func:`newey_west_se`, ``"llsw"`` included: it is for the
+        Bartlett kernel without prewhitening. Prewhitening whitens the
+        RESIDUALS (scalar AR(1)), drops the first row of X to stay aligned,
+        and recolors the covariance by ``1/(1-phi)^2`` — a scalar
         simplification of Andrews-Monahan VAR(1) score prewhitening.
 
     Returns
@@ -1290,21 +1525,18 @@ def newey_west_covariance(
     Raises
     ------
     ValueError
-        On invalid inputs, length mismatch, n < max(2, k), singular ``X'X``
-        (rank-deficient design — dml_ts silently used a pseudo-inverse
-        here), or a negative diagonal element (only through rounding,
-        since every kernel's estimate is positive semi-definite in exact
-        arithmetic — dml_ts silently returned NaN).
+        On invalid inputs (masked arrays, dates, durations, strings and
+        complex numbers included), length mismatch, n < max(2, k), singular
+        ``X'X`` (rank-deficient design — dml_ts silently used a pseudo-inverse
+        here), ``bandwidth="llsw"`` with another kernel or with prewhitening,
+        or a negative diagonal element (only through rounding, since every
+        kernel's estimate is positive semi-definite in exact arithmetic —
+        dml_ts silently returned NaN).
     """
     e = _as_series(residuals, "residuals")
     if X is None:
         raise ValueError("X is None — use newey_west_se(residuals) for the mean-mode SE")
-    raw_x = np.asarray(X)
-    if np.iscomplexobj(raw_x):
-        raise ValueError(
-            f"X has complex dtype {raw_x.dtype} — refusing to silently discard imaginary parts"
-        )
-    x = np.asarray(raw_x, dtype=float)
+    x = _real_array(X, "X")
     if x.ndim == 1:
         x = x.reshape(-1, 1)
     if x.ndim != 2:
@@ -1312,6 +1544,7 @@ def newey_west_covariance(
     if not np.all(np.isfinite(x)):
         raise ValueError("X contains non-finite values")
 
+    _refuse_llsw_with_prewhitening(bandwidth, prewhiten)
     n_original = e.size
     if e.size != x.shape[0]:
         raise ValueError(f"residuals length ({e.size}) != X rows ({x.shape[0]})")
@@ -1409,8 +1642,8 @@ class EWCResult:
         The EWC long-run variance (mean mode); ``variance * n_samples``.
         ``None`` in regression mode.
     covariance : np.ndarray | None
-        The ``(k, k)`` sandwich covariance (regression mode); ``None`` in mean
-        mode.
+        The ``(k, k)`` sandwich covariance (regression mode), a read-only copy;
+        ``None`` in mean mode. Its rank is at most ``nu``.
     nu : int
         The number of cosines, which is the degrees of freedom of the t-statistic's
         fixed-b distribution.
@@ -1428,6 +1661,13 @@ class EWCResult:
     n_samples: int
 
     def __post_init__(self) -> None:
+        for name in ("nu", "n_samples"):
+            count = getattr(self, name)
+            if isinstance(count, (bool, np.bool_, np.timedelta64)) or not isinstance(
+                count, (int, np.integer)
+            ):
+                raise TypeError(f"{name} must be an integer, got {type(count).__name__}")
+            object.__setattr__(self, name, int(count))
         if not math.isfinite(self.se) or self.se < 0:
             raise ValueError(f"se must be finite and >= 0, got {self.se}")
         if not math.isfinite(self.variance) or self.variance < 0:
@@ -1445,11 +1685,44 @@ class EWCResult:
                 f"long_run_variance must be finite and >= 0, got {self.long_run_variance}"
             )
         if self.covariance is not None:
-            cov = self.covariance
-            if cov.ndim != 2 or cov.shape[0] != cov.shape[1]:
-                raise ValueError(f"covariance must be square 2-D, got shape {cov.shape}")
-            if not np.all(np.isfinite(cov)):
-                raise ValueError("covariance contains non-finite entries")
+            object.__setattr__(self, "covariance", self._checked_covariance(self.covariance))
+
+    def _checked_covariance(self, covariance: object) -> np.ndarray:
+        """
+        Return a read-only float64 copy of a valid covariance, or raise.
+
+        Parameters
+        ----------
+        covariance : object
+            The covariance given.
+
+        Returns
+        -------
+        np.ndarray
+            A read-only copy, so that no one changes it behind ``se`` and ``variance``.
+
+        Raises
+        ------
+        ValueError
+            If it is not a nonempty square matrix of real, finite numbers with a
+            nonnegative diagonal whose first entry is ``variance``.
+        """
+        cov = np.asarray(covariance)
+        if cov.dtype.kind not in "biuf":
+            raise ValueError(f"covariance must hold real numbers, got dtype {cov.dtype}")
+        if cov.ndim != 2 or cov.shape[0] != cov.shape[1] or cov.shape[0] == 0:
+            raise ValueError(f"covariance must be square 2-D and nonempty, got shape {cov.shape}")
+        frozen = np.array(cov, dtype=np.float64)
+        if not np.all(np.isfinite(frozen)):
+            raise ValueError("covariance contains non-finite entries")
+        if np.any(np.diag(frozen) < 0):
+            raise ValueError("covariance has a negative diagonal entry")
+        if not math.isclose(float(frozen[0, 0]), self.variance, rel_tol=1e-9, abs_tol=0.0):
+            raise ValueError(
+                f"variance ({self.variance}) must be covariance[0, 0] ({frozen[0, 0]})"
+            )
+        frozen.flags.writeable = False
+        return frozen
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable mapping of this EWC result."""
@@ -1462,7 +1735,8 @@ class EWCResult:
         Parameters
         ----------
         alpha : float, default 0.05
-            Level of the test, in (0, 1).
+            Level of the test: in (0, 1) for a two-sided test, in (0, 0.5) for a
+            one-sided one.
         alternative : {"two-sided", "less", "greater"}, default "two-sided"
             The alternative of the test.
 
@@ -1475,9 +1749,10 @@ class EWCResult:
         Raises
         ------
         TypeError
-            If ``alpha`` is a boolean or not a real number.
+            If ``alpha`` is not a real number, or is a boolean or a duration.
         ValueError
-            If ``alpha`` is not in (0, 1) or ``alternative`` is unknown.
+            If ``alpha`` is outside its range, so small that the quantile is not a
+            finite positive float, or ``alternative`` is unknown.
 
         Examples
         --------
@@ -1487,13 +1762,21 @@ class EWCResult:
         (13, 2.1604)
         """
         check_option("alternative", alternative, ("two-sided", "less", "greater"))
-        if isinstance(alpha, (bool, np.bool_)) or not isinstance(alpha, numbers.Real):
-            raise TypeError(f"alpha must be a real number, got {alpha!r}")
-        level = float(alpha)
-        if not 0 < level < 1:
-            raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+        exact = _exact_real(alpha, "alpha")
+        upper = 1 if alternative == "two-sided" else 0.5
+        if not 0 < exact < upper:
+            raise ValueError(
+                f"alpha must be in (0, {upper}) for a {alternative} test, got {_shown(alpha)}"
+            )
+        level = float(exact)
         tail = level / 2 if alternative == "two-sided" else level
-        return float(stats.t.isf(tail, self.nu))
+        critical = float(stats.t.isf(tail, self.nu)) if tail > 0 else math.inf
+        if not (math.isfinite(critical) and critical > 0):
+            raise ValueError(
+                f"alpha={_shown(alpha)} is too small: the quantile of t({self.nu}) at "
+                f"{tail!r} is not a finite positive float (got {critical})"
+            )
+        return critical
 
     def p_value(self, statistic: float, alternative: Alternative = "two-sided") -> float:
         """
@@ -1514,7 +1797,7 @@ class EWCResult:
         Raises
         ------
         TypeError
-            If ``statistic`` is a boolean or not a real number.
+            If ``statistic`` is not a real number, or is a boolean or a duration.
         ValueError
             If ``statistic`` is NaN or ``alternative`` is unknown.
 
@@ -1526,11 +1809,11 @@ class EWCResult:
         0.05
         """
         check_option("alternative", alternative, ("two-sided", "less", "greater"))
-        if isinstance(statistic, (bool, np.bool_)) or not isinstance(statistic, numbers.Real):
-            raise TypeError(f"statistic must be a real number, got {statistic!r}")
-        value = float(statistic)
-        if math.isnan(value):
-            raise ValueError("statistic is NaN")
+        exact = _exact_real(statistic, "statistic")
+        try:
+            value = float(exact)
+        except OverflowError:  # an integer beyond the largest float
+            value = math.inf if exact > 0 else -math.inf
         if alternative == "two-sided":
             return float(min(1.0, 2 * stats.t.sf(abs(value), self.nu)))
         if alternative == "greater":
@@ -1587,7 +1870,7 @@ def _ewc_design(X: ArrayLike, n: int) -> np.ndarray:
     Parameters
     ----------
     X : ArrayLike
-        The design, ``(n, k)``; a 1-D X is one column.
+        The design, ``(n, k)`` with ``k >= 1``; a 1-D X is one column.
     n : int
         The number of residuals.
 
@@ -1599,23 +1882,21 @@ def _ewc_design(X: ArrayLike, n: int) -> np.ndarray:
     Raises
     ------
     ValueError
-        If X is complex, not 1-D or 2-D, not finite, or its rows are not n.
+        If X is not an array of real numbers (see :func:`_real_array`), not 1-D or
+        2-D, has no column, is not finite, or its rows are not n.
 
     Examples
     --------
     >>> _ewc_design([1.0, 2.0, 3.0], 3).shape
     (3, 1)
     """
-    raw = np.asarray(X)
-    if np.iscomplexobj(raw):
-        raise ValueError(
-            f"X has complex dtype {raw.dtype} — refusing to silently discard imaginary parts"
-        )
-    x = np.asarray(raw, dtype=float)
+    x = _real_array(X, "X")
     if x.ndim == 1:
         x = x.reshape(-1, 1)
     if x.ndim != 2:
         raise ValueError(f"X must be (n, k), got shape {x.shape}")
+    if x.shape[1] == 0:
+        raise ValueError(f"X must have at least one column, got shape {x.shape}")
     if not np.all(np.isfinite(x)):
         raise ValueError("X contains non-finite values")
     if x.shape[0] != n:
@@ -1680,7 +1961,8 @@ def ewc_se(
     residuals : ArrayLike
         1-D series, n >= 2. In mean mode (``X=None``) the standard error is that of
         its mean, and the series is demeaned first; the cosines are orthogonal to a
-        constant, so a shift changes nothing but rounding.
+        constant, so a shift changes nothing but rounding. A constant series has
+        standard error 0, on which no t-statistic can be built.
     X : ArrayLike, optional
         Design matrix ``(n, k)``. The scores are then ``residuals * X``, as in
         :func:`newey_west_covariance`, and ``residuals`` must be the residuals of a
@@ -1699,13 +1981,23 @@ def ewc_se(
     Raises
     ------
     ValueError
-        On invalid inputs, n < 2, ``nu`` neither ``"llsw"`` nor an integer (a
-        boolean is not one) or out of range, ``"llsw"`` with n < 4,
-        a design with fewer rows than columns or a rank-deficient ``X'X``, or a
-        non-finite estimate.
+        On invalid inputs (masked arrays, dates, durations, strings and complex numbers
+        included), n < 2, ``nu`` neither ``"llsw"`` nor an integer (a boolean is not one)
+        or out of range, ``"llsw"`` with n < 4, a design without columns, with fewer rows
+        than columns or of lower rank, or a variance that overflows float64.
 
     Notes
     -----
+    The t distribution with ``nu`` degrees of freedom is the limit for stationary scores
+    and, in a regression, regressors whose sample second moments settle, as in the model
+    of Lazarus et al. (2018, equation (1)). A deterministic trend among the regressors
+    changes the limit, and these critical values do not apply to it.
+
+    In regression mode the covariance has rank at most ``nu``. A joint Wald test of ``q``
+    restrictions has Hotelling's T-squared distribution with ``nu`` degrees of freedom in
+    the limit (Muller 2004; Lazarus et al. 2018): ``W * (nu - q + 1) / (nu * q)`` is
+    F(q, nu - q + 1), which needs ``nu >= q``.
+
     Lazarus et al. designed the rule for persistence up to that of an AR(1) with
     coefficient 0.7. With more persistence the estimate is biased down, and the test
     over-rejects even with its t critical values. A test at a nominal 5% of the mean of an
@@ -1739,52 +2031,141 @@ def ewc_se(
         raise ValueError(f"Need at least 2 observations, got {n}")
     count = _cosine_count(nu, n)
     if X is None:
+        return _ewc_of_mean(e, count)
+    return _ewc_of_regression(e, _ewc_design(X, n), count)
+
+
+_OVERFLOW = (
+    "the EWC variance overflows float64: the residuals or the design are too large in "
+    "magnitude; rescale them"
+)
+
+
+def _ewc_of_mean(e: np.ndarray, count: int) -> EWCResult:
+    """
+    The EWC standard error of the mean of ``e``, with ``count`` cosines.
+
+    The projections are divided by the largest of them before they are squared, so that
+    ``se`` does not underflow where the variance would. A constant series has standard
+    error 0: its projections are zero in exact arithmetic, and the rounding of its mean
+    would otherwise leave a variance of the order of its last digit.
+
+    Parameters
+    ----------
+    e : np.ndarray
+        The series, 1-D, finite, at least 2 values.
+    count : int
+        Number of cosines, from 1 to ``e.size - 1``.
+
+    Returns
+    -------
+    EWCResult
+        Mean mode.
+
+    Raises
+    ------
+    ValueError
+        If the variance overflows float64.
+
+    Examples
+    --------
+    >>> _ewc_of_mean(np.full(13, 0.1), 3).se
+    0.0
+    """
+    n = e.size
+    omega = se = 0.0
+    if not np.all(e == e[0]):
         projections = _cosine_projections(e - e.mean(), count)
-        omega = float(np.sum(projections**2) / count)
-        if not math.isfinite(omega):
-            raise ValueError(
-                "long-run variance is non-finite — residual magnitudes likely overflowed float64"
-            )
-        variance = omega / n
-        return EWCResult(
-            se=math.sqrt(variance),
-            variance=variance,
-            long_run_variance=omega,
-            covariance=None,
-            nu=count,
-            n_samples=n,
-        )
-    x = _ewc_design(X, n)
-    k = x.shape[1]
+        scale = float(np.max(np.abs(projections)))
+        if not math.isfinite(scale):
+            raise ValueError(_OVERFLOW)
+        if scale > 0:
+            share = float(np.mean((projections / scale) ** 2))
+            omega = scale * (scale * share)
+            se = scale * math.sqrt(share / n)
+            if not math.isfinite(omega):
+                raise ValueError(_OVERFLOW)
+    return EWCResult(
+        se=se,
+        variance=omega / n,
+        long_run_variance=omega,
+        covariance=None,
+        nu=count,
+        n_samples=n,
+    )
+
+
+def _ewc_of_regression(e: np.ndarray, x: np.ndarray, count: int) -> EWCResult:
+    """
+    The EWC sandwich covariance of the coefficients of a regression on ``x``.
+
+    With ``x = QR`` (reduced QR), the scores ``e_t x_t`` project on the cosines as
+    ``P_Q R``, where ``P_Q`` are the projections of ``e_t q_t``. The sandwich
+    ``(X'X)^-1 (n / nu) P'P (X'X)^-1`` is then ``(n / nu) B'B`` with ``B' = R^-1 P_Q'``:
+    a Gram matrix, positive semi-definite in floating point, computed without forming
+    ``X'X``, whose condition number is that of X squared. ``B`` is divided by its largest
+    entry before the product, so that ``se`` does not underflow where the variance would,
+    and a joint rescaling of ``e`` and ``x`` changes nothing.
+
+    Parameters
+    ----------
+    e : np.ndarray
+        Residuals, 1-D, finite.
+    x : np.ndarray
+        Design, ``(n, k)``, finite, ``k >= 1``.
+    count : int
+        Number of cosines.
+
+    Returns
+    -------
+    EWCResult
+        Regression mode; ``se`` is the leading coefficient's.
+
+    Raises
+    ------
+    ValueError
+        If ``n < k``, X has rank below k, or the covariance overflows float64.
+
+    Examples
+    --------
+    >>> rng = np.random.default_rng(1)
+    >>> x = np.column_stack([rng.standard_normal(40), np.ones(40)])
+    >>> result = _ewc_of_regression(rng.standard_normal(40), x, 5)
+    >>> result.covariance.shape, result.nu
+    ((2, 2), 5)
+    """
+    n, k = x.shape
     if n < k:
         raise ValueError(f"Need n >= k, got n={n}, k={k}")
-    xtx = x.T @ x
-    if np.linalg.matrix_rank(xtx) < k:
+    if np.linalg.matrix_rank(x) < k:
         raise ValueError(
-            "X'X is rank-deficient by numpy's default (relative) tolerance — "
+            "X is rank-deficient by numpy's default (relative) tolerance — "
             "drop collinear columns, or rescale wildly-scaled columns"
         )
-    xtx_inv = np.linalg.inv(xtx)
-    projections = _cosine_projections(e.reshape(-1, 1) * x, count)
-    meat = n * (projections.T @ projections) / count
-    if not np.all(np.isfinite(meat)):
-        raise ValueError(
-            "EWC sandwich meat is non-finite — residual/X magnitudes likely overflowed float64"
-        )
-    cov = xtx_inv @ meat @ xtx_inv
-    cov = np.asarray((cov + cov.T) / 2.0, dtype=np.float64)
-    diag = np.diag(cov)
-    if np.any(diag < 0):
-        worst = int(np.argmin(diag))
-        raise ValueError(
-            f"sandwich covariance has a negative diagonal (index {worst}: {diag[worst]:.3e}); "
-            "the EWC estimate is positive semi-definite in exact arithmetic, so this "
-            "variance is zero within the rounding of its sum"
-        )
-    leading = float(cov[0, 0])
+    q, r = np.linalg.qr(x)
+    scores = e.reshape(-1, 1) * q
+    scores = scores - scores.mean(axis=0)  # the cosines ignore a constant; rounding does not
+    projections = _cosine_projections(scores, count)
+    if not np.all(np.isfinite(projections)):
+        raise ValueError(_OVERFLOW)
+    b_t = solve_triangular(r, projections.T, lower=False)
+    scale = float(np.max(np.abs(b_t)))
+    if not math.isfinite(scale):
+        raise ValueError(_OVERFLOW)
+    cov = np.zeros((k, k))
+    se = 0.0
+    if scale > 0:
+        scaled = b_t / scale
+        gram = (n / count) * (scaled @ scaled.T)
+        gram = (gram + gram.T) / 2.0
+        with np.errstate(over="ignore"):  # an overflow raises below, with its cause
+            cov = scale * (scale * gram)
+        if not np.all(np.isfinite(cov)):
+            raise ValueError(_OVERFLOW)
+        se = scale * math.sqrt(float(gram[0, 0]))
     return EWCResult(
-        se=math.sqrt(leading),
-        variance=leading,
+        se=se,
+        variance=float(cov[0, 0]),
         long_run_variance=None,
         covariance=cov,
         nu=count,
