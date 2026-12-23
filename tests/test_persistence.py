@@ -6,13 +6,16 @@ direction accuracy with thresholded signs.
 """
 
 import dataclasses
+import math
 import sys
+import warnings
 from fractions import Fraction
 from typing import Any
 
 import numpy as np
 import pytest
 
+from temporalcv._validation import checked_threshold
 from temporalcv.persistence import (
     MoveConditionalResult,
     MoveDirection,
@@ -533,10 +536,44 @@ def _with_threshold(name: str, threshold: Any, zeros: bool = False) -> object:
 
 
 def _fields(result: object) -> object:
-    """A result's values, for ``np.testing.assert_equal``: a dataclass as a dict."""
+    """A result's values, for ``_assert_identical``: a dataclass as a dict."""
     if dataclasses.is_dataclass(result) and not isinstance(result, type):
         return dataclasses.asdict(result)
     return result
+
+
+def _assert_identical(actual: object, expected: object) -> None:
+    """
+    The same types and the same values: NaN equals NaN, and -0.0 differs from 0.0, in arrays too.
+
+    ``np.testing.assert_equal`` takes ``np.float64(0.05)`` for ``0.05``, and in arrays ``-0.0``
+    for ``0.0``; its ``strict`` keyword needs NumPy 2.
+    """
+    assert type(actual) is type(expected), (type(actual), type(expected))
+    if isinstance(actual, np.ndarray):
+        assert isinstance(expected, np.ndarray)
+        assert (actual.dtype, actual.shape) == (expected.dtype, expected.shape)
+        if actual.dtype.kind == "f":
+            assert np.array_equal(actual, expected, equal_nan=True)
+            assert np.array_equal(np.signbit(actual), np.signbit(expected))
+        else:
+            assert np.array_equal(actual, expected)
+    elif isinstance(actual, dict):
+        assert isinstance(expected, dict) and actual.keys() == expected.keys()
+        for key in actual:
+            _assert_identical(actual[key], expected[key])
+    elif isinstance(actual, (list, tuple)):
+        assert isinstance(expected, (list, tuple)) and len(actual) == len(expected)
+        for a, b in zip(actual, expected):
+            _assert_identical(a, b)
+    elif isinstance(actual, float):
+        assert isinstance(expected, float)
+        if math.isnan(actual):
+            assert math.isnan(expected)
+        else:
+            assert actual == expected and math.copysign(1, actual) == math.copysign(1, expected)
+    else:
+        assert actual == expected
 
 
 FUNCTIONS = [
@@ -622,14 +659,55 @@ class TestThresholdIsChecked:
         """On values with exact zeros of both signs, FLAT under either threshold."""
         result = _with_threshold(name, -0.0, zeros=True)
 
-        np.testing.assert_equal(  # distinguishes -0.0 from 0.0, and takes NaN as equal to NaN
-            _fields(result), _fields(_with_threshold(name, 0.0, zeros=True))
-        )
+        _assert_identical(_fields(result), _fields(_with_threshold(name, 0.0, zeros=True)))
+        assert not np.signbit(checked_threshold(-0.0, "threshold"))
+
+    def test_exact_zeros_of_either_sign_are_flat_at_zero(self) -> None:
+        """The smallest numbers either side of zero are moves; zero itself, of either sign, not."""
+        tiny = 5e-324
+        values = np.array([0.0, -0.0, tiny, -tiny])
+        expected = [MoveDirection.FLAT, MoveDirection.FLAT, MoveDirection.UP, MoveDirection.DOWN]
+
+        for threshold in (0.0, -0.0, 0, Fraction(0)):
+            assert classify_moves(values, threshold).tolist() == expected
 
     @pytest.mark.parametrize("name", FUNCTIONS)
-    def test_numpy_and_python_numbers_give_the_same_answer(self, name: str) -> None:
-        reference = _with_threshold(name, 0.05)
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            np.float16(0.05),
+            np.float32(0.05),
+            np.float64(0.05),
+            np.longdouble(0.05),
+            Fraction(1, 20),
+            np.int64(0),
+            np.uint8(0),
+            np.uint64(0),
+        ],
+        ids=repr,
+    )
+    def test_numpy_and_python_numbers_give_the_same_answer(
+        self, name: str, threshold: object
+    ) -> None:
+        """Every real type gives what its value as a Python float gives, of the same types."""
+        reference = _with_threshold(name, float(threshold))  # type: ignore[arg-type]
 
-        result = _with_threshold(name, np.float64(0.05))
+        result = _with_threshold(name, threshold)
 
-        np.testing.assert_equal(_fields(result), _fields(reference))
+        _assert_identical(_fields(result), _fields(reference))
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_the_least_int64_is_refused_without_overflow(self, name: str) -> None:
+        """Its absolute value does not exist in int64; nothing here takes it."""
+        with np.errstate(all="raise"), warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(ValueError, match="threshold must be non-negative"):
+                _with_threshold(name, np.int64(-(2**63)))
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    @pytest.mark.parametrize(
+        "threshold", [np.timedelta64(1, "D"), np.timedelta64("NaT")], ids=["one day", "NaT"]
+    )
+    def test_a_duration_is_refused(self, name: str, threshold: object) -> None:
+        with pytest.raises(TypeError, match="threshold must be a real number"):
+            _with_threshold(name, threshold)

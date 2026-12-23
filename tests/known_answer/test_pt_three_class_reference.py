@@ -38,10 +38,13 @@ from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 from scipy import stats
 
+from temporalcv._validation import checked_threshold
 from temporalcv.statistical_tests import (
     PTTestResult,
     _correct_forecast_sd,
+    _correct_forecast_step,
     _pt_general_statistic,
+    _pt_three_classes,
     pt_test,
 )
 
@@ -305,17 +308,23 @@ class TestAgainstTheFormula:
         assert result.expected == pytest.approx(float(expected), rel=1e-15)
         assert result.variance_method == variance_method
         zero = [m for m in messages if m.startswith(ZERO_VARIANCE)]
+        constant = 1 in _classes_taken(table)
         if variance == 0:
             assert len(zero) == 1
             assert math.isnan(result.statistic)
-            assert result.pvalue == 1.0
+            if constant:
+                assert result.pvalue == 1.0
+            else:  # only at the observed shares; the table can hold evidence either way
+                assert math.isnan(result.pvalue)
         else:
             assert not zero
             assert result.statistic == pytest.approx(
                 float(s_n) * math.sqrt(n / variance), rel=1e-12
             )
             assert result.pvalue == stats.norm.sf(result.statistic)
-        coarse = math.isfinite(result.statistic) and _permutation_moments(table)[1] < 1
+        # D moves in steps of 2 where the series use two classes between them, else of 1.
+        step = 2 if sum(r > 0 or c > 0 for r, c in zip(rows, columns)) <= 2 else 1
+        coarse = not constant and 0 < _permutation_moments(table)[1] < step**2
         assert sum(m.startswith(COARSE) for m in messages) == int(coarse)
         assert len(messages) == len(zero) + int(coarse)
 
@@ -429,6 +438,58 @@ class TestThePermutationDistribution:
             math.sqrt(variance), rel=1e-12
         )
 
+    @pytest.mark.parametrize(
+        ("table", "step"),
+        [
+            ([[2, 1], [1, 3]], 2),
+            ([[3, 0, 1], [0, 0, 0], [1, 0, 2]], 2),  # three classes, the flat one unused
+            ([[0, 0, 3], [0, 0, 0], [2, 2, 0]], 1),  # each series uses two, three between them
+            ([[1, 1, 0], [0, 2, 1], [1, 0, 1]], 1),
+            ([[3, 0, 1], [0, 1, 0], [1, 0, 1]], 1),
+        ],
+    )
+    def test_the_step_is_that_of_every_order_of_the_predictions(
+        self, table: list[list[int]], step: int
+    ) -> None:
+        """
+        The values ``D`` takes over every order of the predicted classes differ by multiples
+        of the step, and by the step itself somewhere. The step and the standard deviation do
+        not change when the table is transposed or its classes relabelled.
+        """
+        m = len(table)
+        actual, predicted = _arrays(table, tuple(float(k) for k in range(m)))
+        values = sorted(
+            {
+                sum(a == p for a, p in zip(actual, order))
+                for order in itertools.permutations(predicted)
+            }
+        )
+        gaps = {b - a for a, b in itertools.pairwise(values)}
+        relabelled = [[table[i][j] for j in reversed(range(m))] for i in reversed(range(m))]
+
+        assert math.gcd(*gaps) == step == min(gaps)
+        for other in (np.array(table).T, np.array(relabelled)):
+            assert _correct_forecast_step(other) == step
+            assert _correct_forecast_sd(other) == pytest.approx(
+                _correct_forecast_sd(np.array(table)), rel=1e-15
+            )
+
+    @pytest.mark.parametrize(
+        "counts",
+        [
+            np.array([[1.0, 2.0], [3.0, 4.0]]),
+            np.ones((2, 3), dtype=int),
+            np.array([[5, -1], [2, 3]]),
+            np.eye(2, dtype="timedelta64[D]"),
+            np.array([[1]]),
+            np.array([[0, 1], [0, 0]]),
+        ],
+        ids=["floats", "not square", "negative", "timedelta", "one period", "sum of 1"],
+    )
+    def test_the_standard_deviation_needs_a_table_of_two_periods(self, counts: np.ndarray) -> None:
+        with pytest.raises(ValueError, match="counts must"):
+            _correct_forecast_sd(counts)
+
     @given(m=st.integers(2, 5), data=st.data())
     @settings(max_examples=100, deadline=None)
     def test_the_default_statistic_is_the_standardized_count(
@@ -457,8 +518,10 @@ class TestThePermutationDistribution:
 
 class TestCoarseTables:
     """
-    Where the number of correct forecasts varies by less than one period over the
-    permutations, the normal p-value can be far from the exact one; the test warns.
+    Where the number of correct forecasts varies by less than one of its steps over the
+    permutations (two periods where the series use two classes between them, else one), the
+    normal p-value can be far from an exact one; the test warns. The threshold is a heuristic:
+    above it a table can still be far from normal.
     """
 
     def test_a_sparse_table_warns_and_names_the_exact_test(self) -> None:
@@ -481,8 +544,9 @@ class TestCoarseTables:
             assert len(warned) == 1
             assert warned[0].startswith(COARSE)
             assert "actual [28, 1, 1], predicted [25, 3, 2]" in warned[0]
-            assert "standard deviation of 0.83" in warned[0]
-            assert "at least 25 correct forecasts is the exact p-value" in warned[0]
+            assert "moves in steps of 1" in warned[0]
+            assert "its standard deviation, 0.83 periods, is below one step of 1" in warned[0]
+            assert "at least 25 correct forecasts is an exact conditional p-value" in warned[0]
 
     def test_sparse_margins_mislead_the_observed_variance(self) -> None:
         """
@@ -516,6 +580,59 @@ class TestCoarseTables:
         assert result.pvalue == pytest.approx(0.0541, abs=1e-4)
         assert len(messages) == 1
         assert "scipy.stats.fisher_exact([[25, 3], [1, 1]], alternative='greater')" in messages[0]
+        assert "rows actual (up, down) and columns predicted (up, down)" in messages[0]
+
+    @pytest.mark.parametrize(
+        ("three", "pvalue"),
+        [(False, 0.0443), (True, 0.0471)],
+        ids=["two classes", "three, flat unused"],
+    )
+    def test_two_classes_warn_below_two_periods(self, three: bool, pvalue: float) -> None:
+        """
+        With two classes D moves in steps of 2: here its standard deviation is 1.377, above
+        one period, and the normal p-value 0.044 against Fisher's 0.179 (0.047 with three
+        classes, whose default is smaller by the factor sqrt(29/30)).
+        """
+        table = [[2, 0], [11, 17]]
+        if three:
+            values = _arrays([[2, 0, 0], [0, 0, 0], [11, 0, 17]], UP_FLAT_DOWN)
+            result, messages = _warnings_of(lambda: pt_test(*values, move_threshold=0.5))
+        else:
+            result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+
+        _, fisher = stats.fisher_exact(table, alternative="greater")
+        assert _correct_forecast_sd(np.array(table)) == pytest.approx(1.3772, abs=1e-4)
+        assert fisher == pytest.approx(0.1793, abs=1e-4)
+        assert result.pvalue == pytest.approx(pvalue, abs=1e-4)
+        assert len(messages) == 1
+        assert "moves in steps of 2" in messages[0]
+        assert "1.37 periods, is below one step of 2" in messages[0]
+
+    def test_the_standard_deviation_shown_is_never_rounded_up_to_the_step(self) -> None:
+        """0.9978 periods would show as 1.00, which a reader would not take for below 2/2."""
+        table = [[1, 0], [13, 16]]
+
+        _, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+
+        assert _correct_forecast_sd(np.array(table)) == pytest.approx(0.9978, abs=1e-4)
+        assert "its standard deviation, 0.99 periods" in messages[0]
+
+    def test_above_the_threshold_a_table_can_still_be_far_from_normal(self) -> None:
+        """
+        Two periods forecast flat and right, 28 periods down of which 10 forecast down:
+        the standard deviation is 1.145, above one step, and no warning is given, yet the
+        normal p-value 0.038 is a third of the exact 0.115 (#200).
+        """
+        table = [[1, 0, 0], [0, 1, 0], [9, 9, 10]]
+
+        result, messages = _warnings_of(
+            lambda: pt_test(*_arrays(table, UP_FLAT_DOWN), move_threshold=0.5)
+        )
+
+        assert messages == []
+        assert _correct_forecast_sd(np.array(table)) == pytest.approx(1.1447, abs=1e-4)
+        assert result.pvalue == pytest.approx(0.0378, abs=1e-4)
+        assert float(_exact_pvalue(table)) == pytest.approx(0.1149, abs=1e-4)
 
     def test_ordinary_tables_do_not_warn(self) -> None:
         for table, classes in ((INSEE, UP_FLAT_DOWN), (CBI, (1.0, -1.0))):
@@ -523,10 +640,13 @@ class TestCoarseTables:
                 warnings.simplefilter("error")
                 pt_test(*_arrays(table, classes), move_threshold=0.5)
 
-    @given(counts=st.lists(st.integers(0, 3), min_size=4, max_size=4), bulk=st.integers(30, 60))
+    @given(counts=st.lists(st.integers(0, 6), min_size=4, max_size=4), bulk=st.integers(30, 60))
     @settings(max_examples=100, deadline=None)
-    def test_two_classes_warn_exactly_below_one_period(self, counts: list[int], bulk: int) -> None:
-        """One dominant direction in both series, so the threshold is crossed both ways."""
+    def test_two_classes_warn_exactly_below_one_step(self, counts: list[int], bulk: int) -> None:
+        """
+        One dominant direction in both series, so the threshold is crossed both ways: D moves
+        in steps of 2, and the test warns where its variance is below 4.
+        """
         table = [[bulk + counts[0], counts[1]], [counts[2], counts[3]]]
         mean, variance = _permutation_moments(table)
         assume(variance > 0)
@@ -534,14 +654,15 @@ class TestCoarseTables:
         result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
 
         assert math.isfinite(result.statistic)
-        assert any(m.startswith(COARSE) for m in messages) == (variance < 1)
+        assert any(m.startswith(COARSE) for m in messages) == (variance < 4)
 
 
 class TestZeroVariance:
     """
-    A variance of zero leaves the statistic undefined: nan with a p-value of 1, and a warning.
-    By default that happens only where a class never changes; at the observed shares also on
-    tables that hold evidence, and the warning gives the default's statistic.
+    A variance of zero leaves the statistic undefined: nan, and a warning. By default that
+    happens only where a class never changes, and the p-value is 1. At the observed shares it
+    happens also on tables where both series change class and which can hold strong evidence;
+    the p-value is nan too, and the warning gives the default's statistic and p-value.
     """
 
     @pytest.mark.parametrize("variance_method", METHODS)
@@ -584,7 +705,8 @@ class TestZeroVariance:
         assert default.pvalue < 1e-14
         assert observed.accuracy == 1.0
         assert math.isnan(observed.statistic)
-        assert observed.pvalue == 1.0
+        assert math.isnan(observed.pvalue)
+        assert not observed.significant_at_05
         assert near.statistic == pytest.approx(19.785, abs=1e-3)
 
     def test_every_forecast_wrong_in_a_cycle_with_equal_class_frequencies(self) -> None:
@@ -596,7 +718,7 @@ class TestZeroVariance:
         default = pt_test(actual, predicted, move_threshold=0.5)
 
         assert math.isnan(observed.statistic)
-        assert observed.pvalue == 1.0
+        assert math.isnan(observed.pvalue)
         assert default.statistic == pytest.approx(_statistic(_square(CYCLE)), rel=1e-12)
         assert default.pvalue > 0.99
 
@@ -625,7 +747,7 @@ class TestZeroVariance:
         default = pt_test(actual, predicted, move_threshold=0.5)
 
         assert math.isnan(observed.statistic)
-        assert observed.pvalue == 1.0
+        assert math.isnan(observed.pvalue)
         assert default.statistic == pytest.approx(math.sqrt(6), rel=1e-12)
         assert float(_exact_pvalue(table)) == pytest.approx(0.0202, abs=1e-4)
 
@@ -643,6 +765,33 @@ class TestZeroVariance:
         assert default.statistic == pytest.approx(two.statistic * math.sqrt(29 / 30), rel=1e-12)
         assert two.pvalue < 1e-7
         assert math.isnan(observed.statistic)
+
+    def test_a_nan_pvalue_in_the_result(self) -> None:
+        """The result keeps the nan: it is not significant, and prints and serializes as nan."""
+        actual = np.tile(UP_FLAT_DOWN, 10)
+
+        with pytest.warns(UserWarning, match=r"returning statistic=nan and pvalue=nan"):
+            result = pt_test(actual, actual.copy(), move_threshold=0.5, variance_method="observed")
+
+        assert not result.significant_at_05
+        assert "p=nan" in str(result)
+        assert math.isnan(result.to_dict()["pvalue"])
+
+    def test_the_default_quoted_is_flagged_when_coarse(self) -> None:
+        """
+        Up forecast right and flat forecast down, five periods each: zero at the observed
+        shares, and the default's p-value, quoted in the warning, rests on a standard deviation
+        of 0.83. Below the 30 periods ``pt_test`` needs, so the helper is called directly.
+        """
+        actual, predicted = _arrays([[5, 0, 0], [0, 0, 5], [0, 0, 0]], UP_FLAT_DOWN)
+
+        result, messages = _warnings_of(
+            lambda: _pt_three_classes(actual, predicted, 0.5, "observed")
+        )
+
+        assert math.isnan(result.pvalue)
+        assert [m[:24] for m in messages] == [ZERO_VARIANCE, COARSE[:24]]
+        assert "0.83 periods" in messages[1]
 
     @pytest.mark.parametrize("variance_method", METHODS)
     def test_every_forecast_right_with_unequal_class_frequencies(
@@ -714,16 +863,82 @@ class TestThreshold:
 
     def test_negative_zero_is_zero(self) -> None:
         """On values with exact zeros of both signs, which are flat under either."""
-        actual, predicted = _arrays([[8, 3, 2], [3, 9, 2], [2, 3, 8]], UP_FLAT_DOWN)
-        actual[actual == 0.0] = np.tile([0.0, -0.0], 7)[: int(np.sum(actual == 0.0))]
+        table = [[8, 3, 2], [3, 9, 2], [2, 3, 8]]
+        actual, predicted = _arrays(table, UP_FLAT_DOWN)
+        zeros = actual == 0.0
+        actual[zeros] = np.tile([0.0, -0.0], 7)[: int(np.sum(zeros))]
 
         negative = pt_test(actual, predicted, move_threshold=-0.0)
         positive = pt_test(actual, predicted, move_threshold=0.0)
 
+        assert 0 < np.count_nonzero(np.signbit(actual[zeros])) < np.count_nonzero(zeros)
         assert negative == positive
+        assert positive.statistic == pytest.approx(_statistic(table), rel=1e-12)  # all flat
+        assert not np.signbit(checked_threshold(-0.0, "move_threshold"))
+
+    def test_the_least_int64_is_refused_without_overflow(self) -> None:
+        """Its absolute value does not exist in int64; nothing here takes it."""
+        with np.errstate(all="raise"), warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(ValueError, match="move_threshold must be non-negative"):
+                pt_test(*self._data(), move_threshold=np.int64(-(2**63)))
 
     @pytest.mark.parametrize(
-        "threshold", [np.float32(0.5), np.float64(0.5), Fraction(1, 2), np.int64(0)]
+        "threshold",
+        [np.timedelta64(1, "D"), np.timedelta64(0, "ns"), np.timedelta64("NaT")],
+        ids=["one day", "zero", "NaT"],
+    )
+    def test_a_duration_is_refused(self, threshold: object) -> None:
+        """NumPy registers timedelta64 as a signed integer, and so as a numbers.Real."""
+        with pytest.raises(TypeError, match="move_threshold must be a real number"):
+            pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+
+    def test_a_number_whose_float_is_nan_is_refused(self) -> None:
+        """Its comparisons are those of 0.5; its conversion is not."""
+
+        class Inconsistent(float):
+            def __float__(self) -> float:
+                return math.nan
+
+        with pytest.raises(ValueError, match="disagrees with itself"):
+            pt_test(*self._data(), move_threshold=Inconsistent(0.5))
+
+    def test_a_number_beyond_the_floats_that_compares_below_them_is_refused(self) -> None:
+        """Its conversion to float overflows, which is reported as the value beyond them."""
+
+        class Inconsistent(Fraction):
+            def __le__(self, other: object) -> bool:
+                return True
+
+        with pytest.raises(ValueError, match="beyond the largest float"):
+            pt_test(*self._data(), move_threshold=Inconsistent(10**400))
+
+    @pytest.mark.parametrize(
+        ("threshold", "error"),
+        [
+            (np.int8(-128), "non-negative"),
+            (np.float16(-0.5), "non-negative"),
+            (np.longdouble("1e400"), "finite number"),  # finite where long double is wider
+        ],
+        ids=["int8 least", "float16 negative", "long double beyond the floats"],
+    )
+    def test_other_types_out_of_range_are_refused(self, threshold: object, error: str) -> None:
+        with pytest.raises(ValueError, match=f"move_threshold must be (a )?{error}"):
+            pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        "threshold",
+        [
+            np.float16(0.5),
+            np.float32(0.5),
+            np.float64(0.5),
+            np.longdouble(0.5),
+            Fraction(1, 2),
+            np.int64(0),
+            np.uint8(1),
+            np.uint64(1),
+        ],
+        ids=repr,
     )
     def test_other_real_numbers_are_accepted(self, threshold: object) -> None:
         reference = pt_test(*self._data(), move_threshold=float(threshold))  # type: ignore[arg-type]

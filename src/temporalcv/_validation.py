@@ -51,14 +51,16 @@ def checked_threshold(value: object, name: str) -> float:
     A NaN threshold is neither above nor below any value, and an infinite one classes every
     value as flat: both would give an answer without a warning. The sign and the range are
     checked on ``value`` itself, before it is rounded to a float: a negative number that rounds
-    to ``-0.0`` is refused, and so is an integer or a fraction beyond the largest float, which
-    can round down to it. ``-0.0`` is returned as ``0.0``.
+    to ``-0.0`` is refused, and so is an integer or a fraction beyond the largest float, even
+    one that would round down to it. The float is checked again, for a number whose
+    ``__float__`` does not agree with its comparisons. ``-0.0`` is returned as ``0.0``.
 
     Parameters
     ----------
     value : object
         The threshold given: a real number (``int``, ``float``, ``fractions.Fraction`` or a
-        NumPy number, but not a boolean; ``decimal.Decimal`` is not a ``numbers.Real``).
+        NumPy number, but not a boolean or a ``numpy.timedelta64``; ``decimal.Decimal`` is not
+        a ``numbers.Real``).
     name : str
         The name of the parameter, for the messages.
 
@@ -70,12 +72,13 @@ def checked_threshold(value: object, name: str) -> float:
     Raises
     ------
     TypeError
-        If ``value`` is not a real number, or is a boolean.
+        If ``value`` is not a real number, or is a boolean or a duration.
     ValueError
         If ``value`` is negative, NaN, infinite, or beyond the largest float.
 
     Examples
     --------
+    >>> import sys
     >>> checked_threshold(0.25, "move_threshold")
     0.25
     >>> checked_threshold(-0.1, "threshold")
@@ -95,7 +98,8 @@ def checked_threshold(value: object, name: str) -> float:
         ...
     ValueError: threshold must be a finite number, got a value beyond the largest float.
     """
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+    # numpy.timedelta64 is a numpy.signedinteger, and so a numbers.Real, but a duration.
+    if isinstance(value, (bool, np.bool_, np.timedelta64)) or not isinstance(value, numbers.Real):
         raise TypeError(f"{name} must be a real number, got {type(value).__name__}.")
     # Compared before any conversion. A value that is not a float is not shown as itself: an
     # integer of more than 4300 digits has no str(). NumPy compares its floats in their own
@@ -105,7 +109,7 @@ def checked_threshold(value: object, name: str) -> float:
         value = float(value)
     if value != value:
         raise ValueError(f"{name} must be a finite number, got nan.")
-    if abs(value) == math.inf:
+    if value == math.inf or value == -math.inf:  # abs() would overflow at a NumPy integer's least
         raise ValueError(f"{name} must be a finite number, got {float(value)}.")
     if value < 0:
         if value < -sys.float_info.max:
@@ -117,7 +121,18 @@ def checked_threshold(value: object, name: str) -> float:
         raise ValueError(f"{name} must be non-negative, got {shown}.")
     if not value <= sys.float_info.max:  # numbers.Real declares < and <=; NaN is refused above
         raise ValueError(f"{name} must be a finite number, got a value beyond the largest float.")
-    threshold = float(value)
+    try:
+        threshold = float(value)
+    except OverflowError:
+        raise ValueError(
+            f"{name} must be a finite number, got a value beyond the largest float."
+        ) from None
+    if not (math.isfinite(threshold) and threshold >= 0.0):
+        raise ValueError(
+            f"{name} must be a finite number and non-negative, got {threshold} from its "
+            f"conversion to float, though it compared as one: {type(value).__name__} disagrees "
+            "with itself."
+        )
     return 0.0 if threshold == 0.0 else threshold
 
 

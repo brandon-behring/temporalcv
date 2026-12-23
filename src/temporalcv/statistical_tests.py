@@ -4537,6 +4537,52 @@ def cw_test(
 _PT_VARIANCE_METHODS = ("independence", "observed")
 
 
+def _count_table(counts: np.ndarray) -> list[list[int]]:
+    """
+    ``counts`` as rows of Python integers, after checking that it is a table of counts.
+
+    Python integers keep the arithmetic on the table exact: a NumPy sum of large counts
+    wraps around.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of counts.
+
+    Returns
+    -------
+    list of list of int
+        The rows of the table.
+
+    Raises
+    ------
+    ValueError
+        If ``counts`` is a masked array, is not a square table of whole numbers (booleans and
+        ``timedelta64`` are not), holds a negative number, or sums to zero.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> _count_table(np.array([[3, 1], [0, 2]], dtype=np.uint8))
+    [[3, 1], [0, 2]]
+    """
+    if np.ma.isMaskedArray(counts):
+        raise ValueError("counts must not be a masked array: a masked cell is not a count.")
+    array = np.asarray(counts)
+    if (
+        array.ndim != 2
+        or array.shape[0] != array.shape[1]
+        or array.dtype.kind not in "iu"  # not timedelta64, which NumPy counts as an integer
+        or bool((array < 0).any())
+        or not bool((array > 0).any())  # a positive sum, without a fixed-width sum that wraps
+    ):
+        raise ValueError(
+            "counts must be a square table of non-negative whole numbers with a positive sum, "
+            f"got shape {array.shape} and dtype {array.dtype}."
+        )
+    return [[int(x) for x in row] for row in array]
+
+
 def _pt_general_statistic(
     counts: np.ndarray, variance_method: str = "independence"
 ) -> tuple[float, float, float]:
@@ -4617,21 +4663,7 @@ def _pt_general_statistic(
     True
     """
     _check_option("variance_method", variance_method, _PT_VARIANCE_METHODS)
-    if np.ma.isMaskedArray(counts):
-        raise ValueError("counts must not be a masked array: a masked cell is not a count.")
-    array = np.asarray(counts)
-    if (
-        array.ndim != 2
-        or array.shape[0] != array.shape[1]
-        or array.dtype.kind not in "iu"  # not timedelta64, which NumPy counts as an integer
-        or bool((array < 0).any())
-        or not bool((array > 0).any())  # a positive sum, without a fixed-width sum that wraps
-    ):
-        raise ValueError(
-            "counts must be a square table of non-negative whole numbers with a positive sum, "
-            f"got shape {array.shape} and dtype {array.dtype}."
-        )
-    table = [[int(x) for x in row] for row in array]
+    table = _count_table(counts)
     m = len(table)
     n = sum(map(sum, table))
     rows = [sum(row) for row in table]
@@ -4684,11 +4716,13 @@ def pt_test(
         warning. A value near zero only through rounding counts by its sign;
         a threshold makes small moves a class of their own.
 
-        A forecast that never changes class, such as a persistence forecast
-        of no change, gives the test no evidence: with two classes its zeros
-        leave no periods, and the test raises; with three it warns and
-        returns nan with a p-value of 1. To compare such a forecast with a
-        model, compare their losses (:func:`dm_test`).
+        A forecast that never changes class gives the test no evidence. A
+        persistence forecast of no change predicts zero throughout: with two
+        classes its zeros leave no periods, and the test raises; with three
+        it is flat throughout, and the test warns and returns nan with a
+        p-value of 1. A forecast that never changes sign, without zeros, does
+        the same with two classes. To compare such a forecast with a model,
+        compare their losses (:func:`dm_test`).
     variance_method : {"independence", "observed"}, default="independence"
         The variance of the three-class statistic. "independence": the
         delta-method variance at the shares that independence implies, as
@@ -4706,7 +4740,8 @@ def pt_test(
     Raises
     ------
     TypeError
-        If move_threshold is not a real number (a boolean included)
+        If move_threshold is not a real number (a boolean or a
+        ``numpy.timedelta64`` included)
     ValueError
         If inputs are invalid (not one-dimensional, different lengths, NaN),
         if there are fewer than 30 observations, or, without move_threshold,
@@ -4719,9 +4754,9 @@ def pt_test(
     -----
     UserWarning
         Where the variance is zero; where the number of correct forecasts
-        takes few values over the permutations of the predicted classes (a
-        coarse table); with two classes, where periods with a zero value are
-        left out (see Notes).
+        varies by less than one of its steps over the permutations of the
+        predicted classes (a coarse table); with two classes, where periods
+        with a zero value are left out and at least 30 remain (see Notes).
 
     Notes
     -----
@@ -4737,7 +4772,9 @@ def pt_test(
     reproduces the paper's CBI example, 5.44. Until 2.6.0 a zero prediction
     was kept, and counted as wrong in ``P_hat`` but as "not up" in ``P*``.
     Where a direction never changes the variance is zero: the test warns and
-    returns ``nan`` with a p-value of 1.
+    returns ``nan`` with a p-value of 1. The signs are those of the values
+    after their conversion to float64: a nonzero value of a wider type that
+    underflows to zero there is a zero.
 
     **Three classes** (section 2). With ``P_ij`` the share of periods whose
     actual class is ``i`` and predicted class ``j``,
@@ -4747,8 +4784,12 @@ def pt_test(
     exactly the variance of ``S_n`` over the permutations of the predicted
     classes with the counts of each class held fixed, so with ``D`` the
     number of correct forecasts ``s_n = sqrt(n/(n - 1)) (D - E D) / sd(D)``:
-    the normal approximation to the exact conditional test (Fisher's, with
-    two classes). On a 2-by-2 table section 1's variance of
+    a normal approximation to the exact conditional test (Fisher's, with
+    two classes), larger than the standardized ``D`` by the factor
+    ``sqrt(n/(n - 1))``. That test is exact where, given the counts, every
+    order of the predicted classes is equally likely, as under independence
+    with class probabilities that do not change over time; where both series
+    trend, neither its p-value nor the normal one holds. On a 2-by-2 table section 1's variance of
     ``P_hat - P*`` is ``V (n - 1)/n**2``, against ``V/n`` here, so on a table
     without flat values the three-class statistic is the two-class one times
     ``sqrt((n - 1)/n)`` (5.41 against 5.44 on the CBI table). With
@@ -4760,29 +4801,40 @@ def pt_test(
     exactly the one the figures came from.
 
     **Zero variance.** ``V`` is computed from the counts in integers, so
-    whether it is zero is decided exactly. It is zero where every cell the
-    shares occupy has the same gradient ``[i = j] - P_.i - P_j.``, and the
-    statistic is then undefined: the test warns and returns ``nan`` with a
-    p-value of 1. By default that happens only where a class never changes.
-    At the observed shares it happens also on tables that hold evidence.
-    With rows the actual classes (up, flat, down) and columns the predicted
-    ones: ``[[10, 0, 0], [0, 10, 0], [0, 0, 10]]`` (exact conditional p-value
-    ``(10!)**3 / 30! = 1.8e-13``, default statistic 7.75) and
-    ``[[20, 0, 0], [0, 0, 5], [0, 5, 0]]`` (exact p-value 0.020, default
-    2.45). Near such tables that variance is small and the statistic large:
-    ``[[19, 1, 0], [0, 0, 5], [0, 5, 0]]`` gives 9.10 (p = 4.4e-20) at the
-    observed shares, against 2.15 (p = 0.016) by default and an exact
-    p-value of 0.036. Use the default there.
+    whether it is zero is decided exactly. With ``g_ij = [i = j] - P_.i - P_j.``
+    the derivative of ``S_n`` with respect to ``P_ij``, ``V`` is zero where
+    ``g_ij`` takes one value on every cell whose share (``P_i. P_.j`` by
+    default, ``P_ij`` at the observed shares) is positive. The statistic is
+    then undefined, and the test warns. By default that happens only where a
+    class never changes, and the p-value is 1. At the observed shares it
+    happens also on tables where both series change class, which can hold
+    strong evidence either way; the p-value is then ``nan`` too, and the
+    warning gives the default's statistic and p-value. With rows the actual
+    classes (up, flat, down) and columns the predicted ones:
+    ``[[10, 0, 0], [0, 10, 0], [0, 0, 10]]`` (exact conditional p-value
+    ``(10!)**3 / 30! = 1.8e-13``; default s_n = 7.75) and
+    ``[[20, 0, 0], [0, 0, 5], [0, 5, 0]]`` (exact p = 0.020; default
+    s_n = 2.45, p = 0.0072). Near such tables that variance is small, the
+    statistic large, and nothing warns: ``[[19, 1, 0], [0, 0, 5], [0, 5, 0]]``
+    gives 9.10 (p = 4.4e-20) at the observed shares, against 2.15
+    (p = 0.016) by default and an exact p-value of 0.036. Use the default on
+    or near such tables.
 
     **Coarse tables.** Where one class dominates either series, ``D`` takes
     few values over the permutations, and the normal p-value can be far from
     the exact one in either direction: ``[[24, 3, 1], [1, 0, 0], [0, 0, 1]]``
     gives 0.033 by default and 0.187 at the observed shares against an exact
-    0.167. Where the standard deviation of ``D`` over
-    the permutations is below one period the test warns, in both modes, and
-    names the exact test. In the simulations below the default rejected in 0
-    to 0.15 of the draws so warned (where they were at least 1% of a cell)
-    and in 0.020 to 0.077 of the others.
+    0.167. Where the two series use two classes between them, as with two
+    classes always, ``D`` moves in steps of 2, otherwise in steps of 1.
+    Where the standard deviation of ``D`` over the permutations is above 0
+    and below one step, the test warns, with two classes or three and with
+    either variance, and names an exact conditional test of ``D``. The
+    threshold is a heuristic: ``[[1, 0, 0], [0, 1, 0], [9, 9, 10]]`` has a
+    standard deviation of 1.14 and no warning, yet gives 0.038 by default
+    against an exact 0.115 (#200). In the simulations below the default
+    rejected in 0 to 0.098 of the draws so warned (where they were at least
+    1% of a cell) and in 0 to 0.072 of the others; ``"observed"`` in up to
+    0.288 of the draws so warned.
 
     **Size** (``docs/audits/evidence_2.6.0/pt_three_class/``; independent
     draws, 20,000 a cell, one-sided 5%, n = 30 to 1000). With the same
@@ -4793,8 +4845,11 @@ def pt_test(
     1000, and ``"observed"`` in 0.008 to 0.036. With opposed shares and no
     flat values (80/0/20 against 20/0/80) ``"observed"`` rejects in 0.205 at
     n = 30, 0.145 at 50 and 0.081 at 100, and the default in 0.020 to 0.049.
-    With 90/0/10 in both, the default and the two-class test reject in 0.055
-    to 0.089, and ``"observed"`` in 0.002 to 0.029. With balanced signs,
+    With 90/0/10 in both, the default rejects in 0.055 to 0.088, the
+    two-class test in 0.055 to 0.089, and ``"observed"`` in 0.002 to 0.029.
+    The two-class statistic is larger by ``sqrt(n/(n - 1))``, so near the
+    level the two can decide differently: ``[[11, 31], [0, 8]]`` gives
+    p = 0.0489 with two classes and 0.0506 with three. With balanced signs,
     n = 200 and zero predictions drawn independently in up to 30% of periods,
     the two-class test rejects in 0.047 to 0.053.
 
@@ -4962,8 +5017,9 @@ def pt_test(
     )
 
 
-# Below this standard deviation, in periods, the number of correct forecasts takes few values
-# over the permutations of the predicted classes, and pt_test warns that its p-value is coarse.
+# Below this standard deviation, in its own steps, the number of correct forecasts takes few
+# values over the permutations of the predicted classes, and pt_test warns that its p-value is
+# coarse. A heuristic: a table above it can still be far from normal (#200).
 _PT_COARSE_SD = 1.0
 
 
@@ -4990,16 +5046,23 @@ def _correct_forecast_sd(counts: np.ndarray) -> float:
     float
         The standard deviation, in periods.
 
+    Raises
+    ------
+    ValueError
+        If ``counts`` is not a table of counts (``_count_table``), or sums to less than 2.
+
     Examples
     --------
     >>> import numpy as np
     >>> round(_correct_forecast_sd(np.array([[24, 3, 1], [1, 0, 0], [0, 0, 1]])), 4)
     0.8301
     """
-    table = counts.tolist()  # Python integers: the arithmetic is exact
+    table = _count_table(counts)
     rows = [sum(row) for row in table]
     columns = [sum(column) for column in zip(*table)]
     n = sum(rows)
+    if n < 2:
+        raise ValueError(f"counts must sum to 2 or more, got {n}")
     products = [r * c for r, c in zip(rows, columns)]
     total = sum(products)
     numerator = (
@@ -5010,33 +5073,102 @@ def _correct_forecast_sd(counts: np.ndarray) -> float:
     return math.sqrt(numerator / (n * n * (n - 1)))
 
 
+def _correct_forecast_step(counts: np.ndarray) -> int:
+    """
+    The step of the number of correct forecasts over the permutations of the predictions.
+
+    Where the two series use two classes between them, moving a prediction from one period
+    to another changes two cells of the diagonal together, and the number moves by 2: with
+    ``r_0`` and ``c_0`` periods of the first class it is ``2 T_00 + N - r_0 - c_0``. With three
+    classes it can move by 1. A table of one class, or of constant margins, does not move.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of counts, rows actual and columns predicted.
+
+    Returns
+    -------
+    int
+        2 or 1.
+
+    Raises
+    ------
+    ValueError
+        If ``counts`` is not a table of counts (``_count_table``).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> _correct_forecast_step(np.array([[2, 0], [11, 17]]))
+    2
+    >>> _correct_forecast_step(np.array([[24, 3, 1], [1, 0, 0], [0, 0, 1]]))
+    1
+    """
+    table = _count_table(counts)
+    rows = [sum(row) for row in table]
+    columns = [sum(column) for column in zip(*table)]
+    used = sum(1 for r, c in zip(rows, columns) if r > 0 or c > 0)
+    return 2 if used <= 2 else 1
+
+
 def _warn_if_coarse(counts: np.ndarray, stacklevel: int) -> None:
     """
-    Warn where the number of correct forecasts varies by less than one period (``_PT_COARSE_SD``).
+    Warn where the number of correct forecasts varies by less than one of its steps.
 
-    It then takes few values over the permutations of the predicted classes, and the normal
-    p-value can be far from the exact one in either direction. The message gives the counts
-    of each class and the exact alternative.
+    Over the permutations of the predicted classes the number then takes few values, and the
+    normal p-value can be far from an exact one in either direction. The threshold,
+    ``_PT_COARSE_SD`` steps (``_correct_forecast_step``), is a heuristic: a table with sparse
+    margins can be far from normal above it. A table whose margins do not vary has no
+    permutation distribution, and the zero-variance warning covers it.
+
+    Parameters
+    ----------
+    counts : np.ndarray
+        A square table of counts summing to 2 or more, rows actual and columns predicted.
+    stacklevel : int
+        Passed to ``warnings.warn``, to point at the caller of ``pt_test``.
+
+    Warns
+    -----
+    UserWarning
+        With the counts of each class, the standard deviation and the step, and an exact
+        conditional test of the number of correct forecasts.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import warnings
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     _warn_if_coarse(np.array([[1, 0], [13, 16]]), stacklevel=2)
+    >>> "standard deviation, 0.99 periods, is below one step of 2" in str(caught[0].message)
+    True
     """
     sd = _correct_forecast_sd(counts)
-    if sd >= _PT_COARSE_SD:
+    step = _correct_forecast_step(counts)
+    if sd == 0.0 or sd >= _PT_COARSE_SD * step:
         return
     if counts.shape == (2, 2):
         exact = (
-            f"scipy.stats.fisher_exact({counts.tolist()}, alternative='greater') gives the "
-            "exact p-value"
+            f"scipy.stats.fisher_exact({counts.tolist()}, alternative='greater'), whose table has "
+            "rows actual (up, down) and columns predicted (up, down), gives an exact conditional "
+            "p-value of the number of correct forecasts"
         )
     else:
         exact = (
             "the share of the permutations of the predicted classes that give at least "
-            f"{int(np.trace(counts))} correct forecasts is the exact p-value"
+            f"{int(np.trace(counts))} correct forecasts is an exact conditional p-value of that "
+            "number"
         )
+    shown = math.floor(sd * 100) / 100  # so that a value below the threshold never shows it
     warnings.warn(
         f"PT test p-value is coarse: with the counts of each class held fixed (actual "
         f"{counts.sum(axis=1).tolist()}, predicted {counts.sum(axis=0).tolist()}), the number of "
-        f"correct forecasts has a standard deviation of {sd:.2f} over the permutations of the "
-        "predicted classes, below one, so the normal p-value can be far from the exact one in "
-        f"either direction; {exact}.",
+        f"correct forecasts moves in steps of {step} over the permutations of the predicted "
+        f"classes, and its standard deviation, {shown:.2f} periods, is below one step of {step}, "
+        "so the normal p-value can be far from an exact one in either direction; "
+        f"{exact}.",
         UserWarning,
         stacklevel=stacklevel,
     )
@@ -5078,10 +5210,14 @@ def _pt_three_classes(
 
     The statistic is that of Pesaran and Timmermann (1992, section 2) for the 3-by-3 table
     of actual against predicted classes (``_pt_general_statistic``), with the one-sided
-    normal p-value. Where its variance is zero the statistic is undefined: the test warns and
-    returns ``nan`` with a p-value of 1. Where the number of correct forecasts varies by less
-    than one period over the permutations of the predicted classes, it warns that the p-value
-    is coarse (``_warn_if_coarse``).
+    normal p-value. Where its variance is zero the statistic is undefined, and the test warns.
+    Where a series never changes class it returns ``nan`` with a p-value of 1: the sample holds
+    no evidence. Where both change class, which only ``variance_method="observed"`` allows,
+    the p-value is ``nan`` too: such a table can hold strong evidence either way (every
+    forecast right, or every one wrong in a cycle), which a p-value of 1 would deny.
+    Where the number of correct forecasts varies by less than one of its steps over the
+    permutations of the predicted classes, it warns that the p-value is coarse
+    (``_warn_if_coarse``).
 
     Parameters
     ----------
@@ -5113,30 +5249,36 @@ def _pt_three_classes(
         pvalue = float(stats.norm.sf(statistic))
         _warn_if_coarse(counts, stacklevel=4)
     else:
-        pvalue = 1.0
         constant = (
             np.count_nonzero(counts.sum(axis=1)) == 1 or np.count_nonzero(counts.sum(axis=0)) == 1
         )
         if constant:
+            pvalue = 1.0
             reason = (
                 "the actual or the predicted class never changes, so the sample holds no "
                 "evidence about directional skill"
             )
         else:
+            pvalue = math.nan
             default = _pt_general_statistic(counts, "independence")[2]
             reason = (
                 "the delta-method variance at the observed shares is zero at this table of "
-                "classes, though both series change class: every occupied cell has the same "
-                "gradient, as when every forecast is right with the classes equally frequent. "
-                'The default variance_method="independence" gives statistic='
-                f"{default:.4f} and pvalue={float(stats.norm.sf(default)):.4g}"
+                "classes, though both series change class: the derivative of the statistic "
+                "with respect to each cell's share is the same in every occupied cell, as when "
+                "the classes are equally frequent and every forecast is right, or every one "
+                "wrong in a cycle. Such a table can hold strong evidence either way, which a "
+                "p-value of 1 would deny, so the p-value is nan too. The default variance_method="
+                f'"independence" gives statistic={default:.4f} and '
+                f"pvalue={float(stats.norm.sf(default)):.4g}"
             )
         warnings.warn(
             f"PT test variance is zero: {reason}. The statistic is undefined: returning "
-            f"statistic=nan and pvalue=1.0.",
+            f"statistic=nan and pvalue={pvalue}.",
             UserWarning,
             stacklevel=3,
         )
+        if not constant:
+            _warn_if_coarse(counts, stacklevel=4)  # of the default's p-value, quoted above
     return PTTestResult(
         statistic=float(statistic),
         pvalue=pvalue,

@@ -74,7 +74,7 @@ Part 3: size at 5% with zero predictions, n = 200, 20000 draws per cell
         0.10 | 0.0010  0.0000  0.0000 | 0.0001  0.0000  0.0000 | 0.0000
         0.30 | 0.0000  0.0000  0.0000 | 0.0000  0.0000  0.0000 | 0.0000
 
-Part 4: coarse draws, sd of the number of correct forecasts below 1.0 (share coarse, size among them, size among the others)
+Part 4: coarse draws, sd of the number of correct forecasts below 1.0 step (2 with two classes, else 1; share coarse, size among them, size among the others)
   design                 n |        default         |        observed        |      two classes      
   balanced              30 | 0.0000    -     0.0003 |          n/a           |          n/a          
   balanced              50 | 0.0000    -     0.0003 |          n/a           |          n/a          
@@ -91,8 +91,8 @@ Part 4: coarse draws, sd of the number of correct forecasts below 1.0 (share coa
   skewed               100 | 0.0000    -     0.0000 |          n/a           |          n/a          
   skewed               300 | 0.0000    -     0.0000 |          n/a           |          n/a          
   skewed              1000 | 0.0000    -     0.0000 |          n/a           |          n/a          
-  very skewed           30 | 0.3686  0.0000  0.0000 |          n/a           |          n/a          
-  very skewed           50 | 0.0814  0.0000  0.0000 |          n/a           |          n/a          
+  very skewed           30 | 0.3915  0.0000  0.0000 |          n/a           |          n/a          
+  very skewed           50 | 0.0866  0.0000  0.0000 |          n/a           |          n/a          
   very skewed          100 | 0.0006  0.0000  0.0000 |          n/a           |          n/a          
   very skewed          300 | 0.0000    -     0.0000 |          n/a           |          n/a          
   very skewed         1000 | 0.0000    -     0.0000 |          n/a           |          n/a          
@@ -106,18 +106,18 @@ Part 4: coarse draws, sd of the number of correct forecasts below 1.0 (share coa
   opposed              100 | 0.0000    -     0.0000 |          n/a           |          n/a          
   opposed              300 | 0.0000    -     0.0000 |          n/a           |          n/a          
   opposed             1000 | 0.0000    -     0.0000 |          n/a           |          n/a          
-  opposed, no flat      30 | 0.0351  0.0000  0.0000 |          n/a           | 0.0351  0.0000  0.0206
-  opposed, no flat      50 | 0.0009  0.0000  0.0000 |          n/a           | 0.0009  0.0000  0.0385
-  opposed, no flat     100 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0403
+  opposed, no flat      30 | 0.8126  0.0000  0.0000 |          n/a           | 0.8126  0.0106  0.0603
+  opposed, no flat      50 | 0.2654  0.0000  0.0000 |          n/a           | 0.2654  0.0000  0.0524
+  opposed, no flat     100 | 0.0009  0.0000  0.0000 |          n/a           | 0.0009  0.0000  0.0403
   opposed, no flat     300 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0462
   opposed, no flat    1000 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0487
-  80/20, no flat        30 | 0.0338  0.0000  0.0000 |          n/a           | 0.0338  0.0990  0.0632
-  80/20, no flat        50 | 0.0010  0.0000  0.0000 |          n/a           | 0.0010  0.2000  0.0656
-  80/20, no flat       100 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0544
+  80/20, no flat        30 | 0.8091  0.0000  0.0000 |          n/a           | 0.8091  0.0640  0.0662
+  80/20, no flat        50 | 0.2632  0.0000  0.0000 |          n/a           | 0.2632  0.0822  0.0599
+  80/20, no flat       100 | 0.0011  0.0000  0.0000 |          n/a           | 0.0011  0.1304  0.0543
   80/20, no flat       300 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0565
   80/20, no flat      1000 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0531
-  90/10, no flat        30 | 0.4881  0.0000  0.0000 |          n/a           | 0.4881  0.1123  0.0447
-  90/10, no flat        50 | 0.2520  0.0000  0.0000 |          n/a           | 0.2520  0.1536  0.0666
-  90/10, no flat       100 | 0.0120  0.0000  0.0000 |          n/a           | 0.0120  0.1333  0.0766
-  90/10, no flat       300 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0605
+  90/10, no flat        30 | 0.9126  0.0000  0.0000 |          n/a           | 0.9126  0.0851  0.0000
+  90/10, no flat        50 | 0.9776  0.0000  0.0000 |          n/a           | 0.9776  0.0901  0.0223
+  90/10, no flat       100 | 0.7684  0.0000  0.0000 |          n/a           | 0.7684  0.0790  0.0715
+  90/10, no flat       300 | 0.0006  0.0000  0.0000 |          n/a           | 0.0006  0.0769  0.0605
   90/10, no flat      1000 | 0.0000    -     0.0000 |          n/a           | 0.0000    -     0.0549

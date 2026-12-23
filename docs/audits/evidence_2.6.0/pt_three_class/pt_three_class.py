@@ -23,8 +23,9 @@ so the null hypothesis holds; in the designs named by one set of shares both ser
 in the others the shares differ. One-sided test at 5% (rejection when the p-value is below
 0.05), with the default variance (under independence) and, where the source has it,
 variance_method="observed" (at the observed shares, the paper's Table 2). Draws whose variance is
-zero warn and return nan with a p-value of 1; the shares of nan and of infinite statistics are
-printed beside each size. Where the design has no flat values, the two-class test (section 1)
+zero warn and return a nan statistic, with a p-value of 1 where a class never changes, and in
+this source of nan at the observed shares where both series change class; the shares of nan and
+of infinite statistics are printed beside each size. A nan p-value is not a rejection. Where the design has no flat values, the two-class test (section 1)
 is run on the same draws too.
 
 Part 3, size of the two-class test with zero predictions (#196): the actual signs are +1 or -1
@@ -34,13 +35,15 @@ the same draws.
 
 Part 4, coarse tables: Part 2's draws, split by the standard deviation of the number of correct
 forecasts over the permutations of the predicted classes, the counts of each class held fixed.
-Below one period it takes few values; the source of 2.6.0 warns there. For each test: the share
-of draws below one period, the size among them and the size among the others.
+Where the two series use two classes between them that number moves in steps of 2, else of 1;
+below one step it takes few values, and the source of 2.6.0 warns there. For each test: the
+share of draws below one step, the size among them and the size among the others.
 
-Every result is checked: a p-value in [0, 1], nan with a p-value of 1, inf with 0 and -inf with
-1. Every warning must be one of those pt_test gives (a zero variance, a coarse table, periods
-left out); any other stops the run. Where the source warns of coarse tables, its warning must
-agree with the standard deviation computed here.
+Every result is checked: a p-value in [0, 1], nan with a p-value of 1 (or of nan, where both
+series change class), inf with 0 and -inf with 1. Every warning must be one of those pt_test
+gives (a zero variance, a coarse table, periods left out); any other stops the run. Where the
+source warns of coarse tables, its warning must agree with the standard deviation and the step
+computed here.
 """
 
 from __future__ import annotations
@@ -87,7 +90,7 @@ DESIGNS = {
 SIZES = (30, 50, 100, 300, 1000)
 ZERO_SHARES = (0.0, 0.05, 0.10, 0.30)
 ZERO_N = 200
-COARSE_SD = 1.0  # periods
+COARSE_SD = 1.0  # steps of the number of correct forecasts
 # The warnings pt_test gives, by the start of their message, in 2.5.0 and in this source.
 ZERO_VARIANCE = ("PT test variance is zero:", "PT test variance is non-positive")
 COARSE = "PT test p-value is coarse:"
@@ -117,10 +120,17 @@ class Tally:
     coarse_rejected: int = 0
     left_out: int = 0
 
-    def add(self, result: Result, kinds: list[str], sd: float, has_coarse: bool) -> None:
+    def add(
+        self, result: Result, kinds: list[str], spread: tuple[float, int], has_coarse: bool
+    ) -> None:
+        """Count one draw; ``spread`` is the standard deviation of D and its step."""
         rejected, is_nan, is_inf = _checked(result)
-        coarse = 0.0 < sd < COARSE_SD
-        if has_coarse and (COARSE in kinds) != (coarse and math.isfinite(result.statistic)):
+        sd, step = spread
+        coarse = 0.0 < sd < COARSE_SD * step
+        # The source warns of a coarse table where the statistic is finite, and after a zero
+        # variance at the observed shares where both series change class (a p-value of nan).
+        expected = coarse and (math.isfinite(result.statistic) or math.isnan(result.pvalue))
+        if has_coarse and (COARSE in kinds) != expected:
             raise AssertionError(f"coarse warning {COARSE in kinds}, sd {sd}: {result!r}")
         self.draws += 1
         self.rejected += rejected
@@ -160,11 +170,11 @@ def _arrays(table: list[list[int]], classes: tuple[float, ...]) -> tuple[np.ndar
 def _checked(result: Result) -> tuple[bool, bool, bool]:
     """Whether the test rejects at 5%, and whether its statistic is nan, or infinite.
 
-    The statistic and the p-value must agree: nan with 1, inf with 0, -inf with 1.
+    The statistic and the p-value must agree: nan with 1 or nan, inf with 0, -inf with 1.
     """
     statistic, pvalue = result.statistic, result.pvalue
     if math.isnan(statistic):
-        consistent = pvalue == 1.0
+        consistent = pvalue == 1.0 or math.isnan(pvalue)
     elif statistic == math.inf:
         consistent = pvalue == 0.0
     elif statistic == -math.inf:
@@ -189,6 +199,13 @@ def _run(*args: np.ndarray, **options: object) -> tuple[Result, list[str]]:
             raise AssertionError(f"unexpected {warning.category.__name__}: {message}")
         kinds.append(kind)
     return result, kinds
+
+
+def _spread(rows: list[int], columns: list[int]) -> tuple[float, int]:
+    """The standard deviation of the number of correct forecasts over the permutations, and
+    its step: 2 where the two series use two classes between them, else 1."""
+    used = sum(1 for r, c in zip(rows, columns) if r > 0 or c > 0)
+    return _sd(rows, columns), 2 if used <= 2 else 1
 
 
 def _sd(rows: list[int], columns: list[int]) -> float:
@@ -317,16 +334,16 @@ def _size_cell(job: tuple[str, int, int, int, bool, bool]) -> tuple[str, int, di
     for _ in range(draws):
         actual = rng.choice(CLASSES, n, p=shares_actual)
         predicted = rng.choice(CLASSES, n, p=shares_predicted)
-        sd = _sd(*_margins(actual, predicted, two=False))
+        spread = _spread(*_margins(actual, predicted, two=False))
         result, kinds = _run(actual, predicted, move_threshold=0.5)
-        tallies["default"].add(result, kinds, sd, has_coarse)
+        tallies["default"].add(result, kinds, spread, has_coarse)
         if has_observed:
             result, kinds = _run(actual, predicted, move_threshold=0.5, variance_method="observed")
-            tallies["observed"].add(result, kinds, sd, has_coarse)
+            tallies["observed"].add(result, kinds, spread, has_coarse)
         if two_classes:
             result, kinds = _run(actual, predicted)
             tallies["two"].add(
-                result, kinds, _sd(*_margins(actual, predicted, two=True)), has_coarse
+                result, kinds, _spread(*_margins(actual, predicted, two=True)), has_coarse
             )
     return name, n, tallies
 
@@ -340,9 +357,9 @@ def _zero_cell(job: tuple[float, int, int, bool]) -> tuple[float, Tally, Tally]:
         actual = rng.choice([1.0, -1.0], ZERO_N)
         predicted = rng.choice(CLASSES, ZERO_N, p=((1 - zero) / 2, zero, (1 - zero) / 2))
         result, kinds = _run(actual, predicted)
-        two.add(result, kinds, _sd(*_margins(actual, predicted, two=True)), has_coarse)
+        two.add(result, kinds, _spread(*_margins(actual, predicted, two=True)), has_coarse)
         result, kinds = _run(actual, predicted, move_threshold=0.0)
-        three.add(result, kinds, _sd(*_margins(actual, predicted, two=False)), has_coarse)
+        three.add(result, kinds, _spread(*_margins(actual, predicted, two=False)), has_coarse)
     return zero, two, three
 
 
@@ -407,8 +424,8 @@ def main() -> None:
         print(f"  {zero:10.2f} | {two.size()} | {three.size()} | {two.left_out / two.draws:.4f}")
 
     print(
-        f"\nPart 4: coarse draws, sd of the number of correct forecasts below {COARSE_SD} "
-        "(share coarse, size among them, size among the others)"
+        f"\nPart 4: coarse draws, sd of the number of correct forecasts below {COARSE_SD} step "
+        "(2 with two classes, else 1; share coarse, size among them, size among the others)"
     )
     print(
         f"  {'design':18s} {'n':>5s} | {'default':^22s} | {'observed':^22s} | {'two classes':^22s}"

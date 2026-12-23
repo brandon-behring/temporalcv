@@ -167,21 +167,30 @@ which it is evaluated:
   R = Σᵢ P_i· P_·i, and expanding the square gives V = R + R² − Σᵢ P_i· P_·i (P_i· + P_·i).
   On a 2 × 2 table V = 4 p_y p_x (1 − p_y)(1 − p_x), and n times the variance of 3.4 is
   n V(p̂) − n V(p*) = V − V/n: the two-class statistic is the three-class one times
-  √(n/(n − 1)). (Both sides are polynomials of degree at most 2 in p_y and in p_x, so agreeing
-  on a 3 × 3 grid of points makes them equal; they agree exactly on a 5 × 5 grid of rational
-  points.) On the paper's CBI counts, read as a table without flat values, the three-class
+  √(n/(n − 1)). (The term −4 p_y p_x (1 − p_y)(1 − p_x)/n, which is −V/n, is the same on both
+  sides. For any fixed n, what remains are polynomials of degree at most 2 in p_y and in p_x, so
+  agreeing on a 3 × 3 grid of points makes them equal; they agree exactly on a 5 × 5 grid of
+  rational points.) On the paper's CBI counts, read as a table without flat values, the three-class
   statistic is 5.41 against 5.44.
 
   V/(n − 1) is also exactly the variance of S_n over the permutations of the predicted classes
   with the counts of each class held fixed, the distribution of an exact conditional test
   (Fisher's, with two classes). With r_i and c_i the counts of class i in the actual and the
-  predicted series and D the number of correct forecasts, the moments of the multivariate
-  hypergeometric distribution give n²(n − 1) Var(D) = Σᵢ r_i c_i (n − r_i)(n − c_i) + (Σᵢ r_i c_i)²
-  − Σᵢ (r_i c_i)², which expands to n⁴ times the V above. So s_n = √(n/(n − 1)) (D − E D)/sd(D),
-  E D = Σᵢ r_i c_i / n: the default is the normal approximation to the exact test. Where one
-  class dominates either series, D takes few values and the approximation is coarse in either
-  direction: on [[24, 3, 1], [1, 0, 0], [0, 0, 1]] (rows actual), sd(D) = 0.83 and the default
-  p-value is 0.033 against an exact 0.167. `pt_test` warns where sd(D) is below one period.
+  predicted series and D = Σᵢ D_i the number of correct forecasts, D_i those in class i: each
+  D_i is hypergeometric, with variance r_i c_i (n − r_i)(n − c_i)/(n²(n − 1)), and for i ≠ j
+  Cov(D_i, D_j) = +r_i c_i r_j c_j/(n²(n − 1)). So n²(n − 1) Var(D) = Σᵢ r_i c_i (n − r_i)(n − c_i)
+  + (Σᵢ r_i c_i)² − Σᵢ (r_i c_i)², which expands to n⁴ times the V above, and
+  s_n = √(n/(n − 1)) (D − E D)/sd(D), E D = Σᵢ r_i c_i / n: the default is a normal
+  approximation to the exact test, larger than the standardized D by the factor √(n/(n − 1)).
+  The exact test needs every order of the predicted classes to be equally likely given the
+  counts, as under independence with class probabilities that do not change over time. Where
+  one class dominates either series, D takes few values and the approximation is coarse in
+  either direction: on [[24, 3, 1], [1, 0, 0], [0, 0, 1]] (rows actual), sd(D) = 0.83 and the
+  default p-value is 0.033 against an exact 0.167. Where the two series use two classes between
+  them, D = 2 D_0 + n − r_0 − c_0 moves in steps of 2, otherwise in steps of 1; `pt_test` warns
+  where sd(D) is above 0 and below one step. That threshold is a heuristic:
+  [[1, 0, 0], [0, 1, 0], [9, 9, 10]] has sd(D) = 1.14, yet the default p-value is 0.038 against
+  an exact 0.115.
 - **At the observed shares** (`variance_method="observed"`), p_ij = P_ij, as the paper took it.
   On its Table 1 (the INSEE survey, n = 1628) that gives s_n² = 284.68 against the 285.6 printed
   in Table 2; under independence 336.90. Pearson's χ² of the same printed table is 409.5 against
@@ -201,8 +210,10 @@ tables that hold evidence, wherever g_ij takes one value on the occupied cells: 
 each class, all forecast right (g_ii = 1/3 in every occupied cell; the exact conditional
 p-value is (10!)³/30! ≈ 1.8 × 10⁻¹³); every forecast wrong in a cycle with the classes equally
 frequent (g = −2/3); or [[20, 0, 0], [0, 0, 5], [0, 5, 0]], partly right (g = −1/3; exact
-p-value 0.020, and 2.449 by default). There the statistic is undefined, and `pt_test` warns and
-returns nan with a p-value of 1. Near such tables V is small and the statistic large:
+p = 0.020; by default s_n = 2.449, p = 0.0072). There the statistic is undefined, and `pt_test`
+warns and returns nan with a p-value of nan: such tables can hold strong evidence either way.
+Where a series never changes class the p-value is 1. Near such tables V is small, the statistic
+large, and nothing warns:
 [[19, 1, 0], [0, 0, 5], [0, 5, 0]] gives 9.10 (p = 4.4 × 10⁻²⁰) at the observed shares, 2.15
 (p = 0.016) by default, and an exact p-value of 0.036.
 
