@@ -1,6 +1,10 @@
 """Property-based tests for stationarity module.
 
 Tests invariants of stationarity tests using Hypothesis.
+
+No test has a deadline: the first call into statsmodels' unit-root tests in a process can take
+more than Hypothesis's default of 200 ms, and a replay then takes 2 ms, which Hypothesis reports
+as a flaky test (CI's floors job on PR #207).
 """
 
 import importlib.util
@@ -61,21 +65,21 @@ class TestADFInvariants:
     """Property tests for ADF test."""
 
     @given(series=stationary_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_adf_returns_valid_pvalue(self, series: np.ndarray) -> None:
         """ADF p-value must be in [0, 1]."""
         result = adf_test(series)
         assert 0 <= result.pvalue <= 1
 
     @given(series=stationary_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_adf_returns_valid_statistic(self, series: np.ndarray) -> None:
         """ADF statistic should be finite."""
         result = adf_test(series)
         assert np.isfinite(result.statistic)
 
     @given(series=stationary_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_adf_lags_non_negative(self, series: np.ndarray) -> None:
         """ADF lags used must be non-negative."""
         result = adf_test(series)
@@ -86,14 +90,14 @@ class TestKPSSInvariants:
     """Property tests for KPSS test."""
 
     @given(series=stationary_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_kpss_returns_valid_pvalue(self, series: np.ndarray) -> None:
         """KPSS p-value must be in [0, 1]."""
         result = kpss_test(series)
         assert 0 <= result.pvalue <= 1
 
     @given(series=stationary_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_kpss_returns_valid_statistic(self, series: np.ndarray) -> None:
         """KPSS statistic should be non-negative and finite."""
         result = kpss_test(series)
@@ -109,7 +113,7 @@ class TestPPInvariants:
     """Property tests for Phillips-Perron test."""
 
     @given(series=stationary_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_pp_returns_valid_pvalue(self, series: np.ndarray) -> None:
         """PP p-value must be in [0, 1]."""
         result = pp_test(series)
@@ -120,7 +124,7 @@ class TestCheckStationarityInvariants:
     """Property tests for joint stationarity check."""
 
     @given(series=any_numeric_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_check_stationarity_returns_valid_conclusion(self, series: np.ndarray) -> None:
         """check_stationarity must return a valid conclusion."""
         result = check_stationarity(series)
@@ -133,7 +137,7 @@ class TestCheckStationarityInvariants:
         ]
 
     @given(series=any_numeric_series())
-    @settings(max_examples=50)
+    @settings(max_examples=50, deadline=None)
     def test_check_stationarity_has_both_tests(self, series: np.ndarray) -> None:
         """check_stationarity must run both ADF and KPSS."""
         result = check_stationarity(series)
@@ -146,7 +150,7 @@ class TestDifferenceUntilStationaryInvariants:
     """Property tests for differencing function."""
 
     @given(series=non_stationary_series())
-    @settings(max_examples=30)
+    @settings(max_examples=30, deadline=None)
     def test_difference_reduces_length(self, series: np.ndarray) -> None:
         """Each difference reduces length by 1."""
         try:
@@ -159,7 +163,7 @@ class TestDifferenceUntilStationaryInvariants:
             pass
 
     @given(series=any_numeric_series())
-    @settings(max_examples=30)
+    @settings(max_examples=30, deadline=None)
     def test_difference_respects_max(self, series: np.ndarray) -> None:
         """Should not exceed max_diff (when successful)."""
         max_d = 2
@@ -171,7 +175,7 @@ class TestDifferenceUntilStationaryInvariants:
             pass
 
     @given(series=stationary_series())
-    @settings(max_examples=30)
+    @settings(max_examples=30, deadline=None)
     def test_stationary_series_returns_original(self, series: np.ndarray) -> None:
         """Stationary series should require 0 differences."""
         try:
@@ -188,7 +192,7 @@ class TestCrossTestConsistency:
     """Test consistency across different stationarity tests."""
 
     @given(series=stationary_series())
-    @settings(max_examples=30)
+    @settings(max_examples=30, deadline=None)
     def test_stationary_series_usually_detected(self, series: np.ndarray) -> None:
         """White noise should usually be detected as stationary."""
         result = check_stationarity(series, alpha=0.05)
@@ -198,7 +202,7 @@ class TestCrossTestConsistency:
         assert result.conclusion is not None
 
     @given(series=non_stationary_series())
-    @settings(max_examples=30)
+    @settings(max_examples=30, deadline=None)
     def test_nonstationary_series_detected(self, series: np.ndarray) -> None:
         """Random walk should usually be detected as non-stationary."""
         result = check_stationarity(series, alpha=0.05)
