@@ -154,6 +154,7 @@ class TestWalkForwardCVBoundaries:
             n_splits=5,
             window_type="expanding",
             extra_gap=2,
+            test_size=1,
         )
 
         for train_idx, test_idx in cv.split(X, y):
@@ -175,6 +176,7 @@ class TestWalkForwardCVBoundaries:
             window_type="sliding",
             window_size=50,
             extra_gap=gap,
+            test_size=1,
         )
 
         for train_idx, test_idx in cv.split(X, y):
@@ -190,7 +192,7 @@ class TestWalkForwardCVBoundaries:
         X = rng.standard_normal((200, 5))
         y = rng.standard_normal(200)
 
-        cv = WalkForwardCV(n_splits=5)
+        cv = WalkForwardCV(n_splits=5, test_size=1)
 
         for train_idx, test_idx in cv.split(X, y):
             max_train = max(train_idx)

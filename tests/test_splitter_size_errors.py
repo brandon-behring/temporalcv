@@ -21,6 +21,12 @@ from temporalcv import TimeSeriesCrossValidator, WalkForwardCV
 from temporalcv.cv import NestedWalkForwardCV
 from temporalcv.diagnostics import gap_sensitivity_analysis
 
+# TimeSeriesCrossValidator is deprecated (ADR 0003, decision 5) and tested here until its removal in
+# 3.0.0; tests/test_cv_deprecation.py tests its warning.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:TimeSeriesCrossValidator is deprecated:FutureWarning"
+)
+
 Folds = list[tuple[np.ndarray, np.ndarray]]
 
 
@@ -29,9 +35,10 @@ def _rows(n: int) -> np.ndarray:
 
 
 def _split(cv: WalkForwardCV | TimeSeriesCrossValidator, n: int) -> Folds:
-    """Return the folds; any warning raised while splitting is an error."""
+    """Return the folds; a warning raised while splitting is an error, but for the deprecation."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", "TimeSeriesCrossValidator is deprecated", FutureWarning)
         return list(cv.split(_rows(n)))
 
 
@@ -324,9 +331,9 @@ class TestWalkForwardCV:
         ):
             _split(WalkForwardCV(n_splits=5, test_size=4), 20)
         with pytest.raises(ValueError, match="Need at least 4 samples"):
-            _split(WalkForwardCV(n_splits=3), 3)
+            _split(WalkForwardCV(n_splits=3, test_size=1), 3)
         assert len(_split(WalkForwardCV(n_splits=5, test_size=4), 21)) == 5
-        assert len(_split(WalkForwardCV(n_splits=3), 4)) == 3
+        assert len(_split(WalkForwardCV(n_splits=3, test_size=1), 4)) == 3
 
     def test_get_n_splits_agrees_with_split(self) -> None:
         """``get_n_splits(X)`` returned 5 for this configuration in 2.4.1."""

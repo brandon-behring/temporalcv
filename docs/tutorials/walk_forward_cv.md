@@ -145,7 +145,7 @@ Works with `cross_val_score` and `GridSearchCV`:
 from sklearn.model_selection import cross_val_score
 from sklearn.linear_model import Ridge
 
-cv = WalkForwardCV(n_splits=5, window_type="expanding")
+cv = WalkForwardCV(n_splits=5, window_type="expanding", test_size=20)
 model = Ridge(alpha=1.0)
 
 scores = cross_val_score(model, X, y, cv=cv, scoring="neg_mean_absolute_error")
@@ -159,7 +159,9 @@ print(f"MAE: {-scores.mean():.4f} (+/- {scores.std():.4f})")
 Get detailed information about each split:
 
 ```python
-cv = WalkForwardCV(n_splits=5, window_type="sliding", window_size=100, horizon=2, extra_gap=0)
+cv = WalkForwardCV(
+    n_splits=5, window_type="sliding", window_size=100, horizon=2, extra_gap=0, test_size=20
+)
 
 for split_info in cv.get_split_info(X):
     print(f"Split {split_info.split_idx}:")
@@ -334,10 +336,10 @@ for train_idx, test_idx in cv.split(y):
 
 ```python
 # WRONG for h=3 forecasts
-cv = WalkForwardCV()  # No horizon set, defaults to None (no gap enforcement)
+cv = WalkForwardCV(test_size=20)  # No horizon set, defaults to None (no gap enforcement)
 
 # RIGHT
-cv = WalkForwardCV(horizon=3, extra_gap=0)  # Total separation = 3 (minimum safe)
+cv = WalkForwardCV(horizon=3, extra_gap=0, test_size=20)  # Total separation = 3 (minimum safe)
 ```
 
 ### Pitfall 3: Too Few Test Observations

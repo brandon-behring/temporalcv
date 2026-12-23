@@ -345,8 +345,8 @@ np.testing.assert_almost_equal(result, expected, decimal=6)
 np.testing.assert_allclose(result, expected, rtol=1e-5)
 
 # ✅ Use pytest.raises for error checking
-with pytest.raises(ValueError, match="n_splits must be >= 2"):
-    WalkForwardCV(n_splits=1)
+with pytest.raises(ValueError, match="n_splits must be >= 1"):
+    WalkForwardCV(n_splits=0, test_size=1)
 
 # ✅ Use descriptive assertion messages
 assert len(splits) == 3, f"Expected 3 splits, got {len(splits)}"

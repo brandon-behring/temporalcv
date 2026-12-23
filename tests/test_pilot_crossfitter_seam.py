@@ -61,7 +61,7 @@ class TestProtocolSeam:
 
     def test_walkforwardcv_is_splitter_not_crossfitter(self) -> None:
         # WalkForwardCV has split/get_n_splits but no fit_predict -> Splitter only.
-        wf = WalkForwardCV(n_splits=3)
+        wf = WalkForwardCV(n_splits=3, test_size=1)
         assert isinstance(wf, Splitter)
         assert not isinstance(wf, CrossFitter)
 
@@ -255,7 +255,7 @@ class TestConformancePositive:
         check_temporal_splitter(CrossFitCV(n_splits=5))
 
     def test_walkforwardcv_conforms(self) -> None:
-        check_temporal_splitter(WalkForwardCV(n_splits=5))
+        check_temporal_splitter(WalkForwardCV(n_splits=5, test_size=1))
 
     def test_lazy_none_get_n_splits_accepted(self) -> None:
         # the contract permits get_n_splits() -> None for lazy splitters; the suite must

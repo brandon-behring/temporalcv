@@ -37,6 +37,12 @@ from temporalcv import (
     check_temporal_splitter,
 )
 
+# TimeSeriesCrossValidator is deprecated (ADR 0003, decision 5) and tested here until its removal in
+# 3.0.0; tests/test_cv_deprecation.py tests its warning.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:TimeSeriesCrossValidator is deprecated:FutureWarning"
+)
+
 # =============================================================================
 # Golden reference: verbatim dml_ts index math (dependency-free)
 # =============================================================================

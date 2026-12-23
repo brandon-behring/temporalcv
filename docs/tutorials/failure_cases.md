@@ -178,7 +178,7 @@ forecasting, you need a gap of at least h between training and test data:
 
 ```python
 # WRONG - No gap for 5-step ahead forecast
-cv = WalkForwardCV(n_splits=5)
+cv = WalkForwardCV(n_splits=5, test_size=20)
 # Train: [0, 1, ..., 99], Test: [100]
 # y[100] is forecast at t=95, but the model was trained on y[96] to y[99]!
 ```
@@ -206,7 +206,7 @@ Lag every feature by at least the horizon, and set the `horizon` parameter to en
 # CORRECT - Features known at the origin t - 5, and h-step separation
 for lag in range(5, 9):
     df[f"y_lag{lag}"] = df["y"].shift(lag)
-cv = WalkForwardCV(n_splits=5, horizon=5)
+cv = WalkForwardCV(n_splits=5, horizon=5, test_size=20)
 # Train: [0, 1, ..., 94], GAP: [95-99], Test: [100]
 ```
 
@@ -270,7 +270,7 @@ Always use temporal cross-validation:
 from temporalcv import WalkForwardCV
 
 # CORRECT - Temporal order preserved
-cv = WalkForwardCV(n_splits=5, horizon=1, extra_gap=0)
+cv = WalkForwardCV(n_splits=5, horizon=1, extra_gap=0, test_size=20)
 score = cross_val_score(model, X, y, cv=cv)  # Realistic estimate
 ```
 
@@ -281,7 +281,7 @@ from temporalcv import WalkForwardCV
 
 # Score the model both ways: a large difference means that KFold was seeing the future
 kfold_mae = -cross_val_score(model, X, y, cv=KFold(5, shuffle=True), scoring="neg_mean_absolute_error").mean()
-walk_mae = -cross_val_score(model, X, y, cv=WalkForwardCV(n_splits=5), scoring="neg_mean_absolute_error").mean()
+walk_mae = -cross_val_score(model, X, y, cv=WalkForwardCV(n_splits=5, test_size=20), scoring="neg_mean_absolute_error").mean()
 ```
 
 No gate sees which splitter you used, so no gate catches this one.

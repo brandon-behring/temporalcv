@@ -77,6 +77,7 @@ cv = WalkForwardCV(
     window_size=10,        # Minimum training history of the first fold
     horizon=1,             # Prediction horizon (h-step ahead)
     extra_gap=0,
+    test_size=20,
 )
 
 for train_idx, test_idx in cv.split(X, y):
@@ -102,6 +103,7 @@ cv = WalkForwardCV(
     n_splits=4,
     horizon=5,    # 5-day forecast horizon
     extra_gap=0,  # Optional safety margin beyond horizon
+    test_size=20,
 )
 ```
 

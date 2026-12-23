@@ -108,7 +108,7 @@ for t in range(2, 300):
 horizon = 1
 gap = suggest_cv_gap(y, horizon=horizon, method="bic")
 
-cv = WalkForwardCV(n_splits=5, horizon=horizon, extra_gap=gap - horizon)
+cv = WalkForwardCV(n_splits=5, horizon=horizon, extra_gap=gap - horizon, test_size=20)
 print(f"Suggested gap {gap}: horizon={horizon}, extra_gap={gap - horizon}")
 ```
 

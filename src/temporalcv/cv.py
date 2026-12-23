@@ -65,7 +65,7 @@ from sklearn.model_selection import BaseCrossValidator
 
 from temporalcv._serialization import _jsonify, date_to_json
 from temporalcv._typing import ArrayLike
-from temporalcv._validation import check_option, fresh_copy
+from temporalcv._validation import DEPRECATED, check_option, fresh_copy
 from temporalcv.tags import TemporalTags
 
 if TYPE_CHECKING:
@@ -649,8 +649,17 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
 
         SEMANTICS: total_separation = horizon + extra_gap
         For h-step forecasting, use horizon=h and extra_gap >= 0.
-    test_size : int, default=1
-        Number of samples in each test fold.
+    test_size : int or None, optional
+        Number of samples in each test fold. ``None`` gives
+        ``n_samples // (n_splits + 1)``, as ``sklearn.model_selection.TimeSeriesSplit``
+        does. Left unset, it is 1 and a ``FutureWarning`` says that the default
+        becomes ``None`` in temporalcv 3.0.0: a one-row fold has no R², so
+        ``cross_val_score`` with an R² scorer returns NaN for every fold. Pass
+        ``test_size=1`` to keep one-row folds without the warning.
+
+        .. versionchanged:: 2.6.0
+           ``None`` is accepted, and leaving ``test_size`` unset warns (ADR 0003,
+           decision 5).
 
     Attributes
     ----------
@@ -664,14 +673,15 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
         Window size parameter.
     extra_gap : int
         Additional gap beyond horizon requirement.
-    test_size : int
-        Test set size.
+    test_size : int or None
+        Test set size: 1 when it was left unset, ``None`` for
+        ``n_samples // (n_splits + 1)``.
 
     Examples
     --------
     >>> import numpy as np
     >>> X = np.arange(200).reshape(-1, 1)
-    >>> cv = WalkForwardCV(n_splits=3, extra_gap=2)
+    >>> cv = WalkForwardCV(n_splits=3, extra_gap=2, test_size=1)
     >>> for train, test in cv.split(X):
     ...     assert train[-1] < test[0]  # forward-only, gap enforced
     >>> cv.get_n_splits(X)
@@ -716,7 +726,7 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
         window_type: Literal["expanding", "sliding"] = "expanding",
         window_size: int | None = None,
         extra_gap: int = 0,
-        test_size: int = 1,
+        test_size: int | None = DEPRECATED,
     ) -> None:
         """Initialize WalkForwardCV."""
         # Validate parameters
@@ -737,7 +747,16 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
         if extra_gap < 0:
             raise ValueError(f"extra_gap must be >= 0, got {extra_gap}")
 
-        if test_size < 1:
+        if test_size is DEPRECATED:
+            warnings.warn(
+                "WalkForwardCV tests on 1 row per fold by default. From temporalcv 3.0.0 the "
+                "default is n_samples // (n_splits + 1) rows, which test_size=None gives now. "
+                "Pass test_size=1 to keep one-row folds.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            test_size = 1
+        elif test_size is not None and test_size < 1:
             raise ValueError(f"test_size must be >= 1, got {test_size}")
 
         # [T1] Separation >= horizon prevents target leakage for h-step forecasting
@@ -777,7 +796,14 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
         # Plain Python integers: a NumPy scalar of a narrow type would wrap in the
         # products below and pass the size check.
         n_samples = int(n_samples)
-        n_splits, test_size = int(self.n_splits), int(self.test_size)
+        n_splits = int(self.n_splits)
+        test_size = n_samples // (n_splits + 1) if self.test_size is None else int(self.test_size)
+        if test_size < 1:
+            raise ValueError(
+                f"test_size=None gives n_samples // (n_splits + 1) = {n_samples} // "
+                f"{n_splits + 1} = 0 rows per test fold. Provide more samples, fewer "
+                f"splits, or an integer test_size."
+            )
         horizon, extra_gap = int(self.horizon or 0), int(self.extra_gap)
         window_size = None if self.window_size is None else int(self.window_size)
 
@@ -862,7 +888,7 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
         >>> import numpy as np
         >>> X = np.arange(200).reshape(-1, 1)
         >>> y = X[:, 0] * 0.5 + 1.0
-        >>> cv = WalkForwardCV(n_splits=3, extra_gap=2)
+        >>> cv = WalkForwardCV(n_splits=3, extra_gap=2, test_size=1)
         >>> for train, test in cv.split(X):
         ...     X_train, X_test = X[train], X[test]
         ...     y_train, y_test = y[train], y[test]
@@ -944,7 +970,7 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
         --------
         >>> import numpy as np
         >>> X = np.arange(200).reshape(-1, 1)
-        >>> cv = WalkForwardCV(n_splits=3, extra_gap=2)
+        >>> cv = WalkForwardCV(n_splits=3, extra_gap=2, test_size=1)
         >>> for info in cv.get_split_info(X):
         ...     print(f"Split {info.split_idx}: train {info.train_start}-{info.train_end}, "
         ...           f"test {info.test_start}-{info.test_end}, gap={info.gap}")
@@ -996,6 +1022,16 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
 class TimeSeriesCrossValidator(BaseCrossValidator):  # type: ignore[misc]
     """Expanding or sliding window temporal CV with gap and purging.
 
+    .. deprecated:: 2.6.0
+       Use :class:`WalkForwardCV`, which yields the same folds. This class is
+       removed in temporalcv 3.0.0 (ADR 0003, decision 5). Its ``FutureWarning``
+       names the matching call: ``gap + purge_length`` becomes ``extra_gap``,
+       ``expanding=False`` becomes ``window_type="sliding"``, ``min_train_size``
+       becomes ``window_size``, and an unset ``test_size`` is
+       ``n_samples // (n_splits + 1)``. When the call depends on the number of
+       rows, the warning comes at the first ``split``, with the numbers for those
+       rows; otherwise at construction.
+
     Forward-only splitter: ``max(train) < min(test)`` for every fold. Test sets are
     tiled from the end of the series; each fold inserts a ``gap`` (and optional
     ``purge_length``) between the train end and the test start. This is the universal
@@ -1036,15 +1072,29 @@ class TimeSeriesCrossValidator(BaseCrossValidator):  # type: ignore[misc]
 
     Examples
     --------
+    >>> import warnings
     >>> import numpy as np
     >>> X = np.arange(200).reshape(-1, 1)
-    >>> cv = TimeSeriesCrossValidator(n_splits=5, gap=10, purge_length=5)
-    >>> for train, test in cv.split(X):
-    ...     assert train[-1] < test[0]  # forward-only
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     cv = TimeSeriesCrossValidator(n_splits=5, gap=10, purge_length=5, test_size=20)
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    TimeSeriesCrossValidator is deprecated and will be removed in temporalcv 3.0.0. Use
+    WalkForwardCV(n_splits=5, extra_gap=15, test_size=20), which yields the same folds.
+    >>> new = WalkForwardCV(n_splits=5, extra_gap=15, test_size=20)
+    >>> all(
+    ...     (a == c).all() and (b == d).all()
+    ...     for (a, b), (c, d) in zip(cv.split(X), new.split(X))
+    ... )
+    True
 
     A sliding window keeps its length and moves by ``test_size``:
 
-    >>> cv = TimeSeriesCrossValidator(n_splits=3, test_size=20, min_train_size=50, expanding=False)
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore", FutureWarning)
+    ...     cv = TimeSeriesCrossValidator(
+    ...         n_splits=3, test_size=20, min_train_size=50, expanding=False
+    ...     )
     >>> [(int(train[0]), int(train[-1])) for train, _ in cv.split(X)]
     [(90, 139), (110, 159), (130, 179)]
 
@@ -1085,6 +1135,88 @@ class TimeSeriesCrossValidator(BaseCrossValidator):  # type: ignore[misc]
         self.test_size = test_size
         self.expanding = expanding
         self.min_train_size = min_train_size
+        # The warning names the matching WalkForwardCV call. A call that depends on the
+        # number of rows is named at the first split, with the numbers for those rows.
+        call = self._walk_forward_call(None)
+        self._deprecation_warned = call is not None
+        if call is not None:
+            warnings.warn(self._deprecation_message(call, None), FutureWarning, stacklevel=2)
+
+    def _walk_forward_call(self, n_samples: int | None) -> str | None:
+        """
+        Return the ``WalkForwardCV`` call that yields this object's folds.
+
+        Parameters
+        ----------
+        n_samples : int or None
+            The number of rows, or ``None`` when they are not known yet.
+
+        Returns
+        -------
+        str or None
+            The call. ``None`` when it depends on ``n_samples`` and that is ``None``,
+            or when no ``WalkForwardCV`` matches: a sliding window of fewer than one
+            row, where ``split`` raises.
+
+        Examples
+        --------
+        >>> import warnings
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore", FutureWarning)
+        ...     cv = TimeSeriesCrossValidator(n_splits=4, gap=2, expanding=False)
+        >>> cv._walk_forward_call(None) is None, cv._walk_forward_call(100)
+        (True, 'WalkForwardCV(n_splits=4, window_type="sliding", window_size=18, extra_gap=2, test_size=20)')
+        """
+        k = self.n_splits
+        total_gap = self.gap + self.purge_length
+        if self.test_size is not None:
+            test_size = self.test_size
+        elif n_samples is None:
+            return None
+        else:
+            test_size = n_samples // (k + 1)
+        parts = [f"n_splits={k}"]
+        if not self.expanding:
+            if self.min_train_size is not None:
+                window = self.min_train_size
+            elif n_samples is None:
+                return None
+            else:
+                # The window split() uses: the default minimum, or what fold 0 holds if less.
+                window = min(n_samples // (k + 1), n_samples - k * test_size - total_gap)
+                if window < 1:
+                    return None
+            parts += ['window_type="sliding"', f"window_size={window}"]
+        elif self.min_train_size is not None:
+            parts.append(f"window_size={self.min_train_size}")
+        if total_gap:
+            parts.append(f"extra_gap={total_gap}")
+        parts.append(f"test_size={test_size}")
+        return f"WalkForwardCV({', '.join(parts)})"
+
+    @staticmethod
+    def _deprecation_message(call: str, n_samples: int | None) -> str:
+        """
+        Return the text of the deprecation warning.
+
+        Parameters
+        ----------
+        call : str
+            The matching ``WalkForwardCV`` call.
+        n_samples : int or None
+            The number of rows the call was worked out for, or ``None`` when it holds
+            for any number.
+
+        Returns
+        -------
+        str
+            The message.
+        """
+        where = "" if n_samples is None else f" on these {n_samples} rows"
+        return (
+            "TimeSeriesCrossValidator is deprecated and will be removed in temporalcv 3.0.0. "
+            f"Use {call}, which yields the same folds{where}."
+        )
 
     def split(
         self,
@@ -1119,6 +1251,17 @@ class TimeSeriesCrossValidator(BaseCrossValidator):  # type: ignore[misc]
         """
         X_arr = np.asarray(X)
         n_samples = X_arr.shape[0]
+        if not self._deprecation_warned:
+            self._deprecation_warned = True
+            call = self._walk_forward_call(n_samples)
+            # Without a call, no WalkForwardCV matches, and the checks below raise.
+            message = (
+                "TimeSeriesCrossValidator is deprecated and will be removed in temporalcv "
+                "3.0.0. Use WalkForwardCV."
+                if call is None
+                else self._deprecation_message(call, n_samples)
+            )
+            warnings.warn(message, FutureWarning, stacklevel=2)
 
         test_size = (
             self.test_size if self.test_size is not None else n_samples // (self.n_splits + 1)

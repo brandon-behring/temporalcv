@@ -277,16 +277,18 @@ from temporalcv import WalkForwardCV
 cv_h5 = WalkForwardCV(
     n_splits=5,
     horizon=5,  # Gap = 5
+    test_size=20,
 )
 
 # For h=20 forecasting
 cv_h20 = WalkForwardCV(
     n_splits=5,
     horizon=20,  # Gap = 20
+    test_size=20,
 )
 
 # WRONG: Single CV for all horizons
-# cv_shared = WalkForwardCV(n_splits=5)  # No gap!
+# cv_shared = WalkForwardCV(n_splits=5, test_size=20)  # No gap!
 ```
 
 ---

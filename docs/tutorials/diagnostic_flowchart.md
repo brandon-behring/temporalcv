@@ -113,7 +113,7 @@ for split_info in cv.get_split_info(X):
 
 | Cause | Check | Fix |
 |-------|-------|-----|
-| `horizon=0` (or omitted) for h>1 forecasting | `WalkForwardCV(horizon=0, extra_gap=0)` | Set `horizon >= h` |
+| `horizon` omitted for h>1 forecasting | `WalkForwardCV(...)` without `horizon` | Set `horizon >= h` |
 | Target includes future | `y[t] = f(y[t+h])` | Ensure y uses only past |
 | Features computed wrong | Rolling windows include y[t] | Add `shift(1)` |
 

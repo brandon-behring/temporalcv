@@ -70,6 +70,7 @@ cv = WalkForwardCV(
     window_size=100,  # the first fold trains on at least 100 rows
     horizon=1,        # 1-step ahead forecast
     extra_gap=0,
+    test_size=20,
 )
 
 # Fixed sliding window (for regime-changing data)

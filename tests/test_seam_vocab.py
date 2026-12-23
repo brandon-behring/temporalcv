@@ -44,6 +44,12 @@ from temporalcv.bagging.base import BootstrapStrategy
 from temporalcv.compare.adapters.multi_series import MultiSeriesAdapter, ProgressAdapter
 from temporalcv.compare.base import ForecastAdapter, NaiveAdapter, SeasonalNaiveAdapter
 
+# TimeSeriesCrossValidator is deprecated (ADR 0003, decision 5) and tested here until its removal in
+# 3.0.0; tests/test_cv_deprecation.py tests its warning.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:TimeSeriesCrossValidator is deprecated:FutureWarning"
+)
+
 ALL_STRATEGIES = [
     MovingBlockBootstrap(block_length=5),
     StationaryBootstrap(),
@@ -57,7 +63,7 @@ ALL_ADAPTERS = [
     ProgressAdapter(NaiveAdapter()),
 ]
 TAGGED_SPLITTERS = [
-    WalkForwardCV(n_splits=3),
+    WalkForwardCV(n_splits=3, test_size=1),
     TimeSeriesCrossValidator(n_splits=3),
     BlockedTimeSeriesCV(n_splits=3),
     CrossFitCV(n_splits=3),
@@ -205,7 +211,7 @@ def test_bagger_accepts_supports_bootstrap_strategy() -> None:
 
 
 def test_temporal_tags_is_frozen() -> None:
-    tags = WalkForwardCV(n_splits=3).temporal_tags()
+    tags = WalkForwardCV(n_splits=3, test_size=1).temporal_tags()
     with pytest.raises(AttributeError):
         tags.forward_only = False  # type: ignore[misc]
 
@@ -228,7 +234,7 @@ def test_temporal_tags_has_no_schema_version() -> None:
 @pytest.mark.parametrize(
     ("splitter", "expected_oof"),
     [
-        (WalkForwardCV(n_splits=3), False),
+        (WalkForwardCV(n_splits=3, test_size=1), False),
         (TimeSeriesCrossValidator(n_splits=3), False),
         (BlockedTimeSeriesCV(n_splits=3), False),
         (CrossFitCV(n_splits=3), True),
@@ -307,7 +313,7 @@ def _wfcv_with_tags(tags: TemporalTags) -> Any:
         def temporal_tags(self) -> TemporalTags:
             return tags
 
-    return _LyingCV(n_splits=3)
+    return _LyingCV(n_splits=3, test_size=1)
 
 
 def test_lying_produces_oof_tag_is_caught() -> None:
@@ -349,7 +355,7 @@ def test_temporal_tags_as_property_is_cross_checked() -> None:
             return TemporalTags(True, True, True, False)  # lies: produces_oof
 
     with pytest.raises(AssertionError, match="produces_oof"):
-        check_temporal_splitter(_PropTagCV(n_splits=3))
+        check_temporal_splitter(_PropTagCV(n_splits=3, test_size=1))
 
 
 def test_temporal_tags_malformed_raises() -> None:
@@ -360,7 +366,7 @@ def test_temporal_tags_malformed_raises() -> None:
             return {"forward_only": True}  # not a TemporalTags
 
     with pytest.raises(AssertionError, match="must be a TemporalTags"):
-        check_temporal_splitter(_BadTagCV(n_splits=3))
+        check_temporal_splitter(_BadTagCV(n_splits=3, test_size=1))
 
 
 # =============================================================================

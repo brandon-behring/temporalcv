@@ -157,8 +157,9 @@ class TestWalkForwardCV:
     """Tests for WalkForwardCV core functionality."""
 
     def test_default_initialization(self) -> None:
-        """Default parameters should be valid."""
-        cv = WalkForwardCV()
+        """Default parameters should be valid; an unset test_size warns (ADR 0003, decision 5)."""
+        with pytest.warns(FutureWarning, match="Pass test_size=1 to keep one-row folds"):
+            cv = WalkForwardCV()
         assert cv.n_splits == 5
         assert cv.window_type == "expanding"
         assert cv.window_size is None
@@ -182,7 +183,7 @@ class TestWalkForwardCV:
 
     def test_repr(self) -> None:
         """__repr__ should be informative."""
-        cv = WalkForwardCV(n_splits=3, extra_gap=2)
+        cv = WalkForwardCV(n_splits=3, extra_gap=2, test_size=1)
         repr_str = repr(cv)
         assert "WalkForwardCV" in repr_str
         assert "n_splits=3" in repr_str
@@ -191,7 +192,7 @@ class TestWalkForwardCV:
     def test_split_yields_correct_count(self, sample_data: tuple) -> None:
         """split() should yield n_splits tuples."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5)
+        cv = WalkForwardCV(n_splits=5, test_size=1)
 
         splits = list(cv.split(X, y))
         assert len(splits) == 5
@@ -199,7 +200,7 @@ class TestWalkForwardCV:
     def test_split_yields_numpy_arrays(self, sample_data: tuple) -> None:
         """split() should yield numpy arrays."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=3)
+        cv = WalkForwardCV(n_splits=3, test_size=1)
 
         for train, test in cv.split(X, y):
             assert isinstance(train, np.ndarray)
@@ -209,13 +210,13 @@ class TestWalkForwardCV:
 
     def test_get_n_splits_without_data(self) -> None:
         """get_n_splits() without X returns configured value."""
-        cv = WalkForwardCV(n_splits=7)
+        cv = WalkForwardCV(n_splits=7, test_size=1)
         assert cv.get_n_splits() == 7
 
     def test_get_n_splits_with_data(self, sample_data: tuple) -> None:
         """get_n_splits() with X returns actual splits."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5)
+        cv = WalkForwardCV(n_splits=5, test_size=1)
         assert cv.get_n_splits(X) == 5
 
     def test_get_n_splits_strict_raises_on_insufficient_data(self) -> None:
@@ -230,7 +231,7 @@ class TestWalkForwardCV:
         X_tiny = rng.standard_normal((5, 3))  # Only 5 samples
 
         # Request more splits than possible
-        cv = WalkForwardCV(n_splits=10, window_size=5)
+        cv = WalkForwardCV(n_splits=10, window_size=5, test_size=1)
 
         # Default (strict=True) should raise
         with pytest.raises(ValueError, match="Cannot compute n_splits"):
@@ -245,7 +246,7 @@ class TestWalkForwardCV:
         rng = np.random.default_rng(42)
         X_tiny = rng.standard_normal((5, 3))
 
-        cv = WalkForwardCV(n_splits=10, window_size=5)
+        cv = WalkForwardCV(n_splits=10, window_size=5, test_size=1)
 
         # strict=False should return 0 instead of raising
         result = cv.get_n_splits(X_tiny, strict=False)
@@ -254,7 +255,7 @@ class TestWalkForwardCV:
     def test_get_split_info(self, sample_data: tuple) -> None:
         """get_split_info() should return SplitInfo objects."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=3, extra_gap=2)
+        cv = WalkForwardCV(n_splits=3, extra_gap=2, test_size=1)
 
         infos = cv.get_split_info(X)
         assert len(infos) == 3
@@ -275,7 +276,7 @@ class TestGapEnforcement:
     def test_gap_enforced_between_splits(self, sample_data: tuple) -> None:
         """Gap should be maintained between train and test."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5, extra_gap=3)
+        cv = WalkForwardCV(n_splits=5, extra_gap=3, test_size=1)
 
         for train, test in cv.split(X):
             # train[-1] + gap + 1 <= test[0]
@@ -285,7 +286,7 @@ class TestGapEnforcement:
     def test_gap_zero_allowed(self, sample_data: tuple) -> None:
         """extra_gap=0 should work (adjacent train/test)."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5, extra_gap=0)
+        cv = WalkForwardCV(n_splits=5, extra_gap=0, test_size=1)
 
         for train, test in cv.split(X):
             # With extra_gap=0, test should start right after train
@@ -294,7 +295,7 @@ class TestGapEnforcement:
     def test_gap_prevents_leakage(self, sample_data: tuple) -> None:
         """Train indices should never include test indices."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5, extra_gap=2)
+        cv = WalkForwardCV(n_splits=5, extra_gap=2, test_size=1)
 
         for train, test in cv.split(X):
             train_set = set(train)
@@ -305,7 +306,7 @@ class TestGapEnforcement:
     def test_large_gap(self, sample_data: tuple) -> None:
         """Large gap should still work."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=3, extra_gap=10)
+        cv = WalkForwardCV(n_splits=3, extra_gap=10, test_size=1)
 
         splits = list(cv.split(X))
         assert len(splits) == 3
@@ -339,7 +340,7 @@ class TestWindowTypes:
     def test_expanding_window_grows(self, sample_data: tuple) -> None:
         """Expanding window should grow with each split."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5, window_type="expanding")
+        cv = WalkForwardCV(n_splits=5, window_type="expanding", test_size=1)
 
         train_sizes = [len(train) for train, test in cv.split(X)]
 
@@ -352,7 +353,7 @@ class TestWindowTypes:
     def test_sliding_window_fixed_size(self, sample_data: tuple) -> None:
         """Sliding window should maintain fixed size."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5, window_type="sliding", window_size=50)
+        cv = WalkForwardCV(n_splits=5, window_type="sliding", window_size=50, test_size=1)
 
         for train, _test in cv.split(X):
             assert len(train) == 50, f"Train size {len(train)} != 50"
@@ -360,7 +361,7 @@ class TestWindowTypes:
     def test_sliding_requires_window_size(self) -> None:
         """Sliding window should require window_size."""
         with pytest.raises(ValueError, match="window_size is required"):
-            WalkForwardCV(window_type="sliding")
+            WalkForwardCV(window_type="sliding", test_size=1)
 
     def test_expanding_with_min_size(self, sample_data: tuple) -> None:
         """Expanding window should respect minimum size."""
@@ -369,6 +370,7 @@ class TestWindowTypes:
             n_splits=3,
             window_type="expanding",
             window_size=30,  # Minimum size
+            test_size=1,
         )
 
         train_sizes = [len(train) for train, test in cv.split(X)]
@@ -384,11 +386,13 @@ class TestWindowTypes:
             n_splits=3,
             window_type="expanding",
             window_size=50,
+            test_size=1,
         )
         cv_sliding = WalkForwardCV(
             n_splits=3,
             window_type="sliding",
             window_size=50,
+            test_size=1,
         )
 
         expanding_sizes = [len(train) for train, _ in cv_expanding.split(X)]
@@ -417,7 +421,7 @@ class TestSklearnCompatibility:
         ``scoring="r2"`` every score was NaN and these tests passed regardless (#187).
         """
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5, extra_gap=0)
+        cv = WalkForwardCV(n_splits=5, extra_gap=0, test_size=1)
 
         scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="neg_mean_squared_error")
 
@@ -427,7 +431,7 @@ class TestSklearnCompatibility:
     def test_cross_val_score_with_gap(self, sample_data: tuple) -> None:
         """cross_val_score should work with gap parameter."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=3, extra_gap=5)
+        cv = WalkForwardCV(n_splits=3, extra_gap=5, test_size=1)
 
         scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="neg_mean_squared_error")
 
@@ -437,7 +441,7 @@ class TestSklearnCompatibility:
     def test_cross_val_score_sliding(self, sample_data: tuple) -> None:
         """cross_val_score should work with sliding window."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=3, window_type="sliding", window_size=50)
+        cv = WalkForwardCV(n_splits=3, window_type="sliding", window_size=50, test_size=1)
 
         scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="neg_mean_squared_error")
 
@@ -448,7 +452,7 @@ class TestSklearnCompatibility:
         """Should implement BaseCrossValidator interface."""
         from sklearn.model_selection import BaseCrossValidator
 
-        cv = WalkForwardCV()
+        cv = WalkForwardCV(test_size=1)
         assert isinstance(cv, BaseCrossValidator)
         assert hasattr(cv, "split")
         assert hasattr(cv, "get_n_splits")
@@ -465,22 +469,22 @@ class TestEdgeCases:
     def test_invalid_n_splits(self) -> None:
         """Should raise error for invalid n_splits."""
         with pytest.raises(ValueError, match="n_splits must be >= 1"):
-            WalkForwardCV(n_splits=0)
+            WalkForwardCV(n_splits=0, test_size=1)
 
     def test_invalid_window_type(self) -> None:
         """Should raise error for invalid window_type."""
         with pytest.raises(ValueError, match="window_type must be"):
-            WalkForwardCV(window_type="invalid")  # type: ignore[arg-type]
+            WalkForwardCV(window_type="invalid", test_size=1)  # type: ignore[arg-type]
 
     def test_invalid_window_size(self) -> None:
         """Should raise error for invalid window_size."""
         with pytest.raises(ValueError, match="window_size must be >= 1"):
-            WalkForwardCV(window_type="sliding", window_size=0)
+            WalkForwardCV(window_type="sliding", window_size=0, test_size=1)
 
     def test_invalid_gap(self) -> None:
         """Should raise error for negative gap."""
         with pytest.raises(ValueError, match="gap must be >= 0"):
-            WalkForwardCV(extra_gap=-1)
+            WalkForwardCV(extra_gap=-1, test_size=1)
 
     def test_invalid_test_size(self) -> None:
         """Should raise error for invalid test_size."""
@@ -495,6 +499,7 @@ class TestEdgeCases:
             n_splits=10,
             window_type="sliding",
             window_size=50,  # More than available
+            test_size=1,
         )
 
         with pytest.raises(ValueError, match="Not enough samples"):
@@ -503,7 +508,7 @@ class TestEdgeCases:
     def test_single_split(self, sample_data: tuple) -> None:
         """n_splits=1 should work."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=1)
+        cv = WalkForwardCV(n_splits=1, test_size=1)
 
         splits = list(cv.split(X))
         assert len(splits) == 1
@@ -528,7 +533,7 @@ class TestEdgeCases:
     def test_train_indices_are_contiguous(self, sample_data: tuple) -> None:
         """Train indices should be contiguous."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5)
+        cv = WalkForwardCV(n_splits=5, test_size=1)
 
         for train, _test in cv.split(X):
             expected = np.arange(train[0], train[-1] + 1)
@@ -548,7 +553,7 @@ class TestIntegration:
         from temporalcv.gates import GateStatus, gate_temporal_boundary
 
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=5, extra_gap=2)
+        cv = WalkForwardCV(n_splits=5, extra_gap=2, test_size=1)
 
         for train, test in cv.split(X):
             result = gate_temporal_boundary(
@@ -566,7 +571,7 @@ class TestIntegration:
         from temporalcv.gates import GateStatus, gate_suspicious_improvement
 
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=3)
+        cv = WalkForwardCV(n_splits=3, test_size=1)
 
         for train, test in cv.split(X):
             # Train a simple model
@@ -605,24 +610,24 @@ class TestHorizonValidation:
     def test_horizon_with_sufficient_gap_passes(self) -> None:
         """Horizon with gap >= horizon should work fine."""
         # gap == horizon: valid
-        cv = WalkForwardCV(n_splits=3, horizon=3, extra_gap=3)
+        cv = WalkForwardCV(n_splits=3, horizon=3, extra_gap=3, test_size=1)
         assert cv.horizon == 3
         assert cv.extra_gap == 3
 
         # gap > horizon: also valid
-        cv = WalkForwardCV(n_splits=3, horizon=2, extra_gap=5)
+        cv = WalkForwardCV(n_splits=3, horizon=2, extra_gap=5, test_size=1)
         assert cv.horizon == 2
         assert cv.extra_gap == 5
 
     def test_horizon_with_any_extra_gap_allowed(self) -> None:
         """New semantics: extra_gap can be any value, total_separation = horizon + extra_gap."""
         # extra_gap < horizon is now VALID
-        cv = WalkForwardCV(n_splits=3, horizon=3, extra_gap=2)
+        cv = WalkForwardCV(n_splits=3, horizon=3, extra_gap=2, test_size=1)
         assert cv.horizon == 3
         assert cv.extra_gap == 2
         # Total separation will be 3 + 2 = 5
 
-        cv = WalkForwardCV(n_splits=3, horizon=5, extra_gap=0)
+        cv = WalkForwardCV(n_splits=3, horizon=5, extra_gap=0, test_size=1)
         assert cv.horizon == 5
         assert cv.extra_gap == 0
         # Total separation will be 5 + 0 = 5
@@ -630,18 +635,18 @@ class TestHorizonValidation:
     def test_horizon_none_allows_any_gap(self) -> None:
         """When horizon is None, any gap value is allowed."""
         # No horizon means no validation
-        cv = WalkForwardCV(n_splits=3, extra_gap=0)
+        cv = WalkForwardCV(n_splits=3, extra_gap=0, test_size=1)
         assert cv.horizon is None
         assert cv.extra_gap == 0
 
-        cv = WalkForwardCV(n_splits=3, extra_gap=10)
+        cv = WalkForwardCV(n_splits=3, extra_gap=10, test_size=1)
         assert cv.horizon is None
         assert cv.extra_gap == 10
 
     def test_horizon_with_extra_gap_validation_removed(self) -> None:
         """New semantics: extra_gap < horizon is now ALLOWED (no validation error)."""
         # This used to raise ValueError, but now it's valid
-        cv = WalkForwardCV(n_splits=3, horizon=4, extra_gap=2)
+        cv = WalkForwardCV(n_splits=3, horizon=4, extra_gap=2, test_size=1)
         assert cv.horizon == 4
         assert cv.extra_gap == 2
         # Total separation will be 4 + 2 = 6
@@ -649,21 +654,21 @@ class TestHorizonValidation:
     def test_horizon_must_be_positive(self) -> None:
         """Horizon must be >= 1 if provided."""
         with pytest.raises(ValueError, match="horizon must be >= 1"):
-            WalkForwardCV(n_splits=3, horizon=0, extra_gap=0)
+            WalkForwardCV(n_splits=3, horizon=0, extra_gap=0, test_size=1)
 
         with pytest.raises(ValueError, match="horizon must be >= 1"):
-            WalkForwardCV(n_splits=3, horizon=-1, extra_gap=0)
+            WalkForwardCV(n_splits=3, horizon=-1, extra_gap=0, test_size=1)
 
     def test_horizon_is_stored_as_attribute(self) -> None:
         """Horizon should be accessible as instance attribute."""
-        cv = WalkForwardCV(n_splits=5, horizon=3, extra_gap=3)
+        cv = WalkForwardCV(n_splits=5, horizon=3, extra_gap=3, test_size=1)
         assert hasattr(cv, "horizon")
         assert cv.horizon == 3
 
     def test_splits_work_with_horizon(self, sample_data: tuple) -> None:
         """CV should generate valid splits when horizon is set."""
         X, y = sample_data
-        cv = WalkForwardCV(n_splits=3, horizon=2, extra_gap=2)
+        cv = WalkForwardCV(n_splits=3, horizon=2, extra_gap=2, test_size=1)
 
         splits = list(cv.split(X))
         assert len(splits) == 3

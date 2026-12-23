@@ -284,7 +284,7 @@ class TestCVDeterminism:
         from temporalcv.cv import WalkForwardCV
 
         X, y = data
-        cv = WalkForwardCV(n_splits=5)
+        cv = WalkForwardCV(n_splits=5, test_size=1)
 
         splits1 = list(cv.split(X, y))
         splits2 = list(cv.split(X, y))

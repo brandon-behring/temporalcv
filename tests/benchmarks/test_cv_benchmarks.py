@@ -40,7 +40,7 @@ class TestWalkForwardCVBenchmarks:
     def test_walk_forward_small(self, benchmark, small_data: tuple[np.ndarray, np.ndarray]) -> None:
         """WalkForwardCV with n=500, 5 splits."""
         X, y = small_data
-        cv = WalkForwardCV(n_splits=5)
+        cv = WalkForwardCV(n_splits=5, test_size=1)
 
         def split_all() -> list:
             return list(cv.split(X, y))
@@ -53,7 +53,7 @@ class TestWalkForwardCVBenchmarks:
     ) -> None:
         """WalkForwardCV with n=2000, 10 splits."""
         X, y = medium_data
-        cv = WalkForwardCV(n_splits=10)
+        cv = WalkForwardCV(n_splits=10, test_size=1)
 
         def split_all() -> list:
             return list(cv.split(X, y))
@@ -64,7 +64,7 @@ class TestWalkForwardCVBenchmarks:
     def test_walk_forward_large(self, benchmark, large_data: tuple[np.ndarray, np.ndarray]) -> None:
         """WalkForwardCV with n=10000, 20 splits."""
         X, y = large_data
-        cv = WalkForwardCV(n_splits=20)
+        cv = WalkForwardCV(n_splits=20, test_size=1)
 
         def split_all() -> list:
             return list(cv.split(X, y))
@@ -77,7 +77,7 @@ class TestWalkForwardCVBenchmarks:
     ) -> None:
         """WalkForwardCV with n=2000, 50 splits."""
         X, y = medium_data
-        cv = WalkForwardCV(n_splits=50)
+        cv = WalkForwardCV(n_splits=50, test_size=1)
 
         def split_all() -> list:
             return list(cv.split(X, y))

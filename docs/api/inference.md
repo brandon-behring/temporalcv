@@ -112,7 +112,7 @@ from temporalcv.inference import wild_cluster_bootstrap
 import numpy as np
 
 # Collect fold statistics
-cv = WalkForwardCV(n_splits=10)
+cv = WalkForwardCV(n_splits=10, test_size=20)
 fold_maes = []
 
 for train_idx, test_idx in cv.split(X):
