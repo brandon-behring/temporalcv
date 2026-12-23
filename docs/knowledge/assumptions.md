@@ -51,6 +51,15 @@ These assumptions apply across all modules:
 | Weak stationarity | Consistent estimation | Biased variance | KPSS test |
 | Sufficient bandwidth | Capture autocorrelation | Underestimated variance | bandwidth ≥ h - 1 |
 
+### ewc_se() and newey_west_se(bandwidth="llsw") with fixed-b critical values
+
+| Assumption | Required For | Violation Consequence | Validation |
+|------------|--------------|----------------------|------------|
+| Weak stationarity | The fixed-b limit | The critical values do not apply | KPSS test |
+| Persistence up to that of an AR(1) with coefficient 0.7, the range Lazarus et al. (2018) designed for | Size near nominal | Over-rejection: 10.4% (fixed-b) and 11.3% (EWC) at a nominal 5% with coefficient 0.9 and 500 rows | Estimate the lag-1 autocorrelation of the scores |
+| The Bartlett kernel on the series itself, for fixed-b | Kiefer and Vogelsang's table | Raises: other kernels and prewhitened results have other limits | — |
+| No deterministic trend among the regressors (regression mode) | The fixed-b and t(ν) limits | The critical values do not apply | Regress each regressor on time |
+
 ---
 
 ## conformal.py

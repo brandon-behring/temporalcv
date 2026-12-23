@@ -75,6 +75,36 @@ For the three tests delegated to arch, the scripts and their outputs are in
   it rejects too often with few forecasts: in 0.075 of samples at 5% on the design of #175 with 100
   forecasts at `h = 4`.
 
+- **Tests of a mean or a coefficient that hold their level better on persistent data**
+  ([#56](https://github.com/brandon-behring/temporalcv/issues/56); audit of 2026-12-08, C04
+  STAT-19). The two recommendations of Lazarus, Lewis, Stock and Watson (2018), as options; no
+  default changes:
+  - Newey-West with `bandwidth="llsw"`, `ceil(1.3 * sqrt(n)) - 1` (their truncation
+    `S = ceil(1.3 * sqrt(n))`), in `newey_west_se`, `newey_west_covariance`,
+    `long_run_covariance` and `optimal_bandwidth(method="llsw")`, with fixed-b critical
+    values: `HACResult.fixed_b_critical_value(alpha, alternative)` and
+    `temporalcv.hac.fixed_b_critical_value(b, alpha=, alternative=)`. They come from Table I
+    of Kiefer and Vogelsang (2005), the Bartlett kernel at `b = 0.02, ..., 1.0`, interpolated
+    linearly in `b` from the normal value at `b = 0`.
+  - `temporalcv.hac.ewc_se(residuals, X=None, *, nu="llsw")`, the equal-weighted cosine
+    estimator (their equation 10), with `nu = floor(0.4 * n ** (2/3))` cosines. Its
+    `EWCResult` gives the critical values and p-values of Student's t with `nu` degrees of
+    freedom.
+
+  On the design of the Known issues row (a test at a nominal 0.05 of the mean of an AR(1)
+  series with coefficient 0.6, 10,000 series), the default rejects in 0.1473, 0.0951 and 0.0788
+  of samples with 100, 500 and 1,000 rows; fixed-b in 0.0811, 0.0599 and 0.0543; EWC in 0.0605,
+  0.0546 and 0.0513. With coefficient 0.9 and 500 rows they reject in 0.2712, 0.1043 and 0.1131:
+  the rules were designed for coefficients up to 0.7. Both replicate rows 2 and 3 of the paper's Table
+  1 within 1.64 standard errors, and a simulation with the library's estimator reproduces
+  Kiefer and Vogelsang's table (`docs/audits/evidence_2.6.0/har/`).
+
+  `"llsw"` is for the Bartlett kernel on the series itself: another kernel, or
+  `prewhiten=True`, raises `ValueError`, as does `fixed_b_critical_value` on such a result. The
+  critical values assume stationary scores; a deterministic trend among the regressors changes
+  the limit. In regression mode `ewc_se` computes the sandwich from a QR decomposition of `X`,
+  never forming `X'X`, and a constant series has standard error 0.
+
 ### Changed
 
 - **`dm_test`: what happens when the variance is not positive, and a limit on `h`.**
@@ -1077,6 +1107,15 @@ For the three tests delegated to arch, the scripts and their outputs are in
     HALTed both approaches; it HALTs lags 1 to 4, with the gap or without it, and passes lags 4 to
     7. `gate_temporal_boundary` HALTs the folds of `horizon=1`. The baseline `y[t-4]` is measured
     on the test rows, as the gate's `baseline_metric` requires: 0.7949, was 0.7694 on every row.
+- **`newey_west_se`, `newey_west_covariance`, `long_run_covariance` and `optimal_bandwidth` refuse
+  masked arrays, dates, durations and strings** (review of
+  [#56](https://github.com/brandon-behring/temporalcv/issues/56)). They converted a masked array
+  with the values under its mask: `newey_west_se` gave 0.7483 and 173.6087 for two arrays that
+  both print as `[-- 2.0 3.0 4.0 5.0]`. A missing date (`NaT`) in a design became a finite
+  number (a standard error of 5.4e-20 on four rows), and strings of digits were parsed. Each
+  now raises `ValueError` naming the argument, as does a complex number held in an object array,
+  whose imaginary part was dropped with only a warning. Arrays of booleans, integers and floats
+  are taken as before; an object array must hold real numbers.
 
 ## [2.5.0] - 2026-12-21
 

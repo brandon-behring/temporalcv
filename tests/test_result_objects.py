@@ -35,7 +35,7 @@ from temporalcv.gates import (
     ValidationReport,
 )
 from temporalcv.guardrails import GuardrailResult
-from temporalcv.hac import HACResult
+from temporalcv.hac import EWCResult, HACResult
 from temporalcv.inference.block_bootstrap_ci import BlockBootstrapResult
 from temporalcv.inference.wild_bootstrap import WildBootstrapResult
 from temporalcv.lag_selection import LagSelectionResult
@@ -456,6 +456,18 @@ RESULT_FACTORIES: list[tuple[str, Callable[[], object]]] = [
             effective_dof=96.0,
             prewhitened=False,
             ar_coef=None,
+        ),
+    ),
+    # hac, the EWC standard error (#56)
+    (
+        "EWCResult",
+        lambda: EWCResult(
+            se=0.1,
+            variance=0.01,
+            long_run_variance=1.0,
+            covariance=None,
+            nu=13,
+            n_samples=100,
         ),
     ),
     # lag_selection / guardrails / stationarity / changepoint (review remediation)
