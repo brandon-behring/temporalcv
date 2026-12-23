@@ -448,6 +448,40 @@ For the three tests delegated to arch, the scripts and their outputs are in
   both loops, and the warning for an inner search on fewer folds than requested names the
   minimum inner training rows instead of `window_size`.
 
+- **`NestedWalkForwardCV` refuses `scoring="r2"`, and a score that is not finite no longer wins
+  the search** ([#187](https://github.com/brandon-behring/temporalcv/issues/187)). Every inner
+  validation fold and every outer test fold holds one row, where R² is not defined:
+  `r2_score` returned NaN for every candidate, `np.argmax` ranks NaN first, and the search
+  returned the first candidate of the grid in every outer fold. On 500 rows with
+  `param_grid={"alpha": [1000.0, 0.01, 1.0]}`, release 2.5.0 picked alpha 1000, the worst,
+  in every fold; the mean squared error picks 0.01 or 1.0. `scoring="r2"` now raises
+  `ValueError`: over the pooled validation rows, R² ranks the candidates as
+  `"neg_mean_squared_error"` does, for targets that are not all equal. It raises when the
+  search is constructed, as does `sklearn.metrics.r2_score` given as the callable, and so
+  does an unknown string, which raised only in `fit` before. A candidate whose mean inner
+  score is not finite, from a callable scorer, is not selected, and a `UserWarning` names it
+  and its outer fold; if none is finite, `fit` raises `ValueError`. Means are compared in the
+  type the scorer returns. An outer score that is not finite warns, as does an outer mean that
+  overflows. An empty grid raises `ValueError`. The API page's example of
+  `GridSearchCV` with `WalkForwardCV` passed no `scoring` and so selected the first candidate in
+  the same way; it now passes one, and says why.
+
+- **`NestedWalkForwardCV` copies each parameter value before each fit**
+  ([#188](https://github.com/brandon-behring/temporalcv/issues/188)). An estimator given as a
+  grid value, such as `param_grid={"model": [SGDRegressor(warm_start=True)]}` for a pipeline
+  step, was one object that every inner fit, outer fit and the refit fitted in turn, and that
+  `best_params_` returned fitted. With `warm_start=True` an inner validation score then
+  depended on targets of later rows: on 500 rows, adding 5 to `y[495]` changed the score of row
+  494, fitted on rows up to 492, from -0.4185917396 to -0.4184888409; it is now -0.4507776933
+  either way, as for any fit on the same rows. Each value is now copied with
+  `sklearn.base.clone(value, safe=False)`, as scikit-learn's searches do. Plain values such as
+  numbers and strings give the same results. A value that can be neither cloned nor
+  deep-copied, such as an object holding a lock, now raises `TypeError` naming the parameter,
+  as it fails in scikit-learn's searches. The outer folds' vote hashed every value, so a list
+  or an array as a value failed after every fit; such a combination now votes by its index in
+  the grid. The class docstring said that a tie went to the "lowest-valued" combination; it
+  goes to the one an earlier outer fold selected, as it always did.
+
 - **`compare_horizons` and `compare_models_horizons` test each horizon on its own errors**
   ([#118](https://github.com/brandon-behring/temporalcv/issues/118); audit of 2026-12-08, 04
   STAT-08). Release 2.5.0 took one pair of error series, or one array per model, and ran the test
