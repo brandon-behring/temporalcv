@@ -33,8 +33,10 @@ These assumptions apply across all modules:
 
 | Assumption | Required For | Violation Consequence | Validation |
 |------------|--------------|----------------------|------------|
-| n ≥ 20 | Asymptotic normality | Unreliable p-values | Raises `ValueError` |
+| n ≥ 30; with two classes, 30 periods whose actual and predicted values are both non-zero | Asymptotic normality | Unreliable p-values | Raises `ValueError` |
+| No zero values with two classes (section 1) | A direction in every period | Periods with a zero are left out | Counted against the minimum of 30 |
 | Independence under H₀ | Valid null distribution | p-values too optimistic | Check residual ACF |
+| Each series changes class | A finite statistic | No evidence: `nan`, p-value 1 | Warns (`UserWarning`) |
 | Same-length arrays | Paired comparison | Cannot compute | Raises `ValueError` |
 
 **Warning**: For h > 1, HAC correction is NOT applied to PT test. P-values may be overly optimistic. Use DM test for rigorous multi-step comparison.

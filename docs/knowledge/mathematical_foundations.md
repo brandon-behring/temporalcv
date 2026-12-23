@@ -155,19 +155,44 @@ share of periods whose actual class is i and predicted class j (classes UP, FLAT
 ```
 S_n  = Σᵢ (P_ii − P_i· P_·i)
 g_ij = [i = j] − P_·i − P_j·
-V_n  = Σᵢⱼ P_ij g_ij² − (Σᵢⱼ P_ij g_ij)²
-s_n  = √n S_n / √V_n
+V    = Σᵢⱼ p_ij g_ij² − (Σᵢⱼ p_ij g_ij)²
+s_n  = √n S_n / √V
 ```
 
-g_ij is the derivative of S_n with respect to P_ij, so V_n is the delta-method variance, taken
-at the observed shares. Under H₀, s_n → N(0,1). On the paper's Table 1 (the INSEE survey,
-n = 1628) the formula gives s_n² = 284.68 against the 285.6 printed in Table 2; Pearson's χ² of
-the same printed table is 409.5 against the printed 410.7, so the printed counts are not exactly
-those the figures came from.
+g_ij is the derivative of S_n with respect to P_ij, so V is the delta-method variance. Under H₀,
+s_n → N(0,1) asymptotically, for serially independent periods. V depends on the shares p_ij at
+which it is evaluated:
 
-The two-class statistic of 3.4 takes its variances under independence instead: the two agree
-under H₀ and differ away from it (5.91 against 5.44 on the paper's CBI counts, read as a table
-without flat values).
+- **Under independence** (the default), p_ij = P_i· P_·j. Then Σᵢⱼ p_ij g_ij = −R with
+  R = Σᵢ P_i· P_·i, so V = Σᵢⱼ P_i· P_·j g_ij² − R². On a 2 × 2 table V = 4 p_y p_x (1 − p_y)(1 − p_x),
+  and the variance of 3.4 is n V(p̂) − n V(p*) = V − V/n: the two-class statistic is the
+  three-class one times √(n/(n − 1)). (Both sides are polynomials of degree 2 in p_y and in p_x;
+  they agree exactly on a 5 × 5 grid of rational points.) On the paper's CBI counts, read as a
+  table without flat values, the three-class statistic is 5.41 against 5.44.
+- **At the observed shares** (`variance_method="observed"`), p_ij = P_ij, as the paper took it.
+  On its Table 1 (the INSEE survey, n = 1628) that gives s_n² = 284.68 against the 285.6 printed
+  in Table 2; under independence 336.90. Pearson's χ² of the same printed table is 409.5 against
+  the printed 410.7, so the printed counts are not exactly those the figures came from. On the
+  CBI counts it gives 5.91.
+
+V is the variance of g_ij over the cells weighted by p_ij, so it is zero exactly where g_ij takes
+one value on every cell with p_ij > 0. Under independence those cells are every pair of an
+occupied row and an occupied column. Suppose each series takes at least two classes. For an
+occupied row i and occupied columns j ≠ j′, g_ij − g_ij′ = [i = j] − [i = j′] − P_j· + P_j′·,
+whose last two terms do not depend on i, so [i = j] − [i = j′] must be the same for every
+occupied row. Were j also an occupied row, it would be 1 at i = j and 0 or −1 at the other
+occupied rows. So no class is taken by both series, and three classes cannot hold two disjoint
+sets of at least two. Under independence, then, V = 0 only where a series never changes class;
+S_n is then 0 too, and the statistic is undefined. At the observed shares V is zero also on
+tables that hold evidence: ten periods in each class, all forecast right (g_ii = 1/3 in every
+occupied cell; the exact conditional p-value is (10!)³/30! ≈ 1.8 × 10⁻¹³), or every forecast
+wrong in a cycle (g = −2/3). There `pt_test` returns the limit of nearby tables, +∞ or −∞ by the
+sign of S_n.
+
+Size at 5% (`docs/audits/evidence_2.6.0/pt_three_class/`) is 0.048 to 0.057 under independence and
+0.041 to 0.049 at the observed shares when both series share moderate class shares; with
+opposed shares and no flat values (80/0/20 against 20/0/80) the observed-share variance rejects
+in 20.5% of samples at n = 30, and the default in 2.0%.
 
 ---
 

@@ -1,23 +1,51 @@
 Part 1: the paper
-  Table 1, three classes: s_n = 7.6803, s_n**2 = 58.9869
+  Table 1, three classes, default: s_n = 7.6803, s_n**2 = 58.9869
     (Table 2: s_n**2 = 285.6)
   Table 1, Pearson's chi-square: 409.5450 (Table 2: 410.7)
   CBI, two classes: s_n = 5.4436 (the paper: 5.44)
 
-Part 2: size at 5%, 20000 draws per cell
-  design          n    size   undefined
-  balanced        30   0.0003   0.0000
-  balanced        50   0.0003   0.0000
-  balanced       100   0.0001   0.0000
-  balanced       300   0.0001   0.0000
-  balanced      1000   0.0001   0.0000
-  flat-heavy      30   0.0000   0.0000
-  flat-heavy      50   0.0000   0.0000
-  flat-heavy     100   0.0001   0.0000
-  flat-heavy     300   0.0000   0.0000
-  flat-heavy    1000   0.0000   0.0000
-  skewed          30   0.0001   0.0000
-  skewed          50   0.0000   0.0000
-  skewed         100   0.0000   0.0000
-  skewed         300   0.0000   0.0000
-  skewed        1000   0.0000   0.0000
+Part 2: size at 5%, three classes, 20000 draws per cell
+  design              n | default: size  nan    inf   | observed: size  nan    inf
+    | two classes: size  nan
+  balanced            30 | 0.0003  0.0000  0.0000 |   n/a
+  balanced            50 | 0.0003  0.0000  0.0000 |   n/a
+  balanced           100 | 0.0001  0.0000  0.0000 |   n/a
+  balanced           300 | 0.0001  0.0000  0.0000 |   n/a
+  balanced          1000 | 0.0001  0.0000  0.0000 |   n/a
+  flat-heavy          30 | 0.0000  0.0000  0.0000 |   n/a
+  flat-heavy          50 | 0.0000  0.0000  0.0000 |   n/a
+  flat-heavy         100 | 0.0001  0.0000  0.0000 |   n/a
+  flat-heavy         300 | 0.0000  0.0000  0.0000 |   n/a
+  flat-heavy        1000 | 0.0000  0.0000  0.0000 |   n/a
+  skewed              30 | 0.0001  0.0000  0.0000 |   n/a
+  skewed              50 | 0.0000  0.0000  0.0000 |   n/a
+  skewed             100 | 0.0000  0.0000  0.0000 |   n/a
+  skewed             300 | 0.0000  0.0000  0.0000 |   n/a
+  skewed            1000 | 0.0000  0.0000  0.0000 |   n/a
+  very skewed         30 | 0.0000  0.0000  0.0000 |   n/a
+  very skewed         50 | 0.0000  0.0000  0.0000 |   n/a
+  very skewed        100 | 0.0000  0.0000  0.0000 |   n/a
+  very skewed        300 | 0.0000  0.0000  0.0000 |   n/a
+  very skewed       1000 | 0.0000  0.0000  0.0000 |   n/a
+  unequal             30 | 0.0001  0.0000  0.0000 |   n/a
+  unequal             50 | 0.0000  0.0000  0.0000 |   n/a
+  unequal            100 | 0.0001  0.0000  0.0000 |   n/a
+  unequal            300 | 0.0000  0.0000  0.0000 |   n/a
+  unequal           1000 | 0.0000  0.0000  0.0000 |   n/a
+  opposed             30 | 0.0000  0.0000  0.0000 |   n/a
+  opposed             50 | 0.0000  0.0000  0.0000 |   n/a
+  opposed            100 | 0.0000  0.0000  0.0000 |   n/a
+  opposed            300 | 0.0000  0.0000  0.0000 |   n/a
+  opposed           1000 | 0.0000  0.0000  0.0000 |   n/a
+  opposed, no flat    30 | 0.0000  0.0000  0.0000 |   n/a | 0.0199  0.0022
+  opposed, no flat    50 | 0.0000  0.0000  0.0000 |   n/a | 0.0385  0.0001
+  opposed, no flat   100 | 0.0000  0.0000  0.0000 |   n/a | 0.0403  0.0000
+  opposed, no flat   300 | 0.0000  0.0000  0.0000 |   n/a | 0.0462  0.0000
+  opposed, no flat  1000 | 0.0000  0.0000  0.0000 |   n/a | 0.0487  0.0000
+
+Part 3: size at 5% with zero predictions, n = 200, 20000 draws per cell
+  zero predictions   two classes   three classes, move_threshold=0
+              0.00   0.0527        0.0001
+              0.05   0.0103        0.0001
+              0.10   0.0010        0.0001
+              0.30   0.0000        0.0000

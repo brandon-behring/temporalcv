@@ -343,6 +343,7 @@ def pt_test(
     actual: np.ndarray,
     predicted: np.ndarray,
     move_threshold: Optional[float] = None,
+    variance_method: Literal["independence", "observed"] = "independence",
 ) -> PTTestResult
 ```
 
@@ -352,33 +353,65 @@ def pt_test(
 |-----------|------|---------|-------------|
 | `actual` | `np.ndarray` | required | Actual values (changes) |
 | `predicted` | `np.ndarray` | required | Predicted values (changes) |
-| `move_threshold` | `float` | `None` | Three classes (up, flat, down) when given: a real number, finite and at least 0 |
+| `move_threshold` | `float` | `None` | Three classes (up, flat, down) when given: a real number, finite and at least 0; values within it, the endpoints included, are flat |
+| `variance_method` | `str` | `"independence"` | The variance of the three-class statistic: under independence, or `"observed"`, at the observed shares as in the paper's Table 2 |
 
 **Returns**: `PTTestResult`
 
 **Statistic** (2 classes): `(p_hat - p_star) / sqrt(V(p_hat) - V(p_star))`, as in Pesaran and
 Timmermann (1992), section 1, with both variances taken under independence. A period whose
-actual value is zero has no direction and is left out. If the predicted or the actual direction
-never changes, the variance is zero: the function warns and returns a p-value of 1.
+actual or predicted value is zero has no direction and is left out: section 1 assumes neither
+series is zero. Until 2.6.0 a zero prediction was kept, counted as wrong in `p_hat` but as "not
+up" in `p_star`, and with 10% zero predictions the test rejected in 0.1% of samples at a
+nominal 5%. If the predicted or the actual direction never changes, the variance is zero: the
+function warns and returns a p-value of 1.
 
-**Statistic** (3 classes): section 2 of the same paper, `s_n = sqrt(n) S_n / sqrt(V_n)`, with
+**Statistic** (3 classes): section 2 of the same paper, `s_n = sqrt(n) S_n / sqrt(V)`, with
 `S_n = sum_i (P_ii - P_i. P_.i)` over the 3-by-3 table of actual against predicted classes and
-`V_n` its delta-method variance at the observed shares. On the paper's Table 1 it gives
-`s_n² = 284.68` against the printed 285.6; Pearson's chi-square of the printed table misses its
-printed value by the same 0.3%. Where `V_n` is zero (a class that never changes, or every
-forecast right with the classes equally frequent) the function warns and returns a p-value of 1.
-Until 2.6.0 the three-class variance was ad hoc, and the test rejected in at most 0.03% of
-samples at a nominal 5%.
+`V` its delta-method variance. By default `V` is taken under independence, as the 2-class
+variances are; on a table without flat values the statistic is then the 2-class one times
+`sqrt((n - 1)/n)`. `variance_method="observed"` takes it at the observed shares, as the paper
+did: on its Table 1 that gives `s_n² = 284.68` against the printed 285.6 (the default gives
+336.90), and Pearson's chi-square of the printed table misses its printed value by the same
+0.3%. Until 2.6.0 the three-class variance was ad hoc, and the test rejected in at most 0.03%
+of samples at a nominal 5%.
 
-**Raises**: `ValueError` if there are fewer than 30 observations, or, with 2 classes, fewer
-than 30 whose actual value is not zero, and if `move_threshold` is negative, NaN or infinite;
-`TypeError` if `move_threshold` is not a real number (a boolean included).
+**Zero variance** (3 classes): where a class never changes, the statistic is undefined; the
+function warns and returns `nan` with a p-value of 1. At the observed shares the variance is
+zero also on tables that hold evidence (every forecast right with the classes equally
+frequent; every forecast wrong in a cycle): the function warns and returns the limit of nearby
+tables, `inf` with a p-value of 0 or `-inf` with a p-value of 1. Near such tables the variance
+at the observed shares is small and the statistic large, so compare p-values rather than
+statistics there.
+
+**Size** at 5% under independence (`docs/audits/evidence_2.6.0/pt_three_class/`, 20,000 draws a
+cell):
+
+| Shares of up, flat and down, actual against predicted (n = 30 to 1,000) | Default | `"observed"` |
+|---|---|---|
+| The same in both: 1/3 each; 20/60/20; 60/30/10 | 0.048 to 0.057 | 0.041 to 0.049 |
+| The same in both, very skewed: 85/10/5 | 0.076 at n = 30, 0.056 at 1,000 | 0.008 to 0.036 |
+| 1/3 each against 20/60/20 | 0.052 to 0.056 | 0.047 to 0.052 |
+| 70/20/10 against 10/20/70 | 0.049 to 0.053 | 0.052 to 0.066 |
+| 80/0/20 against 20/0/80 (no flat values) | 0.020 to 0.049 | 0.205 at n = 30, 0.081 at 100, 0.058 at 1,000 |
+
+Both assume serially independent periods. With up to 30% zero predictions the 2-class test
+rejects in 0.047 to 0.053 of samples.
+
+**Raises**: `ValueError` if the inputs are not one-dimensional, differ in length or hold NaN;
+if there are fewer than 30 observations, or, with 2 classes, fewer than 30 periods whose actual
+and predicted values are both non-zero; if `move_threshold` is negative, NaN, infinite or
+beyond the largest float; if `variance_method` is not one of the two, or is `"observed"` without
+`move_threshold`. `TypeError` if `move_threshold` is not a real number (a boolean included).
+
+A forecast that never changes class, such as a persistence forecast of no change, gives the
+test no evidence. To compare such a forecast with a model, compare their losses (`dm_test`).
 
 **Modes**:
 
 | Mode | Condition | Classes | Statistic |
 |------|-----------|---------|-----------|
-| 2-class | `move_threshold=None` | Positive/Negative sign; zero actual values left out | Section 1 |
+| 2-class | `move_threshold=None` | Positive/Negative sign; periods with a zero actual or predicted value left out | Section 1 |
 | 3-class | `move_threshold` provided | UP/DOWN/FLAT; every observation | Section 2 |
 
 **Example**:

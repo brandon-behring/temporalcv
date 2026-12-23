@@ -5,6 +5,9 @@ Tests for move-conditional metrics, MC-SS skill score, and
 direction accuracy with thresholded signs.
 """
 
+from fractions import Fraction
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -499,7 +502,7 @@ class TestPersistenceIntegration:
 # =============================================================================
 
 
-def _with_threshold(name: str, threshold: object) -> object:
+def _with_threshold(name: str, threshold: Any) -> object:
     """Call one public function of the module with the given threshold."""
     rng = np.random.default_rng(5)
     actuals = rng.normal(0, 0.1, 50)
@@ -555,6 +558,16 @@ class TestThresholdIsChecked:
     def test_the_message_names_the_parameter(self) -> None:
         with pytest.raises(ValueError, match="^move_threshold must be"):
             _with_threshold("compute_direction_accuracy", np.nan)
+
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_a_negative_value_that_rounds_to_zero_is_refused(self, name: str) -> None:
+        with pytest.raises(ValueError, match="non-negative, got a negative value that rounds"):
+            _with_threshold(name, Fraction(-1, 10**400))
+
+    @pytest.mark.filterwarnings("ignore:No FLAT periods:UserWarning")
+    @pytest.mark.parametrize("name", FUNCTIONS)
+    def test_negative_zero_is_zero(self, name: str) -> None:
+        assert repr(_with_threshold(name, -0.0)) == repr(_with_threshold(name, 0.0))
 
     @pytest.mark.parametrize("name", FUNCTIONS)
     def test_numpy_and_python_numbers_give_the_same_answer(self, name: str) -> None:

@@ -48,7 +48,29 @@ def checked_threshold(value: object, name: str) -> float:
     ``value`` as a float, after checking that it is a real number, finite and at least 0.
 
     A NaN threshold is neither above nor below any value, and an infinite one classes every
-    value as flat: both would give an answer without a warning.
+    value as flat: both would give an answer without a warning. The sign is checked on
+    ``value`` itself, so a negative number that rounds to ``-0.0`` is refused; ``-0.0`` is
+    returned as ``0.0``.
+
+    Parameters
+    ----------
+    value : object
+        The threshold given: a real number (``int``, ``float``, ``fractions.Fraction`` or a
+        NumPy number, but not a boolean; ``decimal.Decimal`` is not a ``numbers.Real``).
+    name : str
+        The name of the parameter, for the messages.
+
+    Returns
+    -------
+    float
+        The threshold, finite and at least 0.
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is not a real number, or is a boolean.
+    ValueError
+        If ``value`` is negative, NaN, infinite, or beyond the largest float.
 
     Examples
     --------
@@ -66,18 +88,28 @@ def checked_threshold(value: object, name: str) -> float:
     Traceback (most recent call last):
         ...
     TypeError: move_threshold must be a real number, got bool.
+    >>> checked_threshold(10**400, "threshold")
+    Traceback (most recent call last):
+        ...
+    ValueError: threshold must be a finite number, got a value beyond the largest float.
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
         raise TypeError(f"{name} must be a real number, got {type(value).__name__}.")
     try:
         threshold = float(value)
-    except OverflowError:  # an integer beyond the largest float
-        threshold = math.inf
+    except OverflowError:  # an integer or fraction beyond the largest float
+        # The value itself is not shown: an integer of more than 4300 digits has no str()
+        if value < 0:
+            raise ValueError(f"{name} must be non-negative, got a value below -1.8e308.") from None
+        raise ValueError(
+            f"{name} must be a finite number, got a value beyond the largest float."
+        ) from None
     if not math.isfinite(threshold):
-        raise ValueError(f"{name} must be a finite number, got {value}.")
-    if threshold < 0.0:
-        raise ValueError(f"{name} must be non-negative, got {value}.")
-    return threshold
+        raise ValueError(f"{name} must be a finite number, got {threshold}.")
+    if value < 0:
+        shown = "a negative value that rounds to -0.0" if threshold == 0.0 else str(threshold)
+        raise ValueError(f"{name} must be non-negative, got {shown}.")
+    return 0.0 if threshold == 0.0 else threshold
 
 
 def check_option(name: str, value: object, allowed: tuple[str, ...]) -> None:
