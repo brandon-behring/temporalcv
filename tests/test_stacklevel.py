@@ -29,18 +29,24 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _warn_calls() -> list[tuple[str, int, ast.Call]]:
-    """Each call of ``warnings.warn`` in the source, under whatever name the file binds it."""
+def _warn_calls() -> list[tuple[str, int, ast.Call, set[str]]]:
+    """Each call of ``warnings.warn`` in the source, under whatever name the file binds it.
+
+    With each call come the names the file binds ``find_stack_level`` to.
+    """
     calls = []
     for path in sorted(SOURCE.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         modules = {"warnings"}  # names bound to the module
         functions: set[str] = set()  # names bound to its warn
+        levels: set[str] = set()  # names bound to find_stack_level
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 modules |= {a.asname or a.name for a in node.names if a.name == "warnings"}
             elif isinstance(node, ast.ImportFrom) and node.module == "warnings":
                 functions |= {a.asname or a.name for a in node.names if a.name == "warn"}
+            elif isinstance(node, ast.ImportFrom) and node.module == "temporalcv._stacklevel":
+                levels |= {a.asname or a.name for a in node.names if a.name == "find_stack_level"}
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -51,7 +57,7 @@ def _warn_calls() -> list[tuple[str, int, ast.Call]]:
                 and isinstance(func.value, ast.Name)
                 and func.value.id in modules
             ) or (isinstance(func, ast.Name) and func.id in functions):
-                calls.append((str(path.relative_to(SOURCE)), node.lineno, node))
+                calls.append((str(path.relative_to(SOURCE)), node.lineno, node, levels))
     return calls
 
 
@@ -59,10 +65,10 @@ def test_every_warning_of_the_package_takes_its_level_from_find_stack_level() ->
     calls = _warn_calls()
     fixed = [
         f"{path}:{line}"
-        for path, line, call in calls
+        for path, line, call, levels in calls
         if len(call.args) > 2
         or [ast.unparse(k.value) for k in call.keywords if k.arg == "stacklevel"]
-        != ["find_stack_level()"]
+        not in [[f"{name}()"] for name in levels]
     ]
 
     assert len(calls) > 50, "the scan found too few warnings to mean anything"
