@@ -6,3 +6,4 @@ small_window,shift,0x1.999999999999ap-5,0x1.47ae147ae147bp-6,TRUE,18
 falling,falling,0x1.999999999999ap-4,0x1.47ae147ae147bp-6,TRUE,100
 equal_errors,rounded,0x1.999999999999ap-3,0x1.eb851eb851eb8p-6,TRUE,48
 above_one,rounded,0x1.0000000000000p-1,0x1.3333333333333p-2,TRUE,10
+empty_on_zero,zeros,0x1.999999999999ap-2,0x1.3333333333333p-2,TRUE,12

@@ -11,15 +11,21 @@ implements it, so the two paths must agree bit for bit:
 - q wherever ``alpha_t < 1``, unbounded intervals included.
 
 Where ``alpha_t >= 1`` they differ by design. acp gives the interval of the smallest error in
-the window and counts the step a miss; this library gives an empty interval,
-``(prediction, prediction)``, and counts it a miss, as the paper's quantile at a level at or
-below 0 is minus infinity. The counts agree, so ``alpha_t`` does.
+the window and counts the step a miss whatever the error; this library gives an empty
+interval, ``(inf, -inf)``, with a half-width of ``-inf``, the paper's quantile at a level at or
+below 0, and counts it a miss. The counts agree, so ``alpha_t`` does; the run
+``empty_on_zero`` reaches ``alpha_t >= 1`` where the error is 0, the window's smallest, so
+that the two agree there only because both count a miss.
+
+The comparison covers these eight runs, none of which comes near a tie in the rank of its
+quantile; where one does, R's rounding can take the next rank and the paths can part.
 """
 
 from __future__ import annotations
 
 import csv
 import importlib.util
+import math
 import warnings
 from pathlib import Path
 from types import ModuleType
@@ -52,6 +58,7 @@ ERRORS: dict[str, list[float]] = {}
 for _row in _rows("aci_data.csv"):
     ERRORS.setdefault(_row["case"], []).append(float.fromhex(_row["error"]))
 RUNS = _rows("aci_runs.csv")
+NCAL = {run["run"]: int(run["ncal"]) for run in RUNS}
 REFERENCE: dict[str, list[dict[str, str]]] = {}
 for _row in _rows("aci_reference.csv"):
     REFERENCE.setdefault(_row["run"], []).append(_row)
@@ -91,14 +98,28 @@ def test_paths_agree_with_conformalforecast_bit_for_bit(run: dict[str, str]) -> 
     # A rank tie would be decided by rounding in R; the generator refuses runs with one.
     assert not MAKE.near_ties(r_alpha, _sizes(run)).any()
 
+    assert len(acp.alpha_history) == len(acp.quantile_history) == len(reference)
     assert [value.hex() for value in acp.alpha_history] == [value.hex() for value in r_alpha]
-    for step, (alpha_t, ours, theirs) in enumerate(zip(r_alpha, acp.quantile_history, r_upper)):
+    steps = zip(r_alpha, acp.quantile_history, r_upper, strict=True)
+    for step, (alpha_t, ours, theirs) in enumerate(steps):
         period = ncal + 1 + step
         if alpha_t < 1:
             assert ours.hex() == theirs.hex(), (period, ours, theirs)
         else:
-            window = np.abs(errors[: period - 1])[-ncal:]
-            assert (ours, theirs) == (0.0, float(np.min(window))), period
+            window = np.abs(errors[: period - 1])
+            if run["rolling"] == "TRUE":
+                window = window[-ncal:]
+            assert (ours, theirs) == (-math.inf, float(np.min(window))), period
+
+
+def _stepped(name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """alpha_t, the half-width and the absolute error of each step the run updates on."""
+    run = next(r for r in RUNS if r["run"] == name)
+    acp, errors = _run(run)
+    ncal = NCAL[name]
+    alpha = np.array(acp.alpha_history[:-1])  # the last interval has no update after it
+    half = np.array(acp.quantile_history[:-1])
+    return alpha, half, np.abs(errors[ncal:-1])
 
 
 def test_the_runs_reach_their_regimes() -> None:
@@ -107,13 +128,34 @@ def test_the_runs_reach_their_regimes() -> None:
     alpha = {name: np.array(acp.alpha_history) for name, acp in by_run.items()}
     half = {name: np.array(acp.quantile_history) for name, acp in by_run.items()}
 
-    assert (alpha["fast"] <= 0).sum() > 0 and np.isinf(half["fast"]).sum() > 0
+    assert (alpha["fast"] <= 0).sum() > 0 and np.isposinf(half["fast"]).sum() > 0
     assert np.isinf(half["small_window"][0]) and np.isinf(half["small_window"]).sum() > 50
-    assert (alpha["above_one"] >= 1).sum() > 0
+    assert (alpha["above_one"] >= 1).sum() > 0 and np.isneginf(half["above_one"]).sum() > 0
     assert alpha["falling"].max() > 0.2
-    rounded = np.abs(np.array(ERRORS["rounded"]))[48:]
-    assert np.sum(rounded == half["equal_errors"]) > 0  # an error equal to q is a hit
     assert np.isinf(half["paper_rolling"]).sum() == 0
+
+    # An error equal to a finite q is a hit: alpha_t rises after it.
+    level, width, error = _stepped("equal_errors")
+    tied = (level < 1) & (error == width)
+    assert tied.sum() > 0
+    assert np.all(np.diff(alpha["equal_errors"])[tied] > 0)
+
+    # alpha_t >= 1 where the error is 0, the window's smallest: a miss all the same, as acp
+    # counts it; and an error of 0 in an interval of width 0 is a hit.
+    level, width, error = _stepped("empty_on_zero")
+    empty_on_zero = (level >= 1) & (error == 0)
+    assert empty_on_zero.sum() >= 5
+    assert np.all(np.diff(alpha["empty_on_zero"])[empty_on_zero] < 0)
+    zero_width = (level < 1) & (width == 0) & (error == 0)
+    assert zero_width.sum() > 0
+    assert np.all(np.diff(alpha["empty_on_zero"])[zero_width] > 0)
+
+    # Every error so far: the window grows past the calibration, and its quantile then
+    # differs from that of a window of the calibration's size.
+    run = next(r for r in RUNS if r["run"] == "paper_expanding")
+    rolling = dict(run, rolling="TRUE")
+    assert half["paper_expanding"].tolist() != _run(rolling)[0].quantile_history
+    assert np.isinf(half["paper_expanding"]).sum() == 0
 
 
 @pytest.mark.parametrize("run", [r for r in RUNS if r["rolling"] == "TRUE"], ids=lambda r: r["run"])

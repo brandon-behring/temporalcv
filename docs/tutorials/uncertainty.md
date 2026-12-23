@@ -353,7 +353,7 @@ print(f"Interval score: {interval_score:.4f}")
 | Method | Pros | Cons |
 |--------|------|------|
 | Split Conformal | Coverage guarantee, simple | Needs separate calibration set |
-| Adaptive Conformal | Handles drift | No finite-sample guarantee |
+| Adaptive Conformal | Handles drift; over any T steps the share of misses is within (max(α, 1 − α) + γ)/(γT) of α | No guarantee for a single interval; intervals can be unbounded |
 | Bootstrap (`BootstrapUncertainty`) | Split conformal guarantee; follows skewed errors | Needs a calibration set; finite bounds from `2 / alpha - 1` residuals |
 | Bagging | Built-in, time-aware | May undercover |
 

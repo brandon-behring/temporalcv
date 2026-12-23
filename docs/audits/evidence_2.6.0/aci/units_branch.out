@@ -1,11 +1,12 @@
-temporalcv.conformal sha256[:16] = 4622bc982f3ba91f
+temporalcv.conformal sha256[:16] = f95a5d3ef4bfb2e2
 alpha = 0.1; default gamma = 0.005; 300 paths; shift at step 500
-gamma  units  before  first 100 after  last 200  steps to recover  seconds
-0.005   0.01   0.901            0.774     0.917              80.0      6.9
-0.005      1   0.901            0.774     0.917              80.0      7.0
-0.005    100   0.901            0.774     0.917              80.0      6.8
+gamma  units  before  first 100 after  last 200  unbounded, first 100 after  never recover  steps to recover  seconds
+0.005   0.01   0.901            0.774     0.917                       0.000          0.000              80.0      4.2
+0.005      1   0.901            0.774     0.917                       0.000          0.000              80.0      4.2
+0.005    100   0.901            0.774     0.917                       0.000          0.000              80.0      4.2
        paths covered differently at some unit: 0 of 300
- 0.05   0.01   0.900            0.889     0.901              50.4      6.6
- 0.05      1   0.900            0.889     0.901              50.4      6.6
- 0.05    100   0.900            0.889     0.901              50.4      6.6
+ 0.05   0.01   0.900            0.889     0.901                       0.267          0.000              50.4      4.2
+ 0.05      1   0.900            0.889     0.901                       0.267          0.000              50.4      4.2
+ 0.05    100   0.900            0.889     0.901                       0.267          0.000              50.4      4.2
        paths covered differently at some unit: 0 of 300
+Steps to recover: the mean over the paths that recover.

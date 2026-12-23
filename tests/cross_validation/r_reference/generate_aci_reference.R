@@ -15,8 +15,9 @@
 #                      the level alpha_t and the upper bound q of the interval acp gave it,
 #                      in hexadecimal.
 #   aci_r_session.txt  the versions of R, conformalForecast and ggdist.
-#   aci_echo.csv       the data as R read them, in hexadecimal. make_aci_reference.py
-#                      compares it with what it wrote; it is not committed.
+#   aci_echo.csv       the data as R read them, in hexadecimal, and
+#   aci_runs_echo.csv  the runs likewise. make_aci_reference.py compares both with what it
+#                      wrote; they are not committed.
 #
 # Any warning stops the script (options(warn = 2)).
 suppressPackageStartupMessages(library(conformalForecast))
@@ -36,6 +37,7 @@ for (r in seq_len(nrow(runs))) {
   run <- runs[r, ]
   errors <- data$value[data$case == run$case]
   n <- length(errors)
+  stopifnot(n > run$ncal, identical(data$i[data$case == run$case], seq_len(n)))
   object <- structure(
     list(x = ts(errors), series = run$case,
          MEAN = ts(matrix(0, nrow = n, ncol = 1)),
@@ -56,6 +58,11 @@ write.csv(do.call(rbind, rows), file.path(dir, "aci_reference.csv"), row.names =
           quote = FALSE)
 write.csv(data.frame(case = data$case, i = data$i, error = sprintf("%a", data$value)),
           file.path(dir, "aci_echo.csv"), row.names = FALSE, quote = FALSE)
+write.csv(data.frame(run = runs$run, case = runs$case,
+                     alpha = sprintf("%a", as.numeric(runs$alpha)),
+                     gamma = sprintf("%a", as.numeric(runs$gamma)),
+                     rolling = ifelse(runs$rolling, "TRUE", "FALSE"), ncal = runs$ncal),
+          file.path(dir, "aci_runs_echo.csv"), row.names = FALSE, quote = FALSE)
 writeLines(c(R.version.string,
              paste("conformalForecast", as.character(packageVersion("conformalForecast"))),
              paste("ggdist", as.character(packageVersion("ggdist")))),

@@ -60,8 +60,12 @@ References
 
 from __future__ import annotations
 
+import bisect
 import logging
 import math
+import numbers
+import operator
+import sys
 import warnings
 from collections import deque
 from dataclasses import dataclass
@@ -600,19 +604,134 @@ class SplitConformalPredictor:
 
 def _real_number(value: Any, name: str) -> float:
     """
-    ``value`` as one finite float: a number, or an array that holds one.
+    ``value`` as one finite float: a real number, or an array of shape () or (1,) that holds one.
+
+    The value is converted to float64 as it stands, so an integer beyond 2**53 can lose its
+    last digits.
+
+    Parameters
+    ----------
+    value : Any
+        A Python or NumPy real number, or an array that holds one
+    name : str
+        The argument's name, for the messages
+
+    Returns
+    -------
+    float
+        The number, as a Python float
 
     Raises
     ------
     TypeError
         If ``value`` is complex, a duration or a date.
     ValueError
-        If ``value`` holds more than one number, NaN or an infinity.
+        If ``value`` is not one number (an array of more or fewer, or of two or more
+        dimensions, or a ragged sequence), or is NaN or an infinity.
+
+    Examples
+    --------
+    >>> _real_number(np.float32(0.5), "actual"), _real_number([2], "actual")
+    (0.5, 2.0)
+    >>> _real_number([[1.0]], "actual")
+    Traceback (most recent call last):
+    ...
+    ValueError: actual must be one number, got an array of shape (1, 1)
     """
-    vector = _real_vector(np.reshape(np.asarray(value), -1), name)
-    if vector.size != 1:
-        raise ValueError(f"{name} must be one number, got {vector.size}")
-    return float(vector[0])
+    try:
+        array = np.asarray(value)
+    except ValueError as error:  # a ragged sequence
+        raise ValueError(f"{name} must be one number, got {value!r}") from error
+    if array.ndim > 1 or array.size != 1:
+        raise ValueError(f"{name} must be one number, got an array of shape {array.shape}")
+    return float(_real_vector(array.reshape(1), name)[0])
+
+
+def _level(value: Any, name: str) -> float:
+    """
+    ``value`` as a Python float in (0, 1).
+
+    Parameters
+    ----------
+    value : Any
+        A real number: a Python or NumPy number, or a ``Fraction``; not a boolean, a
+        duration or an array
+    name : str
+        The argument's name, for the messages
+
+    Returns
+    -------
+    float
+        ``value`` as a Python float
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is not a real number, or is a boolean or a duration.
+    ValueError
+        If ``value``, as a float, is not in (0, 1), or is NaN.
+
+    Examples
+    --------
+    >>> _level(np.float32(0.25), "alpha"), _level(Fraction(1, 8), "gamma")
+    (0.25, 0.125)
+    >>> _level(1, "alpha")
+    Traceback (most recent call last):
+    ...
+    ValueError: alpha must be in (0, 1), got 1
+    """
+    if isinstance(value, (bool, np.bool_, np.timedelta64)) or not isinstance(value, numbers.Real):
+        raise TypeError(f"{name} must be a real number, got {value!r}")
+    try:
+        level = float(value)
+    except OverflowError:  # an integer or a fraction beyond the largest float
+        level = math.inf
+    if not 0.0 < level < 1.0:
+        raise ValueError(f"{name} must be in (0, 1), got {value!r}")
+    return level
+
+
+_LEAST_LEVEL_STEP = 2.0**-50
+"""The least step of ``alpha_t``: below it, a step taken near ``alpha_t = 1`` could round away."""
+
+
+def _window_size(window: object) -> int | None:
+    """
+    The number of errors a window keeps: None for every error (``"all"``), else a whole number.
+
+    None keeps as many as ``initialize`` is given; the caller decides that case.
+
+    Parameters
+    ----------
+    window : object
+        None, ``"all"``, or a Python or NumPy integer from 1 to ``sys.maxsize``
+
+    Returns
+    -------
+    int or None
+        The size as a Python integer; None for None and for ``"all"``
+
+    Raises
+    ------
+    ValueError
+        If ``window`` is none of these (a boolean, a float and a duration included).
+
+    Examples
+    --------
+    >>> _window_size(np.int64(7)), _window_size("all"), _window_size(None)
+    (7, None, None)
+    """
+    if window is None or (isinstance(window, str) and window == "all"):
+        return None
+    if isinstance(window, (int, np.integer)) and not isinstance(
+        window, (bool, np.bool_, np.timedelta64)
+    ):
+        size = operator.index(window)  # a Python integer: NumPy 1 compares uint64 as a float
+        if 1 <= size <= sys.maxsize:
+            return size
+    raise ValueError(
+        f"window must be None, 'all' or a positive integer of at most sys.maxsize; got {window!r}."
+    )
 
 
 class AdaptiveConformalPredictor:
@@ -625,10 +744,11 @@ class AdaptiveConformalPredictor:
         alpha_{t+1} = alpha_t + gamma * (alpha - err_t),    alpha_1 = alpha,
 
     where ``err_t`` is 1 if the actual value fell outside the interval and 0 if inside (their
-    equation 2). A miss lowers ``alpha_t`` and widens the next interval; a hit raises it.
-    ``alpha_t`` has no units, so the same series in other units gives the same intervals in
-    those units. Whatever the data, the share of misses over ``T`` steps is within
-    ``(max(alpha, 1 - alpha) + gamma) / (gamma * T)`` of ``alpha`` (their Proposition 4.1).
+    equation 2). A miss lowers ``alpha_t``, which can widen the next interval; a hit raises it,
+    which can narrow it. ``alpha_t`` has no units, so the same series in other units gives the
+    same intervals in those units, up to rounding (see Notes). Whatever the data, the share of
+    misses over ``T`` steps is within ``(max(alpha, 1 - alpha) + gamma) / (gamma * T)`` of
+    ``alpha`` (their Proposition 4.1).
 
     [T1] Gibbs & Candès (2021), adaptive conformal inference under distribution shift
 
@@ -639,11 +759,14 @@ class AdaptiveConformalPredictor:
     gamma : float, default=0.005
         Step of ``alpha_t``, in (0, 1). The paper's experiments take 0.005. A larger step
         follows a change faster, with intervals that vary more and are more often unbounded.
+        ``gamma * min(alpha, 1 - alpha)`` must be at least ``2**-50``: a smaller step could
+        round away.
     window : int, "all" or None, default=None
         How many of the most recent absolute errors the quantile is taken over. None: as many
         as ``initialize`` was given, as MAPIE keeps them and as the paper's experiments take
-        them, so that the quantile also follows a change. An int: that many. ``"all"``: every
-        error so far, as conformalForecast does by default. Keyword-only; added in 2.6.0.
+        them, so that the quantile also follows a change. An int from 1 to ``sys.maxsize``:
+        that many. ``"all"``: every error so far, as conformalForecast does by default.
+        Keyword-only; added in 2.6.0.
 
     Attributes
     ----------
@@ -657,25 +780,45 @@ class AdaptiveConformalPredictor:
         ``alpha_t`` before each step: one after ``initialize``, one more per ``update``
     quantile_history : list[float]
         The half-width of the interval before each step, in the same order: ``inf`` where
-        the interval is unbounded, 0 where it is empty
+        the interval is unbounded, ``-inf`` where it is empty. A record only: changing it
+        changes no interval.
 
     Notes
     -----
     The quantile is split conformal's: the k-th smallest of the n absolute errors in the
     window, ``k = ceil((n + 1) * (1 - alpha_t))``, as ``SplitConformalPredictor`` takes it and
     as R's conformalForecast does. The paper's equation (1) takes ``ceil(n * (1 - alpha_t))``,
-    at most one rank lower; its guarantee holds for both. At the first step ``alpha_t = alpha``,
-    so the first interval is split conformal's.
+    at most one rank lower: the (n + 1) rank is this library's finite-sample correction, and
+    the paper's guarantee holds for both. At the first step ``alpha_t = alpha``, so the first
+    interval is split conformal's.
 
     - When ``k > n``, which includes every ``alpha_t <= 0``, the interval is unbounded,
-      ``(-inf, inf)``, and the step cannot be a miss. The paper's method has such steps. On the
-      audit's design S16 (windows of 200 errors, alpha = 0.1, a ninefold rise in variance)
-      there are none at ``gamma = 0.005`` and 3.9% at ``gamma = 0.05``; a window shorter than
-      ``(1 - alpha) / alpha`` errors gives one from the start.
+      ``(-inf, inf)``, and the step cannot be a miss: ``k > n`` where ``alpha_t < 1 / (n + 1)``.
+      The paper's method has such steps, more of them the larger ``gamma`` and the smaller the
+      window. From ``alpha_t = alpha = 0.1`` with 200 errors in the window, 22 misses in a row
+      make the interval unbounded at ``gamma = 0.005``, 6 at 0.02 and 3 at 0.05. In the
+      evidence for #55 (``docs/audits/evidence_2.6.0/aci/units.py``: windows of 200 errors,
+      alpha = 0.1, the variance of the errors rising ninefold), none of the intervals in the
+      first 100 steps after the rise is unbounded at ``gamma = 0.005``, and 26.7% at
+      ``gamma = 0.05``. A window shorter than ``(1 - alpha) / alpha`` errors gives an
+      unbounded interval from the start.
     - When ``alpha_t >= 1`` the interval is empty: ``predict_interval`` returns
-      ``(prediction, prediction)``, of width 0, and ``update`` counts the step as a miss.
+      ``(inf, -inf)``, whose lower bound is above its upper, so that no value lies in it, and
+      ``update`` counts the step as a miss. ``quantile_history`` records ``-inf``, the
+      paper's quantile at a level of 0 or below.
+
+    A step is a miss when the actual value lies outside the interval ``predict_interval``
+    returns for the step's prediction, its bounds included in the interval. The errors and the
+    bounds are rounded to float64, so a value on a bound in one unit can fall outside it in
+    another: the same series in units that differ by a power of two gives the same path,
+    exactly, and in other units the same path except where such a value parts them. Every
+    value is converted to float64 first, so integers beyond 2**53 lose their last digits.
 
     ``alpha_t`` stays within ``[-gamma, 1 + gamma]`` (their Lemma 4.1).
+
+    Each update adds the new error to a sorted list of the window's errors and takes out the
+    oldest, which costs ``O(log n)`` comparisons and a move of up to ``n`` references, ``n``
+    the size of the window. With ``window="all"`` the window grows with the stream.
 
     Until 2.6.0 this class added ``gamma * (err_t - alpha)`` to the cutoff itself, so that
     ``gamma`` was in the units of ``y`` and the coverage after a change depended on them (#55).
@@ -700,10 +843,10 @@ class AdaptiveConformalPredictor:
     >>>
     >>> # The same errors in other units give the same intervals in those units
     >>> scaled = AdaptiveConformalPredictor(alpha=0.10)
-    >>> _ = scaled.initialize(1000 * initial_preds, 1000 * initial_actuals)
+    >>> _ = scaled.initialize(1024 * initial_preds, 1024 * initial_actuals)
     >>> for pred, actual in zip(stream_preds, stream_actuals):
-    ...     _ = scaled.update(1000 * pred, 1000 * actual)
-    >>> bool(np.allclose(scaled.quantile_history, 1000 * np.array(acp.quantile_history)))
+    ...     _ = scaled.update(1024 * pred, 1024 * actual)
+    >>> scaled.quantile_history == [1024 * q for q in acp.quantile_history]
     True
 
     References
@@ -723,7 +866,7 @@ class AdaptiveConformalPredictor:
         gamma: float = 0.005,
         *,
         window: int | Literal["all"] | None = None,
-    ):
+    ) -> None:
         """
         Initialize adaptive conformal predictor.
 
@@ -738,56 +881,82 @@ class AdaptiveConformalPredictor:
 
         Raises
         ------
+        TypeError
+            If alpha or gamma is not a real number, or is a boolean or a duration
         ValueError
-            If alpha or gamma is not in (0, 1), or window is not None, "all" or a
-            positive integer
+            If alpha or gamma is not in (0, 1), if ``gamma * min(alpha, 1 - alpha)`` is
+            below ``2**-50``, or if window is not None, "all" or a positive integer of at
+            most ``sys.maxsize``
         """
-        if not 0 < alpha < 1:
-            raise ValueError(f"alpha must be in (0, 1), got {alpha}")
-        if not 0 < gamma < 1:
-            raise ValueError(f"gamma must be in (0, 1), got {gamma}")
-        if window is not None and not (isinstance(window, str) and window == "all"):
-            if (
-                isinstance(window, (bool, np.bool_))
-                or not isinstance(window, (int, np.integer))
-                or window < 1
-            ):
-                raise ValueError(
-                    f"window must be None, a positive integer or 'all'; got {window!r}."
-                )
+        alpha = _level(alpha, "alpha")
+        gamma = _level(gamma, "gamma")
+        if gamma * min(alpha, 1.0 - alpha) < _LEAST_LEVEL_STEP:
+            raise ValueError(
+                f"gamma={gamma!r} is too small for alpha={alpha!r}: alpha_t moves by "
+                f"gamma * alpha after a hit and by gamma * (1 - alpha) after a miss, and a "
+                f"step below 2**-50 could round away."
+            )
+        _window_size(window)
 
         self.alpha = alpha
         self.gamma = gamma
         self.window = window
         self.alpha_history: list[float] = []
         self.quantile_history: list[float] = []
-        self._scores: deque[float] | None = None
+        self._errors: deque[float] | None = None  # the window's absolute errors, oldest first
+        self._sorted_errors: list[float] = []  # the same errors, in increasing order
         self._alpha_t: float | None = None
+        self._half_width_now: float | None = None  # of the next interval
 
     @staticmethod
-    def _half_width(scores: deque[float], alpha_t: float) -> float:
+    def _half_width(sorted_errors: list[float], alpha_t: float) -> float:
         """
-        The half-width at level ``alpha_t``: 0 at or above 1, ``inf`` at or below 0.
+        The half-width at level ``alpha_t``: ``-inf`` at or above 1, ``inf`` at or below 0.
 
-        Between, the split conformal cutoff of ``scores``; see the class Notes.
+        Between, the split conformal cutoff of the errors; see the class Notes.
+
+        Parameters
+        ----------
+        sorted_errors : list[float]
+            The absolute errors in the window, in increasing order
+        alpha_t : float
+            The working level
+
+        Returns
+        -------
+        float
+            The k-th smallest error, ``inf`` where the rank k exceeds their number, and
+            ``-inf`` (an empty interval) where ``alpha_t >= 1``
 
         Examples
         --------
-        >>> from collections import deque
-        >>> scores = deque([3.0, 1.0, 2.0, 5.0, 4.0, 9.0, 7.0, 6.0, 8.0])  # 1 to 9
         >>> half_width = AdaptiveConformalPredictor._half_width
-        >>> half_width(scores, 0.2), half_width(scores, 0.05)  # ranks 8, and 10 > 9
+        >>> errors = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]
+        >>> half_width(errors, 0.2), half_width(errors, 0.05)  # ranks 8, and 10 > 9
         (8.0, inf)
-        >>> half_width(scores, 1.0), half_width(scores, -0.001)
-        (0.0, inf)
+        >>> half_width(errors, 1.0), half_width(errors, -0.001)  # empty, unbounded
+        (-inf, inf)
         """
         if alpha_t >= 1:
-            return 0.0
+            return -math.inf
         if alpha_t <= 0:
             return math.inf
-        return _split_conformal_quantile(
-            np.fromiter(scores, dtype=np.float64, count=len(scores)), alpha_t
-        )
+        n = len(sorted_errors)
+        k = _split_conformal_rank(n, alpha_t)
+        return math.inf if k > n else sorted_errors[k - 1]
+
+    @staticmethod
+    def _bounds(prediction: float, half_width: float) -> tuple[float, float]:
+        """
+        The interval around ``prediction``: ``(inf, -inf)``, empty, when the half-width is -inf.
+
+        Examples
+        --------
+        >>> bounds = AdaptiveConformalPredictor._bounds
+        >>> bounds(1.0, 2.0), bounds(1.0, float("inf")), bounds(1.0, float("-inf"))
+        ((-1.0, 3.0), (-inf, inf), (inf, -inf))
+        """
+        return prediction - half_width, prediction + half_width
 
     def initialize(
         self,
@@ -797,12 +966,17 @@ class AdaptiveConformalPredictor:
         """
         Initialize with calibration data, and set ``alpha_t`` to ``alpha``.
 
+        The window keeps the last ``window`` absolute errors where ``window`` is an int
+        smaller than their number, and later errors join it up to that number. A call starts
+        the stream again; if it raises, or its warning is made an error, the predictor is
+        left as it was.
+
         Parameters
         ----------
-        initial_predictions : np.ndarray
-            Initial predictions
-        initial_actuals : np.ndarray
-            Initial actuals
+        initial_predictions : array-like
+            Initial predictions, one-dimensional
+        initial_actuals : array-like
+            Initial actuals, of the same length
 
         Returns
         -------
@@ -814,7 +988,8 @@ class AdaptiveConformalPredictor:
         TypeError
             If either holds complex numbers, durations or dates
         ValueError
-            If the two are empty, of different lengths, or hold NaN or an infinity
+            If the two are empty, of different lengths, or not one-dimensional; if either
+            holds NaN or an infinity; or if an error ``actual - prediction`` overflows
 
         Warns
         -----
@@ -831,77 +1006,110 @@ class AdaptiveConformalPredictor:
             )
         if len(predictions) == 0:
             raise ValueError("Cannot initialize with empty data")
+        with np.errstate(over="ignore"):
+            scores = np.abs(actuals - predictions)
+        if not np.all(np.isfinite(scores)):
+            i = int(np.argmin(np.isfinite(scores)))
+            raise ValueError(
+                f"initial_actuals[{i}] - initial_predictions[{i}] = {float(actuals[i])!r} - "
+                f"{float(predictions[i])!r} overflows: the error is beyond the largest float."
+            )
 
-        scores = np.abs(actuals - predictions)
-        if isinstance(self.window, str):
-            size = None
-        elif self.window is None:
+        size = _window_size(self.window)
+        if self.window is None:
             size = len(scores)
-        else:
-            size = int(self.window)
-        self._scores = deque(scores.tolist(), maxlen=size)
-        self._alpha_t = float(self.alpha)
-        self.alpha_history = [self._alpha_t]
-        self.quantile_history = [self._half_width(self._scores, self._alpha_t)]
-        if math.isinf(self.quantile_history[0]):
-            n = len(self._scores)
+        errors = deque(scores.tolist(), maxlen=size)
+        sorted_errors = sorted(errors)
+        alpha_t = self.alpha
+        half_width = self._half_width(sorted_errors, alpha_t)
+        if math.isinf(half_width):
+            n = len(errors)
+            kept = f" (the last {n} of {len(scores)}, as window={self.window!r})"
             warnings.warn(
-                f"With {n} absolute errors and alpha={self.alpha}, the rank "
-                f"ceil((n+1)(1-alpha)) = {_split_conformal_rank(n, self.alpha)} exceeds n, so "
-                f"the first interval is unbounded (-inf, inf), and so is each later one until "
-                f"alpha_t or the number of errors in the window has grown enough. A finite "
-                f"first interval needs at least {_min_calibration_size(self.alpha)} errors.",
+                f"With {n} absolute errors{kept if n < len(scores) else ''} and "
+                f"alpha={self.alpha}, the rank ceil((n+1)(1-alpha)) = "
+                f"{_split_conformal_rank(n, self.alpha)} exceeds n, so the first interval is "
+                f"unbounded (-inf, inf), and so is each later one until alpha_t or the number "
+                f"of errors in the window has grown enough. A finite first interval needs at "
+                f"least {_min_calibration_size(self.alpha)} errors in the window.",
                 UserWarning,
                 stacklevel=2,
             )
 
+        self._errors = errors
+        self._sorted_errors = sorted_errors
+        self._alpha_t = alpha_t
+        self._half_width_now = half_width
+        self.alpha_history = [alpha_t]
+        self.quantile_history = [half_width]
         return self
 
     def update(
         self,
-        prediction: float,
-        actual: float,
+        prediction: float | ArrayLike,
+        actual: float | ArrayLike,
     ) -> float:
         """
         Record one step: count a miss, move ``alpha_t``, and add the absolute error.
 
+        The step is a miss when ``actual`` lies outside ``predict_interval(prediction)``, its
+        bounds included in the interval. If the call raises, the predictor is left as it was.
+
         Parameters
         ----------
         prediction : float
-            The prediction the last interval was built around
+            The prediction the last interval was built around: a real number, or an array
+            that holds one
         actual : float
-            Actual value
+            Actual value, likewise
 
         Returns
         -------
         float
-            The half-width of the next interval
+            The half-width of the next interval: ``inf`` where it is unbounded, ``-inf``
+            where it is empty
 
         Raises
         ------
         RuntimeError
             If predictor not initialized
+        TypeError
+            If prediction or actual is complex, a duration or a date
         ValueError
-            If prediction or actual is NaN or infinite
+            If prediction or actual is not one number, is NaN or infinite, or if
+            ``actual - prediction`` overflows
         """
-        if self._scores is None or self._alpha_t is None:
+        if self._errors is None or self._alpha_t is None or self._half_width_now is None:
             raise RuntimeError("Predictor not initialized. Call initialize() first.")
         prediction = _real_number(prediction, "prediction")
         actual = _real_number(actual, "actual")
+        error = abs(actual - prediction)
+        if not math.isfinite(error):
+            raise ValueError(
+                f"actual - prediction = {actual!r} - {prediction!r} overflows: the error is "
+                f"beyond the largest float."
+            )
 
-        score = abs(actual - prediction)
-        missed = self._alpha_t >= 1 or score > self.quantile_history[-1]
-        self._alpha_t += self.gamma * (self.alpha - float(missed))
-        self._scores.append(score)
-        half_width = self._half_width(self._scores, self._alpha_t)
-        self.alpha_history.append(self._alpha_t)
+        lower, upper = self._bounds(prediction, self._half_width_now)
+        missed = not (lower <= actual <= upper)
+        alpha_t = self._alpha_t + self.gamma * (self.alpha - float(missed))
+        # Nothing below raises: every check is above.
+        if len(self._errors) == self._errors.maxlen:
+            oldest = self._errors[0]
+            del self._sorted_errors[bisect.bisect_left(self._sorted_errors, oldest)]
+        self._errors.append(error)
+        bisect.insort(self._sorted_errors, error)
+        half_width = self._half_width(self._sorted_errors, alpha_t)
+        self._alpha_t = alpha_t
+        self._half_width_now = half_width
+        self.alpha_history.append(alpha_t)
         self.quantile_history.append(half_width)
 
         return half_width
 
     def predict_interval(
         self,
-        prediction: float,
+        prediction: float | ArrayLike,
     ) -> tuple[float, float]:
         """
         Construct prediction interval for single prediction.
@@ -909,32 +1117,37 @@ class AdaptiveConformalPredictor:
         Parameters
         ----------
         prediction : float
-            Point prediction
+            Point prediction: a real number, or an array that holds one
 
         Returns
         -------
         tuple[float, float]
             (lower, upper) bounds: ``(-inf, inf)`` when the interval is unbounded, and
-            ``(prediction, prediction)`` when it is empty
+            ``(inf, -inf)`` when it is empty, so that no value lies in it
 
         Raises
         ------
         RuntimeError
             If predictor not initialized
+        TypeError
+            If prediction is complex, a duration or a date
         ValueError
-            If prediction is NaN or infinite
+            If prediction is not one number, or is NaN or infinite
         """
-        if self._alpha_t is None:
+        if self._half_width_now is None:
             raise RuntimeError("Predictor not initialized. Call initialize() first.")
         prediction = _real_number(prediction, "prediction")
-        half_width = self.quantile_history[-1]
 
-        return prediction - half_width, prediction + half_width
+        return self._bounds(prediction, self._half_width_now)
 
     @property
     def current_quantile(self) -> float | None:
-        """The half-width of the next interval, or None before ``initialize``."""
-        return self.quantile_history[-1] if self.quantile_history else None
+        """
+        The half-width of the next interval, or None before ``initialize``.
+
+        ``inf`` where the interval is unbounded, ``-inf`` where it is empty.
+        """
+        return self._half_width_now
 
     @property
     def current_alpha(self) -> float | None:

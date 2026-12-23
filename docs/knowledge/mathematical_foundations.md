@@ -226,9 +226,13 @@ err_t    = 1 if y_t ∉ Ĉ_t(x_t), else 0
 α_{t+1}  = α_t + γ(α − err_t),         α_1 = α
 ```
 
-A miss lowers α_t and widens the next interval; a hit raises it. When the rank exceeds n,
-which includes every α_t ≤ 0, q̂_t = +∞ and the step cannot be a miss; when α_t ≥ 1 the interval
-is empty and the step is a miss. So α_t stays within [−γ, 1 + γ] (their Lemma 4.1), and
+Their equation (1) takes the rank ⌈n(1−α_t)⌉, at most one lower; the (n+1) rank is split
+conformal's finite-sample correction of 4.2, which this library takes, and the argument below
+holds for both. A miss lowers α_t, which can widen the next interval, and a hit raises it, which
+can narrow it: q̂_t is an order statistic, so a step of α_t can leave it where it is. When the
+rank exceeds n, which includes every α_t ≤ 0, q̂_t = +∞ and the step cannot be a miss; when
+α_t ≥ 1, q̂_t = −∞, the quantile at a level of 0 or below, so the interval is empty and the step
+is a miss. So α_t stays within [−γ, 1 + γ] (their Lemma 4.1), and
 summing the updates gives, for any sequence of data (their Proposition 4.1):
 
 ```
@@ -236,7 +240,9 @@ summing the updates gives, for any sequence of data (their Proposition 4.1):
 ```
 
 The guarantee is on the long-run share of misses, not on any single interval. α_t has no units,
-so the same errors in other units give the same intervals in those units.
+so the same errors in other units give the same intervals in those units, in exact arithmetic.
+In float64 that holds exactly for units that differ by a power of two; in others, a value that
+rounding puts on a bound in one unit can fall outside it in another.
 
 Before 2.6.0 `AdaptiveConformalPredictor` added γ(err_t − α) to the cutoff itself, in the units
 of y, and its coverage after a shift depended on those units (issue #55).

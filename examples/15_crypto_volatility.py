@@ -264,9 +264,9 @@ Adaptive Conformal Prediction (Gibbs & Candès 2021):
 The update rule:
    alpha_t ← alpha_t + gamma * (alpha - err_t),   err_t = 1 for a miss, 0 for a hit
 
-A miss lowers alpha_t and widens the next interval (like during crashes); a hit
-raises it and narrows the next one (like during calm periods). alpha_t has no
-units, so the same gamma serves returns in percent or in fractions.
+A miss lowers alpha_t, which can widen the next interval (as during crashes); a
+hit raises it, which can narrow the next one (as during calm periods). alpha_t
+has no units, so the same gamma serves returns in percent or in fractions.
 """
 )
 
@@ -350,8 +350,16 @@ for idx, regime in regime_transitions[:6]:  # Show first 6 transitions
     print(f"   Day {idx + test_start:4d}: Entering {regime:<12} Quantile: {quantile:.4f}")
 print("-" * 60)
 
-# Show quantile range
-print(f"\n   Quantile range: {min(adaptive_quantiles):.4f} to {max(adaptive_quantiles):.4f}")
+# Show quantile range; an unbounded interval has a half-width of inf, an empty one -inf
+quantiles_array = np.array(adaptive_quantiles)
+bounded = np.isfinite(quantiles_array)
+if bounded.any():
+    low, high = quantiles_array[bounded].min(), quantiles_array[bounded].max()
+    print(f"\n   Quantile range: {low:.4f} to {high:.4f} (bounded intervals)")
+print(
+    f"   Unbounded intervals: {np.isposinf(quantiles_array).sum()} of {len(quantiles_array)};"
+    f" empty: {np.isneginf(quantiles_array).sum()}"
+)
 print(f"   Fixed (split) quantile: {scp.quantile_:.4f}")
 print("   Adaptive quantile GROWS during crashes, SHRINKS during calm!")
 
@@ -383,15 +391,18 @@ for regime in ["CALM", "CRASH", "RECOVERY"]:
 print("-" * 70)
 print(f"{'OVERALL':<15} {overall_split * 100:<20.1f}% {overall_adaptive * 100:<20.1f}%")
 
-# Interval width comparison
+# Interval width comparison, over the bounded adaptive intervals: an unbounded one has
+# width inf, and an empty one, whose lower bound is inf and upper -inf, width -inf
 width_split = (test_df_with_preds["upper"] - test_df_with_preds["lower"]).mean()
-width_adaptive = (
-    test_df_with_preds["upper_adaptive"] - test_df_with_preds["lower_adaptive"]
-).mean()
+widths_adaptive = test_df_with_preds["upper_adaptive"] - test_df_with_preds["lower_adaptive"]
+bounded_widths = widths_adaptive[np.isfinite(widths_adaptive)]
 
 print("\n📊 Average Interval Width:")
 print(f"   Split Conformal:    {width_split:.4f}")
-print(f"   Adaptive Conformal: {width_adaptive:.4f}")
+print(
+    f"   Adaptive Conformal: {bounded_widths.mean():.4f}"
+    f" (over {len(bounded_widths)} of {len(widths_adaptive)} intervals, the bounded ones)"
+)
 
 # =============================================================================
 # PART 8: Key Takeaways
@@ -411,15 +422,18 @@ print(
 
 2. ADAPTIVE CONFORMAL MAINTAINS COVERAGE
    - Its level alpha_t moves with recent misses and hits
-   - The interval grows when under-covering (during volatility spikes)
-   - and shrinks when over-covering (during calm periods)
+   - The interval tends to grow when under-covering (during volatility spikes)
+   - and to shrink when over-covering (during calm periods)
    - Over T steps its miss rate is within (max(alpha, 1-alpha) + gamma) / (gamma*T)
      of alpha, whatever the data
 
 3. GAMMA CONTROLS ADAPTATION SPEED
    - gamma=0.005: the paper's step (the default), slow and stable
    - gamma=0.02: follows this example's 30-day crash
-   - gamma=0.05 and above: fast; a few misses in a row make an interval unbounded
+   - The larger gamma, the fewer misses in a row make an interval unbounded:
+     alpha_t below 1/(n + 1), n the errors in the window. With this example's
+     50 and alpha=0.10, from alpha_t = alpha: 18 misses at gamma=0.005,
+     5 at gamma=0.02, 2 at gamma=0.05
    - Choose based on regime change frequency
 
 4. CRYPTO-SPECIFIC CONSIDERATIONS

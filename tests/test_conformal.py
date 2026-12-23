@@ -9,8 +9,12 @@ Key properties tested:
 3. Adaptive intervals adjust to distribution shift
 """
 
+import copy
 import math
+import sys
 import warnings
+from decimal import Decimal
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -373,26 +377,72 @@ class TestSplitConformalRank:
 class TestAdaptiveConformalPredictor:
     """Adaptive conformal inference: alpha_t moves, the interval follows (#55)."""
 
-    def test_init_validates_alpha(self) -> None:
-        """Should raise for invalid alpha."""
-        with pytest.raises(ValueError, match="alpha must be in"):
-            AdaptiveConformalPredictor(alpha=0.0)
+    @pytest.mark.parametrize("name", ["alpha", "gamma"])
+    @pytest.mark.parametrize("bad", [0.0, 1.0, -0.1, 1, math.nan, 10**400, Fraction(10**400, 3)])
+    def test_init_refuses_a_level_outside_zero_and_one(self, name: str, bad: object) -> None:
+        with pytest.raises(ValueError, match=f"{name} must be in \\(0, 1\\)"):
+            AdaptiveConformalPredictor(**{name: bad})  # type: ignore[arg-type]
 
-    def test_init_validates_gamma(self) -> None:
-        """Should raise for invalid gamma."""
-        with pytest.raises(ValueError, match="gamma must be in"):
-            AdaptiveConformalPredictor(gamma=0.0)
-        with pytest.raises(ValueError, match="gamma must be in"):
-            AdaptiveConformalPredictor(gamma=1.0)
+    @pytest.mark.parametrize("name", ["alpha", "gamma"])
+    @pytest.mark.parametrize(
+        "bad",
+        [True, np.bool_(True), np.array([0.1]), "0.1", Decimal("0.1"), 0.1j, np.timedelta64(1)],
+        ids=repr,
+    )
+    def test_init_refuses_a_level_that_is_not_a_real_number(self, name: str, bad: object) -> None:
+        with pytest.raises(TypeError, match=f"{name} must be a real number"):
+            AdaptiveConformalPredictor(**{name: bad})  # type: ignore[arg-type]
 
-    @pytest.mark.parametrize("window", [0, -3, 2.5, True, "every", "ALL", np.float64(5.0)])
+    @pytest.mark.parametrize(
+        "value", [np.float32(0.25), np.float16(0.25), np.longdouble(0.25), Fraction(1, 4)]
+    )
+    def test_levels_are_kept_as_python_floats(self, value: object) -> None:
+        acp = AdaptiveConformalPredictor(alpha=value, gamma=value)  # type: ignore[arg-type]
+        assert (type(acp.alpha), type(acp.gamma)) == (float, float)
+        assert (acp.alpha, acp.gamma) == (0.25, 0.25)
+        acp.initialize(np.zeros(9), np.arange(1.0, 10.0)).update(0.0, 100.0)
+        assert all(type(a) is float for a in acp.alpha_history)
+
+    def test_init_refuses_a_step_that_could_round_away(self) -> None:
+        """At alpha 0.5 a hit moves alpha_t by gamma / 2; below 2**-50 it could round away."""
+        with pytest.raises(ValueError, match="gamma=1e-16 is too small for alpha=0.5"):
+            AdaptiveConformalPredictor(alpha=0.5, gamma=1e-16)
+        with pytest.raises(ValueError, match="too small"):
+            AdaptiveConformalPredictor(alpha=1e-15, gamma=0.005)
+        AdaptiveConformalPredictor(alpha=0.5, gamma=2.0**-49)  # a step of 2**-50: accepted
+
+    @pytest.mark.parametrize(
+        "window",
+        [
+            0,
+            -3,
+            2.5,
+            True,
+            "every",
+            "ALL",
+            np.float64(5.0),
+            np.timedelta64(5),
+            sys.maxsize + 1,
+            np.uint64(2**63),
+        ],
+        ids=repr,
+    )
     def test_init_validates_window(self, window: object) -> None:
         with pytest.raises(ValueError, match="window must be None"):
             AdaptiveConformalPredictor(window=window)  # type: ignore[arg-type]
 
-    @pytest.mark.parametrize("window", [None, "all", 1, 7, np.int64(7)])
+    @pytest.mark.parametrize("window", [None, "all", 1, 7, np.int64(7), np.uint8(7), sys.maxsize])
     def test_init_accepts_window(self, window: object) -> None:
-        assert AdaptiveConformalPredictor(window=window).window is window  # type: ignore[arg-type]
+        acp = AdaptiveConformalPredictor(alpha=0.2, window=window)  # type: ignore[arg-type]
+        assert acp.window is window
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)  # a window of 1 starts unbounded
+            acp.initialize(np.zeros(9), np.arange(1.0, 10.0))
+        acp.update(0.0, 0.5)
+        if not isinstance(window, (str, type(None))) and window == 7:
+            seven = AdaptiveConformalPredictor(alpha=0.2, window=7)
+            seven.initialize(np.zeros(9), np.arange(1.0, 10.0)).update(0.0, 0.5)
+            assert acp.quantile_history == seven.quantile_history == [9.0, 9.0]  # 3 to 9 kept
 
     def test_defaults_are_the_papers_step_and_window(self) -> None:
         acp = AdaptiveConformalPredictor()
@@ -435,13 +485,58 @@ class TestAdaptiveConformalPredictor:
         acp = AdaptiveConformalPredictor(alpha=0.5, gamma=0.9)
         acp.initialize(np.zeros(5), np.ones(5))  # rank ceil(6 * 0.5) = 3: half-width 1
         acp.update(0.0, 0.0)  # a hit: alpha_t 0.95, rank 1 of 1, 1, 1, 1, 0
-        acp.update(0.0, 0.0)  # 0 <= 0, a hit: alpha_t 1.4
+        assert acp.predict_interval(0.0) == (0.0, 0.0)  # of width 0, and closed
+        acp.update(0.0, 0.0)  # 0 <= 0 <= 0, a hit: alpha_t 1.4
         assert acp.current_alpha == pytest.approx(1.4, abs=1e-15)
-        assert acp.predict_interval(2.0) == (2.0, 2.0)
+        lower, upper = acp.predict_interval(2.0)
+        assert (lower, upper) == (math.inf, -math.inf) and not lower <= 2.0 <= upper
 
-        acp.update(2.0, 2.0)  # an actual equal to the prediction still misses
+        acp.update(2.0, 2.0)  # nothing lies in it, not even the prediction: a miss
         assert acp.alpha_history == pytest.approx([0.5, 0.95, 1.4, 0.95], abs=1e-15)
-        assert acp.quantile_history == [1.0, 0.0, 0.0, 0.0]
+        assert acp.quantile_history == [1.0, 0.0, -math.inf, 0.0]
+
+    def test_alpha_t_of_exactly_one_gives_an_empty_interval(self) -> None:
+        """alpha 0.5, gamma 0.5: a hit adds 0.25, so two hits reach 1 exactly."""
+        acp = AdaptiveConformalPredictor(alpha=0.5, gamma=0.5)
+        acp.initialize(np.zeros(5), np.ones(5))
+        acp.update(0.0, 0.0)
+        acp.update(0.0, 0.0)
+        assert acp.current_alpha == 1.0
+        assert acp.predict_interval(0.0) == (math.inf, -math.inf)
+        assert acp.current_quantile == -math.inf
+
+        acp.update(0.0, 0.0)  # a miss: alpha_t 1 - 0.25
+        assert acp.alpha_history == [0.5, 0.75, 1.0, 0.75]
+
+    def test_misses_are_counted_on_the_bounds_returned(self) -> None:
+        """
+        1.1 - 1.0 rounds to 0.10000000000000009, above the half-width 0.1; the actual is on
+        the upper bound 1.0 + 0.1 all the same, so the step is a hit.
+        """
+        acp = AdaptiveConformalPredictor(alpha=0.5, gamma=0.1)
+        acp.initialize(np.zeros(1), np.array([0.1]))  # rank ceil(2 * 0.5) = 1: 0.1
+        lower, upper = acp.predict_interval(1.0)
+        assert upper == 1.1 and abs(upper - 1.0) > 0.1
+
+        acp.update(1.0, upper)
+        assert acp.current_alpha == 0.55  # a hit: 0.5 + 0.1 * 0.5
+        lower, upper = acp.predict_interval(1.0)
+        acp.update(1.0, lower)
+        assert acp.alpha_history[-1] > 0.55  # a hit again
+
+    def test_units_other_than_powers_of_two_can_part_on_a_bound(self) -> None:
+        """
+        Nine errors of 0.1 and alpha 0.1: the half-width is 0.1. Around 0.7 the upper bound
+        is 0.7999999999999999, which 0.8 misses; ten times each, it is 8.0, which 8.0 is on.
+        """
+        tenths = AdaptiveConformalPredictor(alpha=0.1, gamma=0.05)
+        tenths.initialize(np.zeros(9), np.full(9, 0.1))
+        ones = AdaptiveConformalPredictor(alpha=0.1, gamma=0.05)
+        ones.initialize(np.zeros(9), np.full(9, 10 * 0.1))
+
+        tenths.update(0.7, 0.8)
+        ones.update(10 * 0.7, 10 * 0.8)
+        assert tenths.alpha_history[-1] < 0.1 < ones.alpha_history[-1]  # a miss, and a hit
 
     @pytest.mark.parametrize(
         ("window", "expected"),
@@ -494,14 +589,94 @@ class TestAdaptiveConformalPredictor:
         with pytest.raises(TypeError, match="real numbers"):
             acp.initialize(np.zeros(3), np.zeros(3, dtype=complex))
 
-    @pytest.mark.parametrize("bad", [np.nan, np.inf, [1.0, 2.0], 1j])
-    def test_update_and_predict_interval_take_one_finite_number(self, bad: object) -> None:
+    @staticmethod
+    def _state(acp: AdaptiveConformalPredictor) -> tuple[object, ...]:
+        return (
+            list(acp.alpha_history),
+            list(acp.quantile_history),
+            acp.current_alpha,
+            acp.current_quantile,
+            acp.predict_interval(0.5),
+        )
+
+    def _same_from_here(
+        self, acp: AdaptiveConformalPredictor, twin: AdaptiveConformalPredictor
+    ) -> None:
+        """The two give the same state, and the same path from here on."""
+        assert self._state(acp) == self._state(twin)
+        for actual in (0.25, 9.5, 3.0, 100.0, -2.0):
+            assert acp.update(0.5, actual) == twin.update(0.5, actual)
+        assert self._state(acp) == self._state(twin)
+
+    def test_an_error_that_overflows_is_refused_and_changes_nothing(self) -> None:
         acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
-        with pytest.raises((ValueError, TypeError)):
-            acp.update(0.0, bad)  # type: ignore[arg-type]
-        with pytest.raises((ValueError, TypeError)):
-            acp.predict_interval(bad)  # type: ignore[arg-type]
-        assert len(acp.quantile_history) == 1  # nothing recorded
+        acp.update(0.0, 4.5)
+        twin = copy.deepcopy(acp)
+
+        with pytest.raises(ValueError, match="overflows"):
+            acp.update(-1e308, 1e308)
+        with pytest.raises(ValueError, match=r"initial_actuals\[1\] - initial_predictions\[1\]"):
+            acp.initialize(np.array([0.0, -1e308]), np.array([0.0, 1e308]))
+        self._same_from_here(acp, twin)
+
+    def test_a_warning_made_an_error_in_initialize_changes_nothing(self) -> None:
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
+        acp.update(0.0, 4.5)
+        twin = copy.deepcopy(acp)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(UserWarning, match="needs at least 4 errors in the window"):
+                acp.initialize(np.zeros(3), np.arange(3.0))  # at alpha 0.2 a finite cutoff needs 4
+        self._same_from_here(acp, twin)
+
+    def test_the_histories_are_records_only(self) -> None:
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
+        twin = copy.deepcopy(acp)
+
+        acp.quantile_history.clear()
+        acp.alpha_history.append(123.0)
+        assert acp.predict_interval(0.0) == twin.predict_interval(0.0) == (-8.0, 8.0)
+        assert acp.update(0.0, 8.5) == twin.update(0.0, 8.5)
+        assert acp.quantile_history == [9.0]
+
+    def test_the_warning_names_a_window_that_kept_fewer_errors(self) -> None:
+        acp = AdaptiveConformalPredictor(alpha=0.2, window=3)
+        with pytest.warns(
+            UserWarning, match=r"With 3 absolute errors \(the last 3 of 9, as window=3\)"
+        ):
+            acp.initialize(np.zeros(9), np.arange(1.0, 10.0))
+
+    @pytest.mark.parametrize(
+        ("bad", "error", "message"),
+        [
+            (np.nan, ValueError, "NaN or infinite"),
+            (np.inf, ValueError, "NaN or infinite"),
+            (-np.inf, ValueError, "NaN or infinite"),
+            ([1.0, 2.0], ValueError, r"one number, got an array of shape \(2,\)"),
+            ([], ValueError, r"one number, got an array of shape \(0,\)"),
+            ([[1.0]], ValueError, r"one number, got an array of shape \(1, 1\)"),
+            ([1.0, [2.0, 3.0]], ValueError, "must be one number"),
+            ([np.nan, 1.0], ValueError, r"one number, got an array of shape \(2,\)"),
+            (1j, TypeError, "real numbers"),
+            (np.timedelta64(1, "D"), TypeError, "real numbers"),
+        ],
+        ids=repr,
+    )
+    def test_update_and_predict_interval_take_one_finite_number(
+        self, bad: object, error: type[Exception], message: str
+    ) -> None:
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # NumPy 1 warns of a ragged sequence before refusing
+            for call, name in (
+                (lambda: acp.update(0.0, bad), "actual"),  # type: ignore[arg-type]
+                (lambda: acp.update(bad, 0.0), "prediction"),  # type: ignore[arg-type]
+                (lambda: acp.predict_interval(bad), "prediction"),  # type: ignore[arg-type]
+            ):
+                with pytest.raises(error, match=f"{name} .*{message}|{name} {message}"):
+                    call()
+        assert acp.alpha_history == [0.2] and acp.quantile_history == [8.0]  # nothing recorded
 
     def test_update_takes_numpy_scalars_and_arrays_of_one(self) -> None:
         acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
@@ -538,6 +713,33 @@ class TestAdaptiveConformalPredictor:
 
         with pytest.raises(RuntimeError, match="not initialized"):
             acp.update(0.0, 0.0)
+
+    @pytest.mark.parametrize("window", [None, "all", 1, 5, 40])
+    def test_the_half_widths_are_the_ranked_errors_of_the_window(self, window: object) -> None:
+        """Against a recomputation from scratch at each step, on errors with many ties."""
+        rng = np.random.default_rng(7)
+        errors = np.round(rng.standard_t(3, size=400), 1)  # ties, and evictions of equal values
+        acp = AdaptiveConformalPredictor(alpha=0.2, gamma=0.05, window=window)  # type: ignore[arg-type]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)  # a window of 1 starts unbounded
+            acp.initialize(np.zeros(30), errors[:30])
+        for error in errors[30:]:
+            acp.update(0.0, float(error))
+
+        kept = {None: 30, "all": None}.get(window, window)  # type: ignore[call-overload]
+        for t, (alpha_t, half) in enumerate(
+            zip(acp.alpha_history, acp.quantile_history, strict=True)
+        ):
+            seen = np.abs(errors[: 30 + t])
+            in_window = np.sort(seen if kept is None else seen[-kept:])
+            k = math.ceil((len(in_window) + 1) * (1 - alpha_t) - 1e-9)
+            if alpha_t >= 1:
+                expected = -math.inf
+            elif alpha_t <= 0 or k > len(in_window):
+                expected = math.inf
+            else:
+                expected = float(in_window[max(k, 1) - 1])
+            assert half == expected, (t, alpha_t, half, expected)
 
     def test_quantile_history_grows(self, linear_data) -> None:
         """Quantile history should grow with updates."""

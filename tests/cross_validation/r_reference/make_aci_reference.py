@@ -9,9 +9,10 @@ library that holds it)::
 
 It writes ``aci_data.csv`` and ``aci_runs.csv`` into a temporary folder and calls
 ``generate_aci_reference.R`` there, which writes ``aci_reference.csv`` and
-``aci_r_session.txt``. Only when R has read every error bit for bit as it was written, and no
-run comes within rounding of a tie in the rank of its quantile, are the four files copied
-next to this script. The files are committed; ``test_aci_vs_r_conformalforecast.py`` reads
+``aci_r_session.txt``. Only when R has read every error, alpha and gamma bit for bit as they
+were written, its output holds every period of every run once and in order with a finite
+``alpha_t``, and no run comes within rounding of a tie in the rank of its quantile, are the
+four files copied next to this script. The files are committed; ``test_aci_vs_r_conformalforecast.py`` reads
 them and needs no R.
 
 The rank of the quantile at level ``1 - alpha_t`` among n errors is
@@ -30,7 +31,12 @@ shift           1200   N(0, 1) for 700 periods, then N(0, 9): the design of the 
 falling         600    N(0, 9) for 300 periods, then N(0, 1)
 rounded         400    Student t with 3 degrees of freedom, rounded to one decimal, so that
                        many absolute errors are equal, and equal to the quantile
+zeros           120    0.4 times Student t with 3 degrees of freedom, rounded to a whole
+                       number: two in three are 0
 ==============  =====  =====================================================================
+
+The rounded cases are written with zeros of one sign (``+ 0.0``): a negative zero would
+have to survive R's reading and printing, for no change in an absolute error.
 
 Runs
 ----
@@ -44,6 +50,10 @@ small_window     shift    0.05   0.02   rolling    18    the rank exceeds n, fro
 falling          falling  0.1    0.02   rolling    100   alpha_t rising
 equal_errors     rounded  0.2    0.03   rolling    48    errors equal to the quantile
 above_one        rounded  0.5    0.3    rolling    10    alpha_t >= 1: an empty interval
+empty_on_zero    zeros    0.4    0.3    rolling    12    alpha_t >= 1 where the error is 0,
+                                                         the window's smallest: a miss all
+                                                         the same; and intervals of width 0
+                                                         that an error of 0 falls in
 ===============  =======  =====  =====  =========  ====  ==================================
 
 The expanding run takes ``gamma = 0.004``: with 0.005 its path comes to a tie (see above).
@@ -60,7 +70,8 @@ from typing import NamedTuple
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
 from make_reference import install, scratch_folder  # noqa: E402
 
@@ -87,6 +98,7 @@ RUNS = (
     Run("falling", "falling", 0.1, 0.02, True, 100),
     Run("equal_errors", "rounded", 0.2, 0.03, True, 48),
     Run("above_one", "rounded", 0.5, 0.3, True, 10),
+    Run("empty_on_zero", "zeros", 0.4, 0.3, True, 12),
 )
 
 
@@ -97,13 +109,16 @@ def make_cases() -> dict[str, np.ndarray]:
     Examples
     --------
     >>> {name: errors.shape for name, errors in make_cases().items()}
-    {'shift': (1200,), 'falling': (600,), 'rounded': (400,)}
+    {'shift': (1200,), 'falling': (600,), 'rounded': (400,), 'zeros': (120,)}
+    >>> bool(np.signbit(make_cases()["rounded"][make_cases()["rounded"] == 0]).any())
+    False
     """
     rng = np.random.default_rng(SEED)
     shift = np.where(np.arange(1200) < 700, 1.0, 3.0) * rng.normal(size=1200)
     falling = np.where(np.arange(600) < 300, 3.0, 1.0) * rng.normal(size=600)
-    rounded = np.round(rng.standard_t(3, size=400), 1)
-    return {"shift": shift, "falling": falling, "rounded": rounded}
+    rounded = np.round(rng.standard_t(3, size=400), 1) + 0.0  # + 0.0: no negative zero
+    zeros = np.round(0.4 * rng.standard_t(3, size=120)) + 0.0
+    return {"shift": shift, "falling": falling, "rounded": rounded, "zeros": zeros}
 
 
 def window_sizes(run: Run, n_errors: int) -> np.ndarray:
@@ -126,12 +141,21 @@ def near_ties(alpha_t: np.ndarray, sizes: np.ndarray, tolerance: float = 1e-6) -
 
     A whole number of n + 1 is no tie: ranks n + 1 and n + 2 both give an unbounded interval.
 
+    Raises
+    ------
+    ValueError
+        If the two arrays differ in shape, or ``alpha_t`` holds NaN or an infinity.
+
     Examples
     --------
     >>> alpha_t = np.array([0.1, 0.105, 1.0, 1e-17])
     >>> near_ties(alpha_t, np.array([9, 9, 9, 9])).tolist()
     [True, False, False, False]
     """
+    if alpha_t.shape != sizes.shape:
+        raise ValueError(f"alpha_t has shape {alpha_t.shape} and sizes {sizes.shape}")
+    if not np.all(np.isfinite(alpha_t)):
+        raise ValueError("alpha_t holds NaN or an infinity")
     position = (sizes + 1) * (1 - alpha_t)
     whole = np.round(position)
     inside = (alpha_t > 0) & (alpha_t < 1) & (whole >= 1) & (whole <= sizes)
@@ -145,11 +169,14 @@ def write_files(cases: dict[str, np.ndarray], folder: Path) -> None:
     Examples
     --------
     >>> import tempfile
-    >>> folder = Path(tempfile.mkdtemp())
-    >>> write_files({"a": np.array([0.5, -2.0])}, folder)
-    >>> (folder / "aci_data.csv").read_text().splitlines()
+    >>> with tempfile.TemporaryDirectory() as scratch:
+    ...     folder = Path(scratch)
+    ...     write_files({"a": np.array([0.5, -2.0])}, folder)
+    ...     data = (folder / "aci_data.csv").read_text().splitlines()
+    ...     first_run = (folder / "aci_runs.csv").read_text().splitlines()[1]
+    >>> data
     ['case,i,error', 'a,1,0x1.0000000000000p-1', 'a,2,-0x1.0000000000000p+1']
-    >>> (folder / "aci_runs.csv").read_text().splitlines()[1]
+    >>> first_run
     'paper_rolling,shift,0x1.999999999999ap-4,0x1.47ae147ae147bp-8,TRUE,200'
     """
     with (folder / "aci_data.csv").open("w", newline="") as handle:
@@ -185,9 +212,9 @@ def read_errors(path: Path) -> list[tuple[str, str, str]]:
     Examples
     --------
     >>> import tempfile
-    >>> folder = Path(tempfile.mkdtemp())
-    >>> _ = (folder / "e.csv").write_text("case,i,error\\na,1,0x1p-1\\n")
-    >>> read_errors(folder / "e.csv")
+    >>> with tempfile.TemporaryDirectory() as scratch:
+    ...     _ = (Path(scratch) / "e.csv").write_text("case,i,error\\na,1,0x1p-1\\n")
+    ...     read_errors(Path(scratch) / "e.csv")
     [('a', '1', '0x1.0000000000000p-1')]
     """
     with path.open(newline="") as handle:
@@ -197,22 +224,90 @@ def read_errors(path: Path) -> list[tuple[str, str, str]]:
         ]
 
 
-def ties_in(folder: Path, cases: dict[str, np.ndarray]) -> list[str]:
+def read_runs(path: Path) -> list[tuple[str, ...]]:
     """
-    The runs of R's output in ``folder`` with a near tie, each with its first such period.
+    Read the runs, with alpha and gamma in Python's own hexadecimal form, as ``read_errors``.
 
     Examples
     --------
-    >>> ties_in(Path("."), {})  # doctest: +SKIP
+    >>> import tempfile
+    >>> with tempfile.TemporaryDirectory() as scratch:
+    ...     text = "run,case,alpha,gamma,rolling,ncal\\nr,c,0x1.8p-1,0x1p-2,TRUE,10\\n"
+    ...     _ = (Path(scratch) / "r.csv").write_text(text)
+    ...     read_runs(Path(scratch) / "r.csv")
+    [('r', 'c', '0x1.8000000000000p-1', '0x1.0000000000000p-2', 'TRUE', '10')]
+    """
+    with path.open(newline="") as handle:
+        return [
+            (
+                row["run"],
+                row["case"],
+                float.fromhex(row["alpha"]).hex(),
+                float.fromhex(row["gamma"]).hex(),
+                row["rolling"],
+                row["ncal"],
+            )
+            for row in csv.DictReader(handle)
+        ]
+
+
+def reference_levels(folder: Path, cases: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """
+    ``alpha_t`` of every run in R's output in ``folder``, after checking that output.
+
+    Raises
+    ------
+    ValueError
+        If the output does not hold exactly the runs of ``RUNS``, each with every period from
+        ncal + 1 to n once and in order, and a finite ``alpha_t`` at each.
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> with tempfile.TemporaryDirectory() as scratch:
+    ...     _ = (Path(scratch) / "aci_reference.csv").write_text("run,i,alpha_t,upper\\n")
+    ...     reference_levels(Path(scratch), make_cases())
+    Traceback (most recent call last):
+    ...
+    ValueError: R's output has the runs [], not those of RUNS
+    """
+    with (folder / "aci_reference.csv").open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    names = sorted({row["run"] for row in rows})
+    if names != sorted(run.run for run in RUNS):
+        raise ValueError(f"R's output has the runs {names}, not those of RUNS")
+    levels = {}
+    for run in RUNS:
+        mine = [row for row in rows if row["run"] == run.run]
+        periods = [int(row["i"]) for row in mine]
+        n = len(cases[run.case])
+        if periods != list(range(run.ncal + 1, n + 1)):
+            raise ValueError(
+                f"{run.run}: R's periods are not {run.ncal + 1} to {n}, once each and in order"
+            )
+        alpha_t = np.array([float.fromhex(row["alpha_t"]) for row in mine])
+        if not np.all(np.isfinite(alpha_t)):
+            raise ValueError(f"{run.run}: R's alpha_t holds NaN or an infinity")
+        levels[run.run] = alpha_t
+    return levels
+
+
+def ties_in(levels: dict[str, np.ndarray], cases: dict[str, np.ndarray]) -> list[str]:
+    """
+    The runs with a near tie, each with its first such period.
+
+    Examples
+    --------
+    >>> run = RUNS[0]
+    >>> sizes = window_sizes(run, len(make_cases()[run.case]))
+    >>> ties_in({run.run: np.full(len(sizes), 0.5)}, make_cases())  # (201)(0.5) is no tie
     []
     """
     found = []
-    with (folder / "aci_reference.csv").open(newline="") as handle:
-        rows = list(csv.DictReader(handle))
     for run in RUNS:
-        alpha_t = np.array([float.fromhex(r["alpha_t"]) for r in rows if r["run"] == run.run])
-        sizes = window_sizes(run, len(cases[run.case]))
-        tied = near_ties(alpha_t, sizes)
+        if run.run not in levels:
+            continue
+        tied = near_ties(levels[run.run], window_sizes(run, len(cases[run.case])))
         if tied.any():
             found.append(f"{run.run} at period {run.ncal + 1 + int(np.argmax(tied))}")
     return found
@@ -233,14 +328,22 @@ def main() -> int:
         script = HERE / "generate_aci_reference.R"
         subprocess.run(["Rscript", str(script), str(work)], check=True)
         if read_errors(work / "aci_echo.csv") != read_errors(work / "aci_data.csv"):
-            print("R did not read the data bit for bit; the committed files are unchanged.")
+            print("R did not read the errors bit for bit; nothing installed.", file=sys.stderr)
             return 1
-        tied = ties_in(work, cases)
+        if read_runs(work / "aci_runs_echo.csv") != read_runs(work / "aci_runs.csv"):
+            print("R did not read alpha and gamma bit for bit; nothing installed.", file=sys.stderr)
+            return 1
+        try:
+            tied = ties_in(reference_levels(work, cases), cases)
+        except ValueError as error:
+            print(f"R's output is not whole: {error}; nothing installed.", file=sys.stderr)
+            return 1
         if tied:
-            print("Runs that come to a tie; the committed files are unchanged:", tied)
+            print(f"Runs that come to a tie: {tied}; nothing installed.", file=sys.stderr)
             return 1
         install(work, NAMES)
-    print("R read every value bit for bit.", (HERE / "aci_r_session.txt").read_text().strip())
+    session = (HERE / "aci_r_session.txt").read_text().strip()
+    print("R read every error, alpha and gamma bit for bit.", session)
     return 0
 
 

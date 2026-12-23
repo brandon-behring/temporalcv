@@ -369,7 +369,7 @@ from temporalcv.conformal import AdaptiveConformalPredictor
 predictor = AdaptiveConformalPredictor(
     alpha=0.10,  # 90% intervals
     gamma=0.005,  # the default, the paper's step; a larger one follows changes faster
-    window=500,  # the latest 500 absolute errors; each step costs time in proportion
+    window=500,  # the latest 500 absolute errors; each step inserts one into them, sorted
 )
 
 # Initialize with calibration set
