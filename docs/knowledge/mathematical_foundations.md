@@ -259,7 +259,7 @@ If the n calibration scores and the score of the new point are exchangeable, the
 
 k exceeds n when n < (1 - α) / α. The largest of n scores is then exceeded with probability 1 / (n + 1), which is more than α, so no finite cutoff taken from the scores reaches 1 - α. The interval is the whole line, and `SplitConformalPredictor.calibrate` warns. A finite interval needs n ≥ ceil((1 - α) / α): 19 at α = 0.05, 9 at α = 0.10.
 
-**Before 2.5.0** the cutoff was `np.quantile(scores, min(k / n, 1), method="higher")`: the (k + 1)-th smallest score when k < n, and the largest score otherwise. With n = 19 and α = 0.1 that was the 19th score, not the 18th; with n = 10 and α = 0.05 it was the 10th score, which covers 10/11 = 90.9% against a 95% target. `AdaptiveConformalPredictor` and `BellmanConformalPredictor` still take that cutoff as their first one (issue #76).
+**Before 2.5.0** the cutoff was `np.quantile(scores, min(k / n, 1), method="higher")`: the (k + 1)-th smallest score when k < n, and the largest score otherwise. With n = 19 and α = 0.1 that was the 19th score, not the 18th; with n = 10 and α = 0.05 it was the 10th score, which covers 10/11 = 90.9% against a 95% target. `BellmanConformalPredictor` still takes that cutoff as its first one (issue #76); `AdaptiveConformalPredictor` takes the cutoff above from 2.6.0.
 
 ### 4.3 Nonconformity Score
 
@@ -279,16 +279,39 @@ Where q̂ is the cutoff of 4.2. When q̂ = +∞ the interval is (-∞, +∞).
 
 ### 4.4 Adaptive Conformal Inference [T1]
 
-For distribution shift, Gibbs & Candès (2021) proposed:
+For distribution shift, Gibbs & Candès (2021) move the level, not the cutoff. The interval at
+step t is the split conformal interval of 4.3 at the level α_t, over the n absolute errors of a
+window, and after it the level moves by the step γ:
 
 ```
-q_{t+1} = q_t - γα        if y_t ∈ Ĉ_t(x_t)  (covered)
-q_{t+1} = q_t + γ(1-α)    if y_t ∉ Ĉ_t(x_t)  (not covered)
+Ĉ_t(x_t) = [ŷ_t − q̂_t, ŷ_t + q̂_t],   q̂_t = the ⌈(n+1)(1−α_t)⌉-th smallest score
+err_t    = 1 if y_t ∉ Ĉ_t(x_t), else 0
+α_{t+1}  = α_t + γ(α − err_t),         α_1 = α
 ```
 
-This adapts the quantile online to maintain target coverage.
+Their equation (1) takes the rank ⌈n(1−α_t)⌉, at most one lower; the (n+1) rank is split
+conformal's finite-sample correction of 4.2, which this library takes, and the argument below
+holds for both. A miss lowers α_t, which can widen the next interval, and a hit raises it, which
+can narrow it: q̂_t is an order statistic, so a step of α_t can leave it where it is. When the
+rank exceeds n, which includes every α_t ≤ 0, q̂_t = +∞ and the step cannot be a miss; when
+α_t ≥ 1, q̂_t = −∞, the quantile at a level of 0 or below, so the interval is empty and the step
+is a miss. So α_t stays within [−γ, 1 + γ] (their Lemma 4.1), and
+summing the updates gives, for any sequence of data (their Proposition 4.1):
 
-**Reference**: Gibbs, I. & Candès, E.J. (2021). Adaptive conformal inference under distribution shift. *NeurIPS*.
+```
+| (1/T) Σ_t err_t − α |  =  |α_{T+1} − α_1| / (γT)  ≤  (max(α, 1 − α) + γ) / (γT)
+```
+
+The guarantee is on the long-run share of misses, not on any single interval. α_t has no units,
+so the same errors in other units give the same intervals in those units, in exact arithmetic.
+In float64 that holds exactly for units that differ by a power of two; in others, a value that
+rounding puts on a bound in one unit can fall outside it in another.
+
+Before 2.6.0 `AdaptiveConformalPredictor` added γ(err_t − α) to the cutoff itself, in the units
+of y, and its coverage after a shift depended on those units (issue #55).
+
+**Reference**: Gibbs, I. & Candès, E.J. (2021). Adaptive conformal inference under distribution
+shift. *NeurIPS* 34. arXiv:2106.00170.
 
 ---
 

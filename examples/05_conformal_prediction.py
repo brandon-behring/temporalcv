@@ -296,8 +296,10 @@ def demonstrate_conformal_prediction():
     static_intervals = conformal_static.predict_interval(preds_shift[cal_size:])
     static_quality = evaluate_interval_quality(static_intervals, actuals_shift[cal_size:])
 
-    # Adaptive conformal (adjusts to shift)
-    adaptive = AdaptiveConformalPredictor(alpha=0.10, gamma=0.05)
+    # Adaptive conformal (adjusts to shift), at the paper's step gamma=0.005, the default.
+    # A larger step follows the shift faster, but with 75 calibration errors a few misses
+    # in a row then make an interval unbounded, and the mean width infinite.
+    adaptive = AdaptiveConformalPredictor(alpha=0.10)
     adaptive.initialize(preds_shift[:cal_size], actuals_shift[:cal_size])
 
     # Online updates

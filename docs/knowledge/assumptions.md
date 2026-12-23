@@ -73,8 +73,10 @@ These assumptions apply across all modules:
 
 | Assumption | Required For | Violation Consequence | Validation |
 |------------|--------------|----------------------|------------|
-| Gradual shift | Adaptation can track | Lag in coverage | Monitor coverage rate |
-| γ well-tuned | Convergence | Oscillation or slow adaptation | Grid search |
+| None, for the long-run miss rate | Within (max(α, 1−α) + γ)/(γT) of α over T steps | — (it holds for any sequence) | `alpha_history` |
+| Gradual shift | Coverage soon after a change | Coverage lags the change: 0.774 in the 100 steps after a ninefold rise in variance at γ = 0.005, and 0.889 at γ = 0.05, where 26.7% of those intervals are unbounded | Monitor coverage rate |
+| γ suited to the pace of change | Stable and responsive intervals | Too small: slow to follow; too large: intervals that vary and are often unbounded | Compare γ on past data |
+| Window ≥ ⌈(1−α)/α⌉ errors | A finite first interval | Interval is (−∞, ∞), with a UserWarning | Warning from `initialize` |
 
 ---
 

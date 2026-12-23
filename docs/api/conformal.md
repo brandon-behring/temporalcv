@@ -29,7 +29,7 @@ graph TD
 | Method | Best For | Tradeoff |
 |--------|----------|----------|
 | `SplitConformalPredictor` | Stationary data | Tighter intervals, coverage guarantee |
-| `AdaptiveConformalPredictor` | Regime shifts, drift | Adapts to changes, no finite-sample guarantee |
+| `AdaptiveConformalPredictor` | Regime shifts, drift | Adapts to changes; its long-run miss rate approaches α whatever the data, but no single interval has a guarantee, and some can be unbounded |
 | `BootstrapUncertainty` | Skewed or biased errors | Same guarantee as split conformal; finite bounds need `2 / alpha - 1` residuals |
 
 ### Common Mistakes
@@ -115,8 +115,8 @@ n < (1−α)/α (n < 19 at α = 0.05), no finite cutoff gives the guarantee.
 
 **Changed in 2.5.0**: the cutoff was one rank higher (19, 91 and 39 in the three
 cases above), and the largest residual when the rank exceeded n, which covers
-n/(n+1), for example 90.9% at n = 10 for a 95% target. `AdaptiveConformalPredictor`
-and `BellmanConformalPredictor` still start from the old cutoff.
+n/(n+1), for example 90.9% at n = 10 for a 95% target. `BellmanConformalPredictor` still
+starts from the old cutoff; `AdaptiveConformalPredictor` starts from this one from 2.6.0.
 
 #### Methods
 
@@ -168,14 +168,17 @@ print(f"Mean width: {intervals.mean_width:.4f}")
 
 ### `AdaptiveConformalPredictor`
 
-Adaptive Conformal Inference for time series with distribution shift.
+Adaptive conformal inference (Gibbs & Candès 2021) for a stream of forecasts under
+distribution shift.
 
 ```python
 class AdaptiveConformalPredictor:
     def __init__(
         self,
         alpha: float = 0.05,
-        gamma: float = 0.1,
+        gamma: float = 0.005,
+        *,
+        window: int | Literal["all"] | None = None,
     )
 ```
 
@@ -183,45 +186,115 @@ class AdaptiveConformalPredictor:
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `alpha` | `float` | `0.05` | Target miscoverage rate |
-| `gamma` | `float` | `0.1` | Adaptation rate (higher = faster) |
+| `alpha` | `float` | `0.05` | Target miscoverage rate, in (0, 1) |
+| `gamma` | `float` | `0.005` | Step of the working level α_t, in (0, 1); 0.005 is the step of the paper's experiments. γ · min(α, 1 − α) must be at least 2⁻⁵⁰, or a step could round away |
+| `window` | `int`, `"all"` or `None` | `None` | How many of the latest absolute errors the quantile is taken over: `None`, as many as `initialize` was given; an int from 1 to `sys.maxsize`, that many; `"all"`, every error so far |
+
+`alpha` and `gamma` must be real numbers, and are kept as Python floats: a boolean, an array, a
+string, a `Decimal` or a duration raises `TypeError`; a value outside (0, 1), NaN, or a `gamma`
+too small for `alpha` raises `ValueError`, as does any other `window`.
+
+Each interval is the prediction ± the k-th smallest of the n absolute errors in the window,
+k = ⌈(n+1)(1−α_t)⌉, the cutoff of `SplitConformalPredictor`; the first interval is split
+conformal's. Gibbs and Candès's equation (1) takes ⌈n(1−α_t)⌉, at most one rank lower: the
+(n+1) rank is split conformal's finite-sample correction, which this library takes, and their
+guarantee holds for both. After each step the level moves by their equation (2):
+
+α_{t+1} = α_t + γ (α − err_t),  err_t = 1 if the actual value lies outside the interval
+`predict_interval` returns for the step's prediction, its bounds included in the interval; else 0.
+
+- When k > n, which includes every α_t ≤ 0, the interval is unbounded, (−inf, inf), and the
+  step cannot be a miss. k > n where α_t < 1/(n + 1).
+- When α_t ≥ 1 the interval is empty: `predict_interval` returns `(inf, -inf)`, whose lower bound
+  is above its upper, so that no value lies in it, and `update` counts the step as a miss. The
+  half-width there is `-inf`, the paper's quantile at a level of 0 or below. An interval of width
+  0 at α_t < 1, where the k-th smallest error is 0, is not empty: it holds the prediction.
+- α_t stays within [−γ, 1 + γ], and over T steps the share of misses is within
+  (max(α, 1 − α) + γ)/(γT) of α, whatever the data (Gibbs & Candès 2021, Lemma 4.1 and
+  Proposition 4.1).
+- α_t has no units: the same series in units that differ by a power of two gives the same path,
+  exactly, with the intervals in those units. In other units the errors and the bounds round
+  differently, and a value on a bound in one unit can fall outside it in another, where the paths
+  part: with nine errors of 0.1 and α = 0.1, 0.8 misses the interval around 0.7, whose upper bound
+  is 0.7999999999999999, while 8.0 lies on the bound of the interval around 7.0, 8.0.
+
+A larger γ follows a change faster, with intervals that vary more and are more often unbounded:
+from α_t = α = 0.1 with 200 errors in the window, 22 misses in a row make the interval unbounded
+at γ = 0.005, 6 at γ = 0.02 and 3 at γ = 0.05. On the design of the audit's comparison S16 (200
+calibration errors, then a variance that rises ninefold at step 500, α = 0.1, 300 paths),
+coverage in the 100 steps after the shift is 0.774 at γ = 0.005 and 0.889 at γ = 0.05, where
+26.7% of those intervals are unbounded, against none at γ = 0.005. Every path recovers, to 43
+of 50 steps covered, in 80.0 and 50.4 steps on average, and no path differs between units of
+0.01, 1 and 100 (`docs/audits/evidence_2.6.0/aci/`).
+
+The paths agree bit for bit with R's `conformalForecast::acp(symmetric = TRUE)` (0.2.1) on eight
+runs: `rolling = TRUE` with `ncal` for an int window or `None`, `rolling = FALSE` for `"all"`.
+They differ only where α_t ≥ 1, where `acp` gives the interval of the smallest error and counts
+a miss all the same; one run reaches α_t ≥ 1 where the error is 0, the window's smallest
+(`tests/cross_validation/test_aci_vs_r_conformalforecast.py`). No run comes near a tie in the
+rank of its quantile, where R's rounding can take the next rank and the paths can part.
+
+**Changed in 2.6.0** ([#55](https://github.com/brandon-behring/temporalcv/issues/55)): `gamma`
+was a step of the cutoff itself, in the units of y, with the default 0.1, so that the coverage
+after a shift depended on those units: 0.895, 0.678 and 0.433 in the 100 steps after S16's shift,
+at units of 0.01, 1 and 100. The first cutoff was #76's: one rank higher than split conformal's
+where its rank k is below n, the same at k = n, and the largest error where k > n, where it is
+now unbounded, with a warning. So a first interval that was finite can be unbounded after the
+upgrade: with fewer than (1 − α)/α errors in the window. The empty interval was
+`(prediction, prediction)`, which holds the prediction.
 
 **Attributes**:
-- `quantile_history`: List of adaptive quantiles
-- `current_quantile`: Current quantile
+- `alpha_history`: α_t before each step, one after `initialize` and one more per `update`
+- `quantile_history`: the half-width before each step, in the same order (`inf` where the
+  interval is unbounded, `-inf` where it is empty); a record only, which the predictor does not
+  read
+- `current_alpha`, `current_quantile`: those of the next interval, or `None` before `initialize`
 
 #### Methods
 
 ##### `initialize(initial_predictions, initial_actuals)`
 
-Initialize with calibration data.
+Set α_t to α and fill the window with the absolute errors: with an int `window` smaller than
+their number, the last `window` of them; later errors join it up to that number. Warns when the
+first interval is unbounded, which happens with fewer than (1 − α)/α errors in the window.
+Raises `ValueError` for arrays that are empty, of different lengths or not one-dimensional, for
+NaN and infinities, and for an error `actual - prediction` that overflows; `TypeError` for
+complex numbers, durations and dates. A call that raises, or whose warning is made an error,
+leaves the predictor as it was.
 
 ##### `update(prediction, actual)`
 
-Update quantile based on coverage feedback.
+Count the step's miss, on the interval `predict_interval(prediction)` returns, move α_t, and add
+the absolute error to the window, taking out the oldest when the window is full. Each is one
+finite real number, or an array that holds one; values are converted to float64 first, so
+integers beyond 2⁵³ lose their last digits. A call that raises leaves the predictor as it was.
+Each update costs O(log n) comparisons and a move of up to n references, n the size of the
+window.
 
 ```python
-def update(self, prediction: float, actual: float) -> float
+def update(self, prediction: float | ArrayLike, actual: float | ArrayLike) -> float
 ```
 
-**Returns**: Updated quantile
+**Returns**: The half-width of the next interval: `inf` where it is unbounded, `-inf` where it
+is empty
 
 ##### `predict_interval(prediction)`
 
 Construct interval for single prediction.
 
 ```python
-def predict_interval(self, prediction: float) -> Tuple[float, float]
+def predict_interval(self, prediction: float | ArrayLike) -> Tuple[float, float]
 ```
 
-**Returns**: `(lower, upper)` tuple
+**Returns**: `(lower, upper)`: `(-inf, inf)` when the interval is unbounded, `(inf, -inf)` when
+it is empty
 
 **Example**:
 
 ```python
 from temporalcv import AdaptiveConformalPredictor
 
-adaptive = AdaptiveConformalPredictor(alpha=0.10, gamma=0.05)
+adaptive = AdaptiveConformalPredictor(alpha=0.10)  # gamma=0.005, the paper's step
 adaptive.initialize(cal_preds, cal_actuals)
 
 for pred, actual in zip(test_preds, test_actuals):

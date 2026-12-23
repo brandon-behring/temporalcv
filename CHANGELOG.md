@@ -288,6 +288,74 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Fixed
 
+- **`AdaptiveConformalPredictor` moves its level, as Gibbs and Candès do, and its coverage no longer depends on the units of y** ([#55](https://github.com/brandon-behring/temporalcv/issues/55)).
+  Each interval is now the prediction ± the ⌈(n+1)(1−α_t)⌉-th smallest of the latest n absolute
+  errors, the cutoff of `SplitConformalPredictor`, and the level moves after each step by their
+  equation 2, `α_{t+1} = α_t + γ(α − err_t)`. Their equation 1 takes the rank ⌈n(1−α_t)⌉, at
+  most one lower; the (n+1) rank is split conformal's finite-sample correction, which this library
+  takes. Release 2.5.0 added `γ(err_t − α)` to the cutoff itself, in the units of y. On the design
+  of the audit's comparison S16 (200 calibration errors N(0, 1), then 1,000 steps whose variance
+  rises ninefold at step 500; α = 0.1; 300 paths), coverage in the 100 steps after the shift was
+  0.895, 0.678 and 0.433 with the errors in units of 0.01, 1 and 100, and 0.900, 0.892 and 0.467
+  in the last 200 steps; in units of 100 no path recovered. It is now 0.774 at every unit with the
+  default step, and 0.889 with `gamma=0.05`, where 26.7% of those intervals are unbounded (none
+  with the default); 0.917 and 0.901 in the last 200 steps. No path differs between the units.
+  The script and both outputs are in `docs/audits/evidence_2.6.0/aci/`.
+  - **`gamma` is now the step of α_t, with the default 0.005**, the step of the paper's
+    experiments. It was a step of the cutoff, in the units of y, with the default 0.1, so a value
+    chosen for 2.5.0 has no counterpart. A larger step follows a change faster, with intervals that
+    vary more and are more often unbounded: from α_t = α = 0.1 with 200 errors in the window, 3
+    misses in a row make the interval unbounded at `gamma=0.05`, and 22 at the default.
+  - When the rank exceeds the number of errors, which includes every α_t ≤ 0, the interval is
+    unbounded, `(-inf, inf)`, and the step cannot be a miss. When α_t ≥ 1 the interval is empty:
+    `(inf, -inf)`, whose lower bound is above its upper, so that no value lies in it, and the step
+    counts as a miss; `quantile_history` records `-inf`. A step is a miss when the actual value
+    lies outside the interval `predict_interval` returns, its bounds included, so a value on a
+    bound is a hit even where its error, rounded, exceeds the half-width. Over T steps the share of
+    misses is within `(max(α, 1 − α) + γ)/(γT)` of α, whatever the data (their Proposition 4.1).
+    Property tests check that bound with the misses counted on the intervals returned, that
+    `update` counts the same misses, that α_t stays within `[−γ, 1 + γ]`, that a power of two
+    scales the intervals and nothing else, and that a constant added to the stream moves the
+    intervals by it.
+  - The same series in units that differ by a power of two gives the same path, exactly. In other
+    units the errors and the bounds round differently, so a value on a bound in one unit can fall
+    outside it in another, and the paths part there.
+  - New keyword-only `window`: how many of the latest absolute errors the quantile is taken over.
+    `None`, the default, keeps as many as `initialize` was given, as MAPIE and the paper's
+    experiments do; an int from 1 to `sys.maxsize` keeps that many; `"all"` keeps every error, as
+    conformalForecast does by default.
+  - The paths agree bit for bit with R's `conformalForecast::acp(symmetric = TRUE)` 0.2.1 on eight
+    runs, among them rolling and expanding windows, unbounded steps, errors equal to the cutoff,
+    and steps at α_t ≥ 1 where the error is 0, the window's smallest. They differ only where
+    α_t ≥ 1, where `acp` gives the interval of the smallest error and counts a miss all the same
+    (`tests/cross_validation/test_aci_vs_r_conformalforecast.py`). No run comes near a tie in the
+    rank of its quantile, where R's rounding can take the next rank and the paths can part.
+  - The first interval is split conformal's. Release 2.5.0 took the cutoff of #76: one rank higher
+    where split conformal's rank k is below n (the 91st smallest of 99 errors at α = 0.1, where
+    split conformal takes the 90th), the same at k = n, and the largest error where k > n, where
+    the interval is now unbounded, with a warning. So a first interval that was finite can be
+    unbounded after the upgrade: with fewer than (1 − α)/α errors in the window.
+  - New attributes `alpha_history` and `current_alpha`; `quantile_history` holds the half-widths,
+    `inf` and `-inf` included, as a record: the predictor no longer reads it. `alpha` and `gamma`
+    must be real numbers, kept as Python floats: a boolean, an array, a string, a `Decimal` or a
+    duration raises `TypeError`, and a `gamma` with `gamma * min(alpha, 1 - alpha)` below 2⁻⁵⁰, a
+    step that could round away, raises `ValueError`, as does a `window` above `sys.maxsize`.
+    `initialize` warns when the first interval is unbounded. It rejects NaN, infinities, complex
+    numbers, arrays of different lengths, one of length 1 included, which release 2.5.0
+    broadcast, and errors that overflow. `update` and `predict_interval` take one finite number,
+    or an array that holds one. A call that raises, or a warning of `initialize` made an error,
+    leaves the predictor as it was.
+  - Each update inserts the new error into a sorted list of the window's errors and takes out the
+    oldest: O(log n) comparisons and a move of up to n references, n the size of the window.
+  - Examples 05 and 15, notebook 11 and the docs use the new meaning. Example 15 takes
+    `gamma=0.02` to follow its 30-day crash; the others take the default. Example 15 printed that
+    coverage was maintained in every regime, whatever it was; it now names the regimes outside
+    80–95%, and counts unbounded and empty intervals apart from its widths. Where it printed that
+    the quantile grows during crashes and shrinks in calm, it prints each regime's median (0.0385
+    calm, 0.1978 crash, 0.1315 recovery). Notebook 11 read the
+    private `_current_quantile`, which is gone, and its shift fell inside the calibration; it now
+    falls after 98 updates, and the notebook reports the coverage before and after it.
+
 - **`pt_test` with `move_threshold` (three classes) is the test of Pesaran and Timmermann (1992,
   section 2)** ([#125](https://github.com/brandon-behring/temporalcv/issues/125); audit of
   2026-12-08, 04 STAT-02). Release 2.5.0 divided by an ad hoc variance, `5 P*(1 - P*) / n`: on

@@ -361,14 +361,15 @@ result = gate_signal_verification(model, X, y, method="permutation", n_shuffles=
 
 **Problem**: Walk-forward calibration refits at each step.
 
-**Solution**: Use adaptive conformal with larger adaptation window:
+**Solution**: Use adaptive conformal, which calibrates once and then updates in one step per
+new observation, without a refit:
 ```python
 from temporalcv.conformal import AdaptiveConformalPredictor
 
-# Initialize with larger window (fewer parameter updates)
 predictor = AdaptiveConformalPredictor(
     alpha=0.10,  # 90% intervals
-    gamma=0.01   # Slower adaptation = more stable (vs default 0.05)
+    gamma=0.005,  # the default, the paper's step; a larger one follows changes faster
+    window=500,  # the latest 500 absolute errors; each step inserts one into them, sorted
 )
 
 # Initialize with calibration set
