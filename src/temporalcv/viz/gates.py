@@ -8,15 +8,15 @@ Examples
 --------
 >>> import numpy as np
 >>> from sklearn.linear_model import LinearRegression
->>> from temporalcv.gates import gate_signal_verification
+>>> from temporalcv.gates import predictive_signal_test
 >>> from temporalcv.viz import GateResultDisplay
 >>>
 >>> rng = np.random.default_rng(0)
 >>> X = rng.standard_normal((60, 3))
 >>> y = rng.standard_normal(60)
->>> result = gate_signal_verification(
+>>> result = predictive_signal_test(
 ...     LinearRegression(), X, y, method="effect_size", n_shuffles=5, random_state=0
-... )
+... ).to_gate()
 >>> display = GateResultDisplay.from_gate(result)
 >>> _ = display.plot()
 """
@@ -65,22 +65,22 @@ class GateResultDisplay(BaseDisplay):
 
     See Also
     --------
-    temporalcv.gates.gate_signal_verification : Signal verification gate.
+    temporalcv.gates.predictive_signal_test : The shuffled-target signal test.
     temporalcv.gates.gate_suspicious_improvement : Improvement gate.
 
     Examples
     --------
     >>> import numpy as np
     >>> from sklearn.linear_model import LinearRegression
-    >>> from temporalcv.gates import gate_signal_verification
+    >>> from temporalcv.gates import predictive_signal_test
     >>> from temporalcv.viz import GateResultDisplay
     >>>
     >>> rng = np.random.default_rng(0)
     >>> X = rng.standard_normal((60, 3))
     >>> y = rng.standard_normal(60)
-    >>> result = gate_signal_verification(
+    >>> result = predictive_signal_test(
     ...     LinearRegression(), X, y, method="effect_size", n_shuffles=5, random_state=0
-    ... )
+    ... ).to_gate()
     >>> display = GateResultDisplay.from_gate(result)
     >>> _ = display.plot()
     """
@@ -106,7 +106,7 @@ class GateResultDisplay(BaseDisplay):
         Parameters
         ----------
         gate_result : GateResult
-            Result from a gate function (e.g., gate_signal_verification).
+            Result from a gate function (e.g., gate_suspicious_improvement).
 
         Returns
         -------
@@ -117,13 +117,13 @@ class GateResultDisplay(BaseDisplay):
         --------
         >>> import numpy as np
         >>> from sklearn.linear_model import LinearRegression
-        >>> from temporalcv.gates import gate_signal_verification
+        >>> from temporalcv.gates import predictive_signal_test
         >>> rng = np.random.default_rng(0)
         >>> X = rng.standard_normal((60, 3))
         >>> y = rng.standard_normal(60)
-        >>> result = gate_signal_verification(
+        >>> result = predictive_signal_test(
         ...     LinearRegression(), X, y, method="effect_size", n_shuffles=5, random_state=0
-        ... )
+        ... ).to_gate()
         >>> display = GateResultDisplay.from_gate(result)
         """
         # Extract status string from enum
@@ -261,8 +261,8 @@ class GateComparisonDisplay(BaseDisplay):
     >>> from sklearn.linear_model import LinearRegression
     >>> from temporalcv.gates import (
     ...     run_gates,
-    ...     gate_signal_verification,
     ...     gate_suspicious_improvement,
+    ...     predictive_signal_test,
     ... )
     >>> from temporalcv.viz import GateComparisonDisplay
     >>>
@@ -270,9 +270,9 @@ class GateComparisonDisplay(BaseDisplay):
     >>> X = rng.standard_normal((60, 3))
     >>> y = rng.standard_normal(60)
     >>> gates = [
-    ...     gate_signal_verification(
+    ...     predictive_signal_test(
     ...         LinearRegression(), X, y, method="effect_size", n_shuffles=5, random_state=0
-    ...     ),
+    ...     ).to_gate(),
     ...     gate_suspicious_improvement(model_metric=0.12, baseline_metric=0.20, actuals=y),
     ... ]
     >>> report = run_gates(gates)

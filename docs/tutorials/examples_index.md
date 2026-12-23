@@ -24,7 +24,7 @@ Foundational examples that introduce temporalcv's key features.
 
 The minimal example to get started with temporalcv. Demonstrates:
 - Basic `WalkForwardCV` usage with gap enforcement
-- Running validation gates (`gate_signal_verification`, `gate_suspicious_improvement`)
+- Running validation gates (`predictive_signal_test`, `gate_suspicious_improvement`)
 - Interpreting HALT/WARN/PASS results
 
 **When to use**: Your first introduction to the library.
@@ -35,10 +35,10 @@ The minimal example to get started with temporalcv. Demonstrates:
 **File**: [`examples/01_leakage_detection.py`](../../examples/01_leakage_detection.py)
 
 What the shuffled target test can and cannot tell you. Demonstrates:
-- The test HALTs on honest lags and on a leaked feature alike
+- The test finds signal in honest lags and in a leaked feature alike
 - The comparison with persistence separates the two
 
-**Key insight**: A HALT from the signal gate means that the model has signal, not that it leaks.
+**Key insight**: Signal from the shuffled target test means that the model learned something, not that it leaks.
 
 ---
 
@@ -236,7 +236,7 @@ df['ma_20'] = df['price'].rolling(20).mean()
 df['ma_20'] = df['price'].shift(1).rolling(20).mean()
 ```
 
-**How to catch it**: compare with persistence (`gate_suspicious_improvement()`), and leave the rolling feature out. `gate_signal_verification()` HALTs on honest features too.
+**How to catch it**: compare with persistence (`gate_suspicious_improvement()`), and leave the rolling feature out. `predictive_signal_test()` finds signal in honest features too.
 
 ---
 

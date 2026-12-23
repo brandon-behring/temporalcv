@@ -111,7 +111,7 @@ Installation
 
    model_cards/README
    model_cards/walk_forward_cv
-   model_cards/gate_signal_verification
+   model_cards/predictive_signal_test
 
 .. toctree::
    :maxdepth: 1

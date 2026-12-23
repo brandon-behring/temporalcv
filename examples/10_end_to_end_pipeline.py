@@ -40,8 +40,8 @@ from sklearn.preprocessing import StandardScaler
 from temporalcv import WalkForwardCV
 from temporalcv.conformal import SplitConformalPredictor
 from temporalcv.gates import (
-    gate_signal_verification,
     gate_temporal_boundary,
+    predictive_signal_test,
     run_gates,
 )
 from temporalcv.statistical_tests import dm_test
@@ -281,20 +281,21 @@ gate1 = gate_temporal_boundary(
 gate_results.append(gate1)
 print(f"  Temporal Boundary: {gate1.status.value} - {gate1.message}")
 
-# Signal verification: does a simple model find any signal in the features?
-# HALT means yes. It is expected of useful features, so it stays out of the report.
+# Signal: does a simple model find any signal in the features? PASS means yes, as
+# expected of useful features; WARN means a linear model finds nothing in them.
 from sklearn.linear_model import LinearRegression
 
 simple_model = LinearRegression()
 
-gate2 = gate_signal_verification(
-    model=simple_model,
-    X=X_train,
-    y=y_train,
+gate2 = predictive_signal_test(
+    simple_model,
+    X_train,
+    y_train,
     n_shuffles=20,  # Reduced for speed
     random_state=42,
-)
-print(f"  Signal Verification: {gate2.status.value} - {gate2.message}")
+).to_gate()
+gate_results.append(gate2)
+print(f"  Predictive Signal: {gate2.status.value} - {gate2.message}")
 
 # Aggregate gate report
 report = run_gates(gate_results)
@@ -585,7 +586,7 @@ print(
 
 2. VALIDATION GATES
    - Stop when gate_temporal_boundary or gate_suspicious_improvement HALTs
-   - A HALT from gate_signal_verification means signal, not leakage
+   - predictive_signal_test finds signal in a model that works; signal is not leakage
 
 3. CROSS-VALIDATION
    - Use WalkForwardCV for temporal order

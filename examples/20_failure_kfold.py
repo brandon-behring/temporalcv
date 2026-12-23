@@ -22,13 +22,13 @@ the single most common validation mistake. It causes massive data leakage:
 This example demonstrates:
 1. How KFold leaks future information
 2. How WalkForwardCV prevents this
-3. What gate_signal_verification() can and cannot say about it
+3. What predictive_signal_test() can and cannot say about it
 
 Key Concepts
 ------------
 - KFold leakage: Training on future, testing on past
 - WalkForwardCV: Always train on past, test on future
-- gate_signal_verification: Tests whether the model has signal
+- predictive_signal_test: Tests whether the model has signal
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ from sklearn.model_selection import KFold, cross_val_score
 
 # temporalcv imports
 from temporalcv import WalkForwardCV
-from temporalcv.gates import gate_signal_verification
+from temporalcv.gates import predictive_signal_test
 from temporalcv.viz import apply_tufte_style
 
 # =============================================================================
@@ -251,40 +251,41 @@ print(
 print("   This 'improvement' is FAKE — it's due to leakage, not model quality.")
 
 # =============================================================================
-# PART 6: What gate_signal_verification Says
+# PART 6: What predictive_signal_test Says
 # =============================================================================
 
 print("\n" + "=" * 70)
-print("PART 6: WHAT gate_signal_verification SAYS")
+print("PART 6: WHAT predictive_signal_test SAYS")
 print("=" * 70)
 
 print(
     """
-gate_signal_verification() asks whether the model has signal: does it predict better
+predictive_signal_test() asks whether the model has signal: does it predict better
 than it does on shuffled targets? It runs its own walk-forward splits, so it never
-sees that you used KFold. A HALT here is expected, and does not show the bug.
+sees that you used KFold. Signal here is expected, and does not show the bug.
 The comparison in Part 5 does.
 """
 )
 
-print("\n🔍 Running gate_signal_verification()...")
+print("\n🔍 Running predictive_signal_test()...")
 
-gate_result = gate_signal_verification(
-    model=Ridge(),  # Use simpler model for faster permutation
-    X=X,
-    y=y,
+found = predictive_signal_test(
+    Ridge(),  # Use simpler model for faster permutation
+    X,
+    y,
     n_shuffles=50,
+    random_state=42,
 )
 
-print("\n📊 Gate Result:")
-print(f"   Status: {gate_result.status}")
-print(f"   Message: {gate_result.message}")
+print("\n📊 Finding:")
+print(f"   Signal: {found.has_signal}")
+print(f"   p-value: {found.pvalue:.4f} (alpha {found.alpha})")
 
-if str(gate_result.status) == "GateStatus.HALT":
-    print("\nHALT: the model has statistically significant signal.")
+if found.has_signal:
+    print("\nThe model has statistically significant signal.")
     print("   With honest lag features this is expected.")
-elif str(gate_result.status) == "GateStatus.PASS":
-    print("\nPASS: no detectable signal. Check the features.")
+else:
+    print("\nNo detectable signal. Check the features.")
 
 # =============================================================================
 # PART 7: Why This Matters in Practice

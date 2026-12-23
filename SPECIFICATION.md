@@ -26,10 +26,13 @@ WARN if: 0.10 < improvement <= 0.20
 PASS if: improvement <= 0.10
 ```
 
-### 1.2 Signal Verification Gate (Shuffled Target) [T1/T3]
+### 1.2 Signal Test (Shuffled Target) [T1/T3]
 
-The gate asks whether the model has signal. It returns HALT (signal, expected of a model that works)
-or PASS (no detectable signal), never WARN or SKIP, and supports two statistical methods:
+`predictive_signal_test` asks whether the model has signal, and returns the finding as `has_signal`.
+`to_gate()` turns it into a gate that is PASS with signal (expected of a model that works) and WARN
+without. `to_gate(on_signal="halt")` gives HALT with signal and PASS without, the gate of
+`gate_signal_verification`, which is deprecated since 2.6.0 and removed in 3.0.0. The test supports
+two statistical methods:
 
 #### Method: `"permutation"` (default, recommended) [T1]
 
@@ -40,22 +43,22 @@ or PASS (no detectable signal), never WARN or SKIP, and supports two statistical
 | `n_shuffles` | 100 (default) | Min p-value of 0.0099, sufficient for α=0.05 |
 | `strict` | False | If True, uses n_shuffles=199 for p-value resolution of 0.005 |
 
-**Interpretation**: If model beats shuffled targets at p < α, the model has detected signal. Signal may be a legitimate temporal pattern OR data leakage — HALT means investigate, not "leakage confirmed".
+**Interpretation**: If model beats shuffled targets at p < α, the model has detected signal. Signal may be a legitimate temporal pattern OR data leakage — signal means investigate, not "leakage confirmed".
 
 **Formula** (per Phipson & Smyth 2010):
 ```
 p-value = (1 + count(shuffled_mae <= model_mae)) / (1 + n_shuffles)
-HALT if: p-value < alpha
+signal if: p-value < alpha
 ```
 
-The smallest p-value is 1 / (1 + n_shuffles), so a HALT at α=0.05 needs n_shuffles ≥ 20. With fewer, the gate warns.
+The smallest p-value is 1 / (1 + n_shuffles), so signal at α=0.05 needs n_shuffles ≥ 20. With fewer, the test warns.
 
 #### Method: `"effect_size"` (fast, heuristic) [T3]
 
 | Parameter | Value | Justification |
 |-----------|-------|---------------|
 | `method` | "effect_size" | Compare improvement ratio to threshold |
-| `threshold` | 0.05 (5%) | Maximum acceptable improvement over shuffled |
+| `threshold` | 0.05 (5%) | Improvement over shuffled above which the model has signal |
 | `n_shuffles` | 5 (default) | Balance between accuracy and runtime |
 
 **Interpretation**: If model improves by more than threshold over shuffled, the model has signal — investigate whether legitimate or leakage.
@@ -63,7 +66,7 @@ The smallest p-value is 1 / (1 + n_shuffles), so a HALT at α=0.05 needs n_shuff
 **Formula**:
 ```
 improvement_ratio = 1 - (model_mae / mean_shuffled_mae)
-HALT if: improvement_ratio > threshold
+signal if: improvement_ratio > threshold
 ```
 
 **Method Selection Guide**:
@@ -693,7 +696,7 @@ ceil(min(3 sqrt(n), n/3)). It needs at least 9 errors, all finite. The evidence 
 
 | Gate | CI Support | Rationale |
 |------|------------|-----------|
-| `gate_signal_verification` | ✓ | Resamples (X, y) blocks, refits model |
+| `predictive_signal_test`, and the deprecated `gate_signal_verification` | ✓ | Resamples (X, y) blocks, refits model |
 | `gate_synthetic_ar1` | ✓ | Resamples synthetic series |
 | `gate_suspicious_improvement` | ✗ | Takes pre-computed metrics only |
 | `gate_temporal_boundary` | ✗ | Structural check, no metric |
@@ -766,6 +769,7 @@ Each change adds a row to the Amendment History below.
 | 2026-12-21 | Header, Amendment Process | The amendment process is stated in this document | The header pointed at `AI_CONTEXT.md`, a file removed from the repository; its five requirements are restored here unchanged |
 | 2026-12-22 | 6.1, 6.2, 9.1, 9.2 | n^(1/3) is the optimal order, its constant 1 a convention [T3]; `"politis_white"` added; 6.1 and 6.2 name the parameters the code has | The rule was tagged [T1] optimal and credited to Politis & Romano (1994); its interval covered 62% at φ = 0.9 in the 2026-12-08 audit (STAT-21, LIT-06), and 57% in the check of #135 |
 | 2026-12-23 | 3.5, 5.2 | 3-class PT: the statistic of Pesaran & Timmermann (1992, section 2) replaces the ad hoc variance, [T3] to [T1], with its variance under independence by default and at the observed shares (the paper's Table 2) as `variance_method="observed"`. A zero variance gives a `nan` statistic, with a p-value of 1 where a class never changes and of `nan` where both series change class (only at the observed shares). With 2 classes or 3, and either variance, the test warns where the number of correct forecasts has a permutation standard deviation below one of its steps (2 periods where the series use two classes between them, else 1). The 2-class mode leaves out zero predictions as it leaves out zero actuals, with a warning, and its minimum of 30 counts the periods that remain; the table's enforced minimum is 30, as the code has it | The ad hoc variance gave s_n² = 59.0 where Table 2 prints 285.6, and rejected in at most 0.03% of samples at a nominal 5%; five non-zero actual values passed a minimum of 30 (2026-12-08 audit, STAT-02, STAT-24; #125). A zero prediction counted as wrong in p_hat but as "not up" in p_star, and with 10% zero predictions the 2-class size at 5% was 0.001 (#196). At the observed shares the 3-class size reached 0.205 at n = 30 with opposed class shares, and informative tables had no finite statistic. The default is `sqrt(n/(n - 1))` times the number of correct forecasts standardized by its exact permutation mean and variance, a normal approximation to the exact conditional test, which is coarse where one class dominates: p = 0.033 against an exact 0.167 on a 30-period table. With two classes that number moves in steps of 2, so a threshold of one period missed `[[2, 0], [11, 17]]` (p = 0.044 against Fisher's 0.179) |
+| 2026-12-23 | 1.2, 9.3 | The signal test is `predictive_signal_test`: it returns `has_signal`, and `to_gate()` a gate that is PASS with signal and WARN without. `gate_signal_verification` warns from 2.6.0 and is removed in 3.0.0; `to_gate(on_signal="halt")` returns its gate. Numbers, defaults and rules are unchanged | A gate that HALTs on every model that works is a trap for `if report.status == "HALT": raise` (2026-12-08 audit, 09 CLAR-02; ADR 0003, decision 6; #166). The gate's results do not change until it is removed, and the tests run its replacement beside it on every case of the gate's own tests |
 
 ---
 

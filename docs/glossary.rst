@@ -116,10 +116,9 @@ Validation Terms
       See :mod:`temporalcv.gates`.
 
    HALT
-      Gate status that asks for an explanation before proceeding. From
-      ``gate_signal_verification`` it means that the model has signal, which is
-      expected of a model that works. From the other gates it means that a
-      limit was broken.
+      Gate status that asks for an explanation before proceeding: a limit was
+      broken. From ``gate_signal_verification``, deprecated since 2.6.0, it
+      means that the model has signal, which is expected of a model that works.
 
    WARN
       Gate status indicating potential issue. Pipeline may continue but
@@ -127,7 +126,8 @@ Validation Terms
 
    PASS
       Gate status indicating that the check found nothing. From
-      ``gate_signal_verification`` it means that the model has no detectable signal.
+      ``predictive_signal_test(...).to_gate()`` it means that the model has
+      signal; from the deprecated ``gate_signal_verification``, that it has none.
 
    SKIP
       Gate status indicating check was skipped due to insufficient data

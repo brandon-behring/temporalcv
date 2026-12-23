@@ -59,11 +59,13 @@ For a forecast `h` steps ahead, shift by `h`.
 
 ---
 
-## Why gate_signal_verification Does Not Settle It
+## Why predictive_signal_test Does Not Settle It
 
-The gate shuffles the target, refits, and compares. Honest lags predict the real target better than a
-shuffled one, and so do leaked values. Both HALT. The gate shows that there is signal; the comparison
-with persistence, and leaving the features out one at a time, show whether it is plausible.
+The test shuffles the target, refits, and compares. Honest lags predict the real target better than a
+shuffled one, and so do leaked values: both have signal. The test shows that there is signal; the
+comparison with persistence, and leaving the features out one at a time, show whether it is
+plausible. (`gate_signal_verification`, deprecated since 2.6.0, runs the same test and HALTs on
+both.)
 
 ---
 

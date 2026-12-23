@@ -17,9 +17,9 @@ from temporalcv.bagging import create_block_bagger
 from temporalcv.conformal import AdaptiveConformalPredictor
 from temporalcv.gates import (
     GateStatus,
-    gate_signal_verification,
     gate_suspicious_improvement,
     gate_temporal_boundary,
+    predictive_signal_test,
 )
 from temporalcv.persistence import compute_move_conditional_metrics, compute_move_threshold
 from temporalcv.statistical_tests import dm_test, pt_test
@@ -261,14 +261,14 @@ class TestLeakageDetectionPipeline:
 
         # Shuffled target gate
         model = Ridge(alpha=1.0)
-        result = gate_signal_verification(
-            model=model,
-            X=X_leaky,
-            y=y_leaky,
+        result = predictive_signal_test(
+            model,
+            X_leaky,
+            y_leaky,
             n_shuffles=3,
             threshold=0.05,
             random_state=42,
-        )
+        ).to_gate(on_signal="halt")
 
         # Should detect leakage (HALT) or at least warn
         # Note: With perfect leaky features, model beats shuffled easily

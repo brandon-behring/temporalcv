@@ -15,6 +15,11 @@ from temporalcv.gates import (
     run_gates,
 )
 
+# The deprecated gate is tested here until 3.0.0 removes it (#166)
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:gate_signal_verification is deprecated:FutureWarning"
+)
+
 
 class DummyModel:
     """Simple model for benchmarking gates."""

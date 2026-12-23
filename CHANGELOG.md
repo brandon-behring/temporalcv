@@ -331,6 +331,17 @@ For the three tests delegated to arch, the scripts and their outputs are in
   `n_samples // (n_splits + 1)`, the folds of scikit-learn's `TimeSeriesSplit`. `test_size=None`
   gives them now and does not warn; `test_size=1` keeps one-row folds without the warning. The
   documentation's examples pass `test_size`; three of them scored R² on one-row folds.
+- **`gate_signal_verification` warns with `FutureWarning` and will be removed in 3.0.0; use
+  `predictive_signal_test`** ([#166](https://github.com/brandon-behring/temporalcv/issues/166);
+  ADR 0003, decision 6; audit of 2026-12-08, 09 CLAR-02). The gate returns HALT when the model has
+  signal, which every model that works has, so a pipeline that stops on HALT stopped on every
+  working model. The warning names the replacement:
+  `predictive_signal_test(model, X, y).to_gate(on_signal="halt")` returns the same gate, and
+  `.to_gate()` one that passes when the model has signal and warns when it has none. Each call
+  warns once, at the caller's line; the results are those of 2.5.0, and the gate's tests run the
+  replacement beside it and compare the two. The docstrings, examples, notebooks and
+  documentation pages use `predictive_signal_test`, whose model card replaces the gate's.
+  `SPECIFICATION.md` is amended in §1.2 and §9.3.
 
 ### Fixed
 

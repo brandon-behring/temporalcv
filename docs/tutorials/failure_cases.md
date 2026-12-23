@@ -292,7 +292,7 @@ No gate sees which splitter you used, so no gate catches this one.
 
 | Gate | What It Catches | When to Use |
 |------|-----------------|-------------|
-| `gate_signal_verification` | A model that learned nothing (PASS) | First; a HALT is expected of a model that works |
+| `predictive_signal_test` | A model that learned nothing (`to_gate()` WARNs) | First; signal is expected of a model that works |
 | `gate_temporal_boundary` | Insufficient gap | h-step forecasting |
 | `gate_suspicious_improvement` | Improvement over persistence too large to be honest | After every walk-forward run |
 

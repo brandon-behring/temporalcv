@@ -35,9 +35,14 @@ from temporalcv.guardrails import check_suspicious_improvement
 from temporalcv.validators.theoretical import check_against_ar1_bounds
 
 # The calls below are of the rule without ``actuals``, which gives a FutureWarning from 2.6.0
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:gate_suspicious_improvement was called without actuals:FutureWarning"
-)
+pytestmark = [
+    pytest.mark.filterwarnings(
+        "ignore:gate_suspicious_improvement was called without actuals:FutureWarning"
+    ),
+    # The deprecated gate, tested here, is checked against its replacement on every call (#166)
+    pytest.mark.filterwarnings("ignore:gate_signal_verification is deprecated:FutureWarning"),
+    pytest.mark.usefixtures("signal_gate_checked_against_its_replacement"),
+]
 
 NON_FINITE = [float("nan"), float("inf"), float("-inf")]
 
@@ -283,6 +288,7 @@ class TestPermutationTestThatCannotHalt:
         X, y = _ar1(60)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
+            warnings.filterwarnings("ignore", "gate_signal_verification is deprecated")
             result = gate_signal_verification(
                 LinearRegression(), X, y, n_shuffles=n_shuffles, alpha=alpha
             )
@@ -301,6 +307,7 @@ class TestPermutationTestThatCannotHalt:
         X, y = _ar1(60)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
+            warnings.filterwarnings("ignore", "gate_signal_verification is deprecated")
             gate_signal_verification(LinearRegression(), X, y, method="effect_size")
 
     def test_effect_size_mode_ignores_alpha(self) -> None:

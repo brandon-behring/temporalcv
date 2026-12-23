@@ -63,7 +63,7 @@ df['rolling_mean'] = df['target'].rolling(10).mean()
 df['rolling_mean'] = df['target'].shift(1).rolling(10).mean()
 ```
 
-**Prevention**: Compare with persistence (`gate_suspicious_improvement()`). `gate_signal_verification()` HALTs on honest lags too.
+**Prevention**: Compare with persistence (`gate_suspicious_improvement()`). `predictive_signal_test()` finds signal in honest lags too.
 
 ---
 
@@ -225,8 +225,8 @@ Data was already weekly → model misinterpreted
 | `gate_suspicious_improvement()` | 1, 2, 3, 7, when the effect is large | The gain over persistence is above 20% |
 | `gate_synthetic_ar1()` | 9 | The model beats a bound that no model can beat |
 
-Categories 4, 5 and 6 have no gate. `gate_signal_verification()` is not in the table: it HALTs whenever
-the model has signal, with or without a bug.
+Categories 4, 5 and 6 have no gate. `predictive_signal_test()` is not in the table: it finds signal
+whenever the model has some, with or without a bug.
 
 ---
 
@@ -237,14 +237,14 @@ For any new model:
 ```python
 from temporalcv import run_gates
 from temporalcv.gates import (
-    gate_signal_verification,
     gate_suspicious_improvement,
     gate_synthetic_ar1,
     gate_temporal_boundary,
+    predictive_signal_test,
 )
 
-# 1. Is there signal? HALT is expected of a model that works, so read it by itself
-print(gate_signal_verification(model, X, y))
+# 1. Is there signal? Expected of a model that works: PASS, and WARN without
+print(predictive_signal_test(model, X, y).to_gate())
 
 # 2. Is something wrong? Both errors come from the same walk-forward test rows
 report = run_gates([

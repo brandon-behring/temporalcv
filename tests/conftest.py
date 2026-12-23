@@ -13,6 +13,14 @@ import matplotlib
 # Use non-interactive backend for CI (avoids Tcl/Tk issues on Windows)
 matplotlib.use("Agg")
 
+import contextlib
+import inspect
+import json
+import re
+from collections.abc import Callable
+from typing import Any
+from unittest import mock
+
 import numpy as np
 import pytest
 
@@ -327,3 +335,81 @@ def autocorrelated_residuals():
 def heavy_tailed_residuals():
     """Heavy-tailed residuals that should trigger normality warnings."""
     return dgp_heavy_tailed(n=100, df=3.0, random_state=42)
+
+
+# =============================================================================
+# gate_signal_verification against its replacement (ADR 0003, decision 6; #166)
+# =============================================================================
+
+
+def gate_and_its_replacement(*args: Any, **kwargs: Any) -> Any:
+    """
+    Call ``gate_signal_verification``, and its replacement with the same arguments.
+
+    ``predictive_signal_test(model, X, y, ...).to_gate(on_signal="halt")`` must return the
+    gate that ``gate_signal_verification`` returns (ADR 0003, decision 6): the same result,
+    every number included, and the same error when the gate raises. A call without a seed
+    gives both runs one fresh seed, so the two draw the same shuffles and the calling test
+    still draws new ones each time it runs. The gate's own result is returned, so the
+    calling test checks it as before.
+
+    Examples
+    --------
+    >>> from sklearn.linear_model import LinearRegression
+    >>> rng = np.random.default_rng(0)
+    >>> X, y = rng.standard_normal((60, 1)), rng.standard_normal(60)
+    >>> import warnings
+    >>> with warnings.catch_warnings():
+    ...     warnings.simplefilter("ignore")
+    ...     gate = gate_and_its_replacement(LinearRegression(), X, y, 19, random_state=0)
+    >>> gate.status.name
+    'PASS'
+    """
+    from temporalcv.gates import gate_signal_verification, predictive_signal_test
+
+    arguments = inspect.signature(gate_signal_verification).bind(*args, **kwargs).arguments
+    model, X, y = arguments.pop("model"), arguments.pop("X"), arguments.pop("y")
+    seed = np.random.SeedSequence().entropy
+    shared_draws: contextlib.AbstractContextManager[Any] = contextlib.nullcontext()
+    if arguments.get("random_state") is None:
+        shared_draws = mock.patch.object(np.random, "default_rng", _none_seeded_with(seed))
+    with shared_draws:
+        try:
+            gate = gate_signal_verification(*args, **kwargs)
+        except Exception as error:
+            with pytest.raises(type(error), match=re.escape(str(error))):
+                predictive_signal_test(model, X, y, **arguments).to_gate(on_signal="halt")
+            raise
+        same = predictive_signal_test(model, X, y, **arguments).to_gate(on_signal="halt")
+    as_json = json.dumps(gate.to_dict(), sort_keys=True)
+    assert json.dumps(same.to_dict(), sort_keys=True) == as_json, (
+        f"the replacement differs (draws of an unseeded call from seed {seed})"
+    )
+    return gate
+
+
+def _none_seeded_with(seed: int) -> Callable[..., np.random.Generator]:
+    """``np.random.default_rng``, with ``seed`` in place of ``None``; other seeds unchanged."""
+    default_rng = np.random.default_rng
+
+    def generator(random_state: Any = None) -> np.random.Generator:
+        return default_rng(seed if random_state is None else random_state)
+
+    return generator
+
+
+@pytest.fixture
+def signal_gate_checked_against_its_replacement(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Every call of ``gate_signal_verification`` in the test module also runs its replacement.
+
+    The module must import the gate by name; this fixture replaces that name with
+    :func:`gate_and_its_replacement` for the test. Use it with
+    ``pytest.mark.usefixtures("signal_gate_checked_against_its_replacement")``.
+    """
+    module = request.module
+    if not hasattr(module, "gate_signal_verification"):
+        raise RuntimeError(f"{module.__name__} does not import gate_signal_verification by name")
+    monkeypatch.setattr(module, "gate_signal_verification", gate_and_its_replacement)

@@ -39,22 +39,23 @@ persistence = X[:, 0]
 ## Step 2: Does the Model Carry Signal?
 
 ```python
-from temporalcv.gates import gate_signal_verification
+from temporalcv.gates import predictive_signal_test
 
 model = Ridge(alpha=1.0)
 
 # Does the model predict better than it does when the target is shuffled?
-signal = gate_signal_verification(model, X, y, random_state=0)
-print(signal)
-# [HALT] signal_verification: Permutation test: p=0.0099 < α=0.05 (model has signal)
+signal = predictive_signal_test(model, X, y, random_state=0)
+print(signal.to_gate())
+# [PASS] predictive_signal: Signal present (p=0.0099 < α=0.05)
 ```
 
-**HALT is the expected answer here.** It means that the model has signal, and that you should know
-where the signal comes from. It is not a verdict of leakage: useful lags and leaked future values
-both HALT. A PASS means that the model found nothing, so check the features.
+**Signal is the expected answer here.** It means that the model learned something, and that you
+should know where the signal comes from. It is not a verdict of leakage: useful lags and leaked
+future values both have signal. No signal (`signal.has_signal` is `False`, and `to_gate()` WARNs)
+means that the model found nothing, so check the features.
 
 Leave `n_shuffles` at its default of 100. The smallest p-value is `1 / (n_shuffles + 1)`, so with
-fewer than 20 shuffles the gate can never HALT at `alpha=0.05`.
+fewer than 20 shuffles the test can never find signal at `alpha=0.05`.
 
 ---
 

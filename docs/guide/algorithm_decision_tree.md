@@ -283,11 +283,11 @@ Gate returns HALT
 │   │
 │   └─ FIX: The model or its fitting code sees the future
 │
-└─ gate_signal_verification → The model has signal
+└─ predictive_signal_test → The model has signal
     │
     └─ EXPECTED of a model that works
         • It is not a verdict of leakage
-        • A PASS is the result to worry about: nothing was learned
+        • No signal (a WARN from to_gate()) is the result to worry about
 ```
 
 ### HALT Response Protocol

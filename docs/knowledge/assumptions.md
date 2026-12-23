@@ -147,13 +147,13 @@ These assumptions apply across all modules:
 
 ## gates.py
 
-### gate_signal_verification()
+### predictive_signal_test() and the deprecated gate_signal_verification()
 
 | Assumption | Required For | Violation Consequence | Validation |
 |------------|--------------|----------------------|------------|
-| Features relate to the target | Shuffling breaks the relation | PASS: no signal to find | Not applicable |
+| Features relate to the target | Shuffling breaks the relation | No signal to find | Not applicable |
 | Model is fit per call | Fresh fit on shuffled | Stale model state | Provided model |
-| n_shuffles ≥ 20 | p < 0.05 is reachable | Can never HALT | Warns; default is 100 |
+| n_shuffles ≥ 20 | p < 0.05 is reachable | Can never find signal | Warns; default is 100 |
 
 **Interpretation**: If the model beats the shuffled target, it has signal. The signal can be honest or leaked; this gate cannot tell which.
 

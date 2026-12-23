@@ -4,7 +4,8 @@ The shuffled-target signal test as a finding: ``predictive_signal_test``.
 ``gate_signal_verification`` reports signal as HALT, and a report that contains it is
 HALT for every model that works (audit of 2026-12-08, C09 CLAR-02). Release 2.5.0 adds
 the same test as a function that returns the finding, ``has_signal``, and a
-``to_gate()`` under which signal is a pass. The gate itself is unchanged.
+``to_gate()`` under which signal is a pass. The gate itself is unchanged; from 2.6.0 it
+warns that 3.0.0 removes it (ADR 0003, decision 6; #166).
 
 The expected numbers are computed in this file: the folds, the shuffles and the
 p-value are written out by hand from the documented rule, not taken from the gate.
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import warnings
 
 import numpy as np
 import pytest
@@ -24,8 +26,15 @@ from temporalcv import (
     SignalTestResult,
     gate_signal_verification,
     gate_suspicious_improvement,
+    gates,
     predictive_signal_test,
     run_gates,
+)
+
+# The deprecated gate is tested here until 3.0.0 removes it; TestTheGateIsDeprecated
+# records its warning
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:gate_signal_verification is deprecated:FutureWarning"
 )
 
 N_ROWS = 200
@@ -289,6 +298,64 @@ class TestTheGateIsUnchanged:
         assert {"ci_lower", "ci_upper"} <= set(gate.details)
 
 
+class TestTheGateIsDeprecated:
+    """ADR 0003, decision 6: the gate warns until 3.0.0 removes it (#166)."""
+
+    MESSAGE = (
+        "gate_signal_verification is deprecated and will be removed in temporalcv 3.0.0. "
+        'predictive_signal_test(model, X, y).to_gate(on_signal="halt") returns the same '
+        "gate; .to_gate() returns one that passes when the model has signal."
+    )
+
+    def test_each_call_warns_once_naming_the_replacement(
+        self, with_signal: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        X, y = with_signal
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            for _ in range(2):
+                gate_signal_verification(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+
+        deprecations = [w for w in caught if w.category is FutureWarning]
+        assert [str(w.message) for w in deprecations] == [self.MESSAGE, self.MESSAGE]
+        assert [w.filename for w in deprecations] == [__file__, __file__]
+
+    def test_the_replacement_does_not_warn(
+        self, with_signal: tuple[np.ndarray, np.ndarray]
+    ) -> None:
+        X, y = with_signal
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            found = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+            gate = found.to_gate(on_signal="halt")
+
+        assert (gate.name, gate.status) == ("signal_verification", GateStatus.HALT)
+
+    @pytest.mark.parametrize("random_state", [0, None])
+    def test_the_check_on_the_gates_own_cases_fails_when_the_two_differ(
+        self,
+        random_state: int | None,
+        with_signal: tuple[np.ndarray, np.ndarray],
+        monkeypatch: pytest.MonkeyPatch,
+        signal_gate_checked_against_its_replacement: None,
+    ) -> None:
+        """The gate's test files run each call, seeded or not, through a check that can fail."""
+        X, y = with_signal
+        real = gates.predictive_signal_test
+
+        def another_p_value(*args: object, **kwargs: object) -> SignalTestResult:
+            return dataclasses.replace(real(*args, **kwargs), pvalue=0.5)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(gates, "predictive_signal_test", another_p_value)
+
+        with pytest.raises(AssertionError, match="the replacement differs"):
+            gate_signal_verification(
+                LinearRegression(), X, y, n_shuffles=99, random_state=random_state
+            )
+
+
 class TestTheResult:
     def test_it_is_frozen_and_serializable(
         self, with_signal: tuple[np.ndarray, np.ndarray]
@@ -349,4 +416,6 @@ class TestWarningsPointAtTheCaller:
             gate_signal_verification(LinearRegression(), X, y, n_shuffles=5, random_state=0)
 
         assert [w.filename for w in from_test] == [__file__]
-        assert [w.filename for w in from_gate] == [__file__]
+        # The gate warns first that it is deprecated (#166), then as the test does
+        assert [w.category for w in from_gate] == [FutureWarning, UserWarning]
+        assert [w.filename for w in from_gate] == [__file__, __file__]

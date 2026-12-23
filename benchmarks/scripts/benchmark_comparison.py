@@ -106,7 +106,7 @@ def check_leakage_detection() -> BenchmarkResult:
 
     return BenchmarkResult(
         name="Validation Gates",
-        temporalcv_value="gate_signal_verification, gate_suspicious_improvement, gate_synthetic_ar1",
+        temporalcv_value="predictive_signal_test, gate_suspicious_improvement, gate_synthetic_ar1",
         sklearn_value="None (external tools needed)",
         winner="temporalcv",
         notes="temporalcv's unique value proposition",

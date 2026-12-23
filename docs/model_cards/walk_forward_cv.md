@@ -190,5 +190,5 @@ cv = WalkForwardCV(n_splits=5, horizon=4, extra_gap=0, test_size=20)
 ## See Also
 
 - `gate_temporal_boundary`: Verify gap enforcement meets requirements
-- `gate_signal_verification`: Tests whether the model has signal
+- `predictive_signal_test`: Tests whether the model has signal
 - `sklearn.model_selection.TimeSeriesSplit`: sklearn's built-in (fixed `gap`, not tied to a horizon)

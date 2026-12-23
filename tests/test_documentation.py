@@ -79,9 +79,9 @@ def _prose(path: Path) -> str:
 def test_readme_runs_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
     page = _run_page("README.md")
     _assert_shown_output_is_real("README.md", capsys.readouterr().out)
-    # What the README says of its two feature sets
-    assert page["signal_lags"].status == "HALT"
-    assert page["signal_leaky"].status == "HALT"
+    # What the README says of its two feature sets: both have signal, so both signal gates pass
+    assert page["signal_lags"].status == "PASS"
+    assert page["signal_leaky"].status == "PASS"
     assert page["improvement_lags"].status == "PASS"
     assert page["improvement_leaky"].status == "HALT"
 
@@ -89,7 +89,7 @@ def test_readme_runs_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
 def test_quickstart_runs_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
     page = _run_page("docs/quickstart.md")
     _assert_shown_output_is_real("docs/quickstart.md", capsys.readouterr().out)
-    assert page["signal"].status == "HALT"
+    assert page["signal"].has_signal
     assert page["report"].status == "PASS"
     # The baseline is persistence, not a forecast of zero
     assert page["dm"].pvalue > 0.05
@@ -98,8 +98,8 @@ def test_quickstart_runs_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
 def test_leakage_tutorial_runs_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
     page = _run_page("docs/tutorials/leakage_detection.md")
     _assert_shown_output_is_real("docs/tutorials/leakage_detection.md", capsys.readouterr().out)
-    assert page["signal_lags"].status == "HALT"
-    assert page["signal_leaky"].status == "HALT"
+    assert page["signal_lags"].has_signal
+    assert page["signal_leaky"].has_signal
     assert page["improvement_lags"].status == "PASS"
     assert page["improvement_leaky"].status == "HALT"
 

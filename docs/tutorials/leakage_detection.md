@@ -38,20 +38,20 @@ X_leaky = np.column_stack([X_lags, centred])
 
 ---
 
-## Gate 1: Signal Verification (Shuffled Target)
+## Gate 1: Predictive Signal (Shuffled Target)
 
 ```python
-from temporalcv.gates import gate_signal_verification
+from temporalcv.gates import predictive_signal_test
 
-signal_lags = gate_signal_verification(Ridge(), X_lags, y, random_state=0)
-signal_leaky = gate_signal_verification(Ridge(), X_leaky, y, random_state=0)
-print("lags: ", signal_lags)
-print("leaky:", signal_leaky)
+signal_lags = predictive_signal_test(Ridge(), X_lags, y, random_state=0)
+signal_leaky = predictive_signal_test(Ridge(), X_leaky, y, random_state=0)
+print("lags: ", signal_lags.to_gate())
+print("leaky:", signal_leaky.to_gate())
 ```
 
 ```text
-lags:  [HALT] signal_verification: Permutation test: p=0.0099 < α=0.05 (model has signal)
-leaky: [HALT] signal_verification: Permutation test: p=0.0099 < α=0.05 (model has signal)
+lags:  [PASS] predictive_signal: Signal present (p=0.0099 < α=0.05)
+leaky: [PASS] predictive_signal: Signal present (p=0.0099 < α=0.05)
 ```
 
 ### How It Works
@@ -59,21 +59,22 @@ leaky: [HALT] signal_verification: Permutation test: p=0.0099 < α=0.05 (model h
 1. Compute the model's walk-forward MAE on the real target.
 2. Shuffle the target in blocks, which breaks its link to the features, and compute the MAE again.
    Repeat 100 times.
-3. The p-value is the share of shuffled runs that do as well as the real one. HALT if it is below
-   `alpha`.
+3. The p-value is the share of shuffled runs that do as well as the real one. The model has signal
+   if it is below `alpha`.
 
 ### What It Tells You
 
-| Status | Meaning | Next |
-|--------|---------|------|
-| `HALT` | The model has signal. Expected of a model that works | Find out where the signal comes from: Gates 2 to 4 |
-| `PASS` | No detectable signal | Check the features and the horizon |
+| `has_signal` | `to_gate()` | Meaning | Next |
+|--------------|-------------|---------|------|
+| `True` | `PASS` | The model has signal. Expected of a model that works | Find out where the signal comes from: Gates 2 to 4 |
+| `False` | `WARN` | No detectable signal | Check the features and the horizon |
 
-The gate HALTs on the honest lags and on the leak alike, so **a HALT is not evidence of leakage**,
-and a pipeline that stops on it stops every model that works.
+The test finds signal in the honest lags and in the leak alike, so **signal is not evidence of
+leakage**. `gate_signal_verification`, deprecated since 2.6.0, reports it as HALT, and a pipeline
+that stops on that stops every model that works.
 
 Keep at least 20 shuffles at `alpha=0.05` (the default is 100). The smallest p-value is
-`1 / (n_shuffles + 1)`, so with fewer the gate can never HALT; it warns when that is so.
+`1 / (n_shuffles + 1)`, so with fewer the test can never find signal; it warns when that is so.
 
 ---
 
@@ -179,7 +180,8 @@ and its fitting code, **not your features**.
 
 ## Combining Gates
 
-Put in the report the gates whose HALT means that something is wrong. Read the signal gate by itself.
+Put in the report the gates whose HALT means that something is wrong. The signal test can join it
+as `to_gate()`, which passes on signal.
 
 ```python
 from temporalcv import run_gates
@@ -239,7 +241,7 @@ The improvement disappears only when the centred mean goes.
 
 ## API Reference
 
-- [`gate_signal_verification`](../api/gates.md#gate_signal_verification)
+- [`predictive_signal_test`](../api/gates.md#predictive_signal_test)
 - [`gate_suspicious_improvement`](../api/gates.md#gate_suspicious_improvement)
 - [`gate_temporal_boundary`](../api/gates.md#gate_temporal_boundary)
 - [`gate_synthetic_ar1`](../api/gates.md#gate_synthetic_ar1)

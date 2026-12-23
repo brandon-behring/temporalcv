@@ -54,6 +54,11 @@ from temporalcv.inference import (
     wild_cluster_bootstrap,
 )
 
+# The options of the deprecated gate are checked until 3.0.0 removes it (#166)
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:gate_signal_verification is deprecated:FutureWarning"
+)
+
 BOGUS = "two_sided"  # the misspelling of the issue; not a member of any option list
 
 _RNG = np.random.default_rng(0)

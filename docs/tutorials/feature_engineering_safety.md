@@ -215,7 +215,7 @@ If one feature carries an implausible improvement over persistence, ask whether 
 computed it when the forecast was made. The
 [leakage detection tutorial](leakage_detection.md#finding-the-leaky-feature) shows the code.
 
-`gate_signal_verification` does not find leaks: it HALTs on honest lags and on leaked values alike.
+`predictive_signal_test` does not find leaks: it finds signal in honest lags and in leaked values alike.
 
 ### Method 2: Too-Good-to-Be-True Check
 

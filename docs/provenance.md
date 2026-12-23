@@ -18,8 +18,8 @@ repository, or removed.
 | The move threshold and MC-SS, the skill score on moves only (about 30% moves, 70% flat periods) | `persistence.py`; `SPECIFICATION.md`; `knowledge/mathematical_foundations.md` | A v2 phase analysis | None for the 30/70 split |
 | Thresholds must come from training data only | `persistence.py` (BUG-003) | A v2 bug report | Holds by the definition of leakage; the gates test it |
 | Volatility regimes are computed on changes, not levels | `regimes.py` (BUG-005) | A v2 bug report | None given |
-| Signal verification by a shuffled target | `gates.py` | v2 validation | A permutation test; see the signal gate's model card for what a HALT means |
-| External validation before internal metrics | `gates.py`; the signal gate's model card | v2 practice | None given |
+| Signal verification by a shuffled target | `gates.py` | v2 validation | A permutation test; see the model card of `predictive_signal_test` for what signal means |
+| External validation before internal metrics | `gates.py`; the model card of `predictive_signal_test` | v2 practice | None given |
 | Regime-conditional evaluation | `gates.py` (`run_gates_stratified`); `tests/test_stratified_reports.py` | v4 | None given; see the Known issues page for `regimes="auto"` |
 | Guardrail thresholds and horizon consistency | `guardrails.py` | Validation across the projects | None given |
 | A two-week standard horizon for rates | `benchmarks/fred.py` | Research notes | None given |

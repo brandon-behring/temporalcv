@@ -57,8 +57,8 @@ else:
     print("The improvement is plausible: go to A2")
 ```
 
-`gate_signal_verification` does not answer this question. It HALTs on every model that has signal,
-whether the signal is honest or leaked.
+`predictive_signal_test` does not answer this question. It finds signal in every model that has
+it, whether the signal is honest or leaked.
 
 ### Step A1a: Find the Leaky Feature
 
@@ -304,7 +304,7 @@ if min_train < 100 and X.shape[1] > 10:
 
 Before trusting any time-series model:
 
-- [ ] **Signal accounted for** — `gate_signal_verification` HALTs, and you can say which features carry the signal
+- [ ] **Signal accounted for** — `predictive_signal_test` finds signal, and you can say which features carry it
 - [ ] **Gap >= horizon** — No temporal overlap
 - [ ] **Thresholds from training only** — Percentiles, normalization, regimes
 - [ ] **Features lagged properly** — `shift(1)` before rolling operations
@@ -322,16 +322,16 @@ from sklearn.base import clone
 
 from temporalcv import WalkForwardCV, dm_test, run_gates
 from temporalcv.gates import (
-    gate_signal_verification,
     gate_suspicious_improvement,
     gate_temporal_boundary,
+    predictive_signal_test,
 )
 
 
 def full_validation_check(model, X, y, horizon=1):
     """Check the signal, the gap, the plausibility, and the comparison with persistence."""
-    # 1. Does the model have signal? Read by itself: HALT is expected of a model that works
-    signal = gate_signal_verification(model, X, y, random_state=42)
+    # 1. Does the model have signal? Expected of a model that works: PASS, and WARN without
+    signal = predictive_signal_test(model, X, y, random_state=42).to_gate()
     print(signal)
 
     # 2. Walk-forward errors of the model and of persistence, y[t - horizon]

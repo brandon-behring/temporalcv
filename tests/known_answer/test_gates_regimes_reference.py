@@ -206,6 +206,7 @@ class TestEachFitGetsAFreshModel:
         assert result.metrics.tolist() == [1.0, 1.0]  # 2.0 and 5.0 on 2.4.1
         assert model.n_fits == 0  # 6 on 2.4.1
 
+    @pytest.mark.filterwarnings("ignore:gate_signal_verification is deprecated:FutureWarning")
     def test_the_signal_gate_leaves_the_callers_model_unfitted(self) -> None:
         rng = np.random.default_rng(0)
         model = CountingModel()
