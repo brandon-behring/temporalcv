@@ -76,8 +76,8 @@ Adjusts intervals online as new data arrives:
 ```python
 from temporalcv import AdaptiveConformalPredictor
 
-# Initialize with historical errors
-adaptive = AdaptiveConformalPredictor(alpha=0.10, gamma=0.05)
+# Initialize with historical errors; gamma=0.005, the paper's step, is the default
+adaptive = AdaptiveConformalPredictor(alpha=0.10)
 adaptive.initialize(cal_predictions, cal_actuals)
 
 # Update as new observations arrive
@@ -330,7 +330,7 @@ For time series, use adaptive conformal or bagging with block bootstrap:
 
 # Better options:
 # 1. Adaptive conformal
-adaptive = AdaptiveConformalPredictor(alpha=0.10, gamma=0.05)
+adaptive = AdaptiveConformalPredictor(alpha=0.10)
 
 # 2. Block bootstrap
 bagger = create_block_bagger(model, n_estimators=50)
@@ -353,7 +353,7 @@ print(f"Interval score: {interval_score:.4f}")
 | Method | Pros | Cons |
 |--------|------|------|
 | Split Conformal | Coverage guarantee, simple | Needs separate calibration set |
-| Adaptive Conformal | Handles drift | No finite-sample guarantee |
+| Adaptive Conformal | Handles drift; over any T steps the share of misses is within (max(α, 1 − α) + γ)/(γT) of α | No guarantee for a single interval; intervals can be unbounded |
 | Bootstrap (`BootstrapUncertainty`) | Split conformal guarantee; follows skewed errors | Needs a calibration set; finite bounds from `2 / alpha - 1` residuals |
 | Bagging | Built-in, time-aware | May undercover |
 

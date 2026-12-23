@@ -155,7 +155,7 @@ for forecast, actual in zip(test_preds, y[cal_end:]):
     covered.append(lower <= actual <= upper)
     conformal.update(forecast, actual)
 print(f"Coverage on {len(covered)} test periods: {np.mean(covered):.0%}")
-# Coverage on 98 test periods: 93%
+# Coverage on 98 test periods: 91%
 ```
 
 `SplitConformalPredictor` is the simpler choice when the errors are exchangeable. It warns when you

@@ -29,6 +29,7 @@ from sklearn.linear_model import LinearRegression, Ridge
 import temporalcv
 from temporalcv import (
     changepoint,
+    conformal,
     cv,
     gates,
     hac,
@@ -336,6 +337,9 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
     ("temporalcv.stationarity", "check_stationarity", "regression"): lambda v: (
         stationarity.check_stationarity(_Y, regression=v)
     ),
+    ("temporalcv.conformal", "AdaptiveConformalPredictor.__init__", "window"): lambda v: (
+        conformal.AdaptiveConformalPredictor(window=v)
+    ),
 }
 
 # Parameters that take a keyword or a value of another type, such as ``"auto"`` or an
@@ -353,6 +357,7 @@ ALSO_ACCEPTS: dict[tuple[str, str, str], tuple[object, ...]] = {
     ("temporalcv.gates", "run_gates_stratified", "regimes"): (None,),
     ("temporalcv.changepoint", "detect_changepoints", "penalty"): (1,),
     ("temporalcv.changepoint", "detect_changepoints_pelt", "penalty"): (1,),
+    ("temporalcv.conformal", "AdaptiveConformalPredictor.__init__", "window"): (None, 1),
 }
 
 # Entries of ``ALSO_ACCEPTS`` whose valid call runs an optional dependency.
