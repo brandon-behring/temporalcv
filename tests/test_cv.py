@@ -410,32 +410,39 @@ class TestSklearnCompatibility:
     """Tests for sklearn integration."""
 
     def test_cross_val_score_works(self, sample_data: tuple) -> None:
-        """Should work with sklearn's cross_val_score."""
+        """
+        Should work with sklearn's cross_val_score.
+
+        Each test fold holds one row (``test_size=1``), where R² is not defined: with
+        ``scoring="r2"`` every score was NaN and these tests passed regardless (#187).
+        """
         X, y = sample_data
         cv = WalkForwardCV(n_splits=5, extra_gap=0)
 
-        scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="r2")
+        scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="neg_mean_squared_error")
 
         assert len(scores) == 5
-        assert all(isinstance(s, float) for s in scores)
+        assert np.all(np.isfinite(scores))
 
     def test_cross_val_score_with_gap(self, sample_data: tuple) -> None:
         """cross_val_score should work with gap parameter."""
         X, y = sample_data
         cv = WalkForwardCV(n_splits=3, extra_gap=5)
 
-        scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="r2")
+        scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="neg_mean_squared_error")
 
         assert len(scores) == 3
+        assert np.all(np.isfinite(scores))
 
     def test_cross_val_score_sliding(self, sample_data: tuple) -> None:
         """cross_val_score should work with sliding window."""
         X, y = sample_data
         cv = WalkForwardCV(n_splits=3, window_type="sliding", window_size=50)
 
-        scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="r2")
+        scores = cross_val_score(Ridge(alpha=1.0), X, y, cv=cv, scoring="neg_mean_squared_error")
 
         assert len(scores) == 3
+        assert np.all(np.isfinite(scores))
 
     def test_compatible_with_base_cv_interface(self) -> None:
         """Should implement BaseCrossValidator interface."""
@@ -1250,10 +1257,10 @@ class TestNestedWalkForwardCV:
         assert nested_cv.best_params_ is not None
 
     def test_string_scoring(self, nested_cv_data: tuple) -> None:
-        """String scoring options should work."""
+        """String scoring options should work ("r2" raises: #187, tests/test_nested_cv_selection.py)."""
         X, y = nested_cv_data
 
-        for scoring in ["neg_mean_squared_error", "neg_mean_absolute_error", "r2"]:
+        for scoring in ["neg_mean_squared_error", "neg_mean_absolute_error"]:
             nested_cv = NestedWalkForwardCV(
                 estimator=Ridge(),
                 param_grid={"alpha": [0.1]},
