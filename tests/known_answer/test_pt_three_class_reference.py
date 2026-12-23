@@ -510,7 +510,7 @@ class TestCoarseTables:
 
         result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
 
-        fisher = stats.fisher_exact(table, alternative="greater").pvalue
+        _, fisher = stats.fisher_exact(table, alternative="greater")  # a tuple before SciPy 1.11
         assert fisher == pytest.approx(float(_exact_pvalue(table)), rel=1e-12)
         assert fisher == pytest.approx(0.2529, abs=1e-4)
         assert result.pvalue == pytest.approx(0.0541, abs=1e-4)
