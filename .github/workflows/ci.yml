@@ -40,13 +40,22 @@ jobs:
       - name: Run tests
         run: pytest tests/ -v --cov=temporalcv --cov-report=xml --cov-fail-under=80 --ignore=tests/benchmarks/
 
+      # A failed upload shows as a failed step and leaves the job to the tests (#152): the
+      # coverage floor is --cov-fail-under above. Codecov refuses an upload without a token
+      # (the repository secret CODECOV_TOKEN); until 2.6.0 the step passed on that refusal.
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
+        continue-on-error: true
         uses: codecov/codecov-action@v7
         with:
           files: ./coverage.xml
-          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
           verbose: true
+
+      - name: Coverage in the job summary
+        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
+        run: python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
       - name: Type check
         # Check against the runner's Python: numpy>=2.5 stubs use PEP 695 `type` statements (3.12+ syntax).
@@ -215,10 +224,16 @@ jobs:
           cd docs
           sphinx-build -W --keep-going -b epub -d _build/html/.doctrees . _build/epub
 
-      - name: Check for broken links
+      # The HTML build above fails on a broken internal link or anchor. An external link
+      # fails for reasons outside the repository, so each broken one is a warning on its page
+      # and line (#152). Status 1 means broken links; any other failure is the check's own.
+      - name: Report broken external links
+        shell: bash
         run: |
-          cd docs
-          sphinx-build -b linkcheck . _build/linkcheck || true
+          status=0
+          (cd docs && sphinx-build -q -b linkcheck . _build/linkcheck) || status=$?
+          if (( status > 1 )); then exit "$status"; fi
+          python scripts/report_broken_links.py docs/_build/linkcheck/output.json --source docs
 
   # Smoke-run the gallery examples on multiple Python versions
   examples:
@@ -267,37 +282,30 @@ jobs:
           pip install jupyter nbconvert nbformat
 
       - name: Execute notebooks
+        shell: bash
+        env:
+          MPLBACKEND: Agg
         run: |
-          # Execute all notebooks in notebooks/ directory
+          # Every notebook runs into executed/; the step names each one that stops and fails
+          # after the last.
+          mkdir -p executed
+          failed=()
           for notebook in notebooks/*.ipynb; do
-            echo "Executing $notebook"
-            jupyter nbconvert --to notebook --execute --output-dir /tmp "$notebook" \
-              --ExecutePreprocessor.timeout=300 \
-              --ExecutePreprocessor.kernel_name=python3
+            echo "::group::$notebook"
+            if ! jupyter nbconvert --to notebook --execute --output-dir executed "$notebook" \
+                --ExecutePreprocessor.timeout=300 \
+                --ExecutePreprocessor.kernel_name=python3; then
+              failed+=("$notebook")
+            fi
+            echo "::endgroup::"
           done
+          if (( ${#failed[@]} )); then
+            printf '::error::%s did not run to its end\n' "${failed[@]}"
+            exit 1
+          fi
 
-      - name: Check notebook outputs
-        run: |
-          # Verify notebooks executed without errors
-          python -c "
-          import nbformat
-          import sys
-          from pathlib import Path
-
-          failed = []
-          for nb_path in Path('notebooks').glob('*.ipynb'):
-              nb = nbformat.read(nb_path, as_version=4)
-              for cell in nb.cells:
-                  if cell.cell_type == 'code':
-                      for output in cell.get('outputs', []):
-                          if output.get('output_type') == 'error':
-                              failed.append((nb_path.name, output.get('ename', 'Unknown')))
-
-          if failed:
-              print('Notebooks with errors:')
-              for name, error in failed:
-                  print(f'  {name}: {error}')
-              sys.exit(1)
-          else:
-              print('All notebooks executed successfully')
-          "
+      # The copies nbconvert has just executed; until 2.6.0 the check read the saved notebooks
+      # in notebooks/, whose outputs are whatever was last saved (#152).
+      - name: Check the executed notebooks
+        if: always()
+        run: python scripts/check_executed_notebooks.py executed --expected notebooks

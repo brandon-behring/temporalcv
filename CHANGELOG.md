@@ -1170,6 +1170,26 @@ For the three tests delegated to arch, the scripts and their outputs are in
   - `save_checkpoint` and `load_checkpoint` gain an optional keyword `key`. Without it they read
     and write as before. `load_checkpoint(path, key=...)` warns and returns `None` for a file with
     another key or none. `list_checkpoints` names each dataset once, in sorted order.
+- **CI steps that could not fail now report what they find**
+  ([#151](https://github.com/brandon-behring/temporalcv/issues/151),
+  [#152](https://github.com/brandon-behring/temporalcv/issues/152); audit of 2026-12-08, 07 CI-02
+  and CI-03).
+  - The nightly job runs the whole suite, with the benchmarks, on the latest release of every
+    dependency, and fails on pytest's exit code. It ran the `monte_carlo` and `slow` markers only,
+    which the pull-request job runs too, piped pytest through `tee` without `pipefail`, and failed
+    only where the output said `FAILED`, so an error passed. It now uploads the installed
+    versions with the results.
+  - The notebook checks, on pull requests and nightly, read the copies that nbconvert has just
+    executed (`scripts/check_executed_notebooks.py`). They read the saved notebooks, whose outputs
+    are whatever was last saved, so they could not see the run. Every notebook runs, and the
+    step names each one that stops.
+  - The Codecov upload failed on every run of 2.5.0 ("Token required - not valid tokenless
+    upload") and the step passed. It now passes the token `CODECOV_TOKEN`, shows as a failed step
+    when the upload fails, and leaves the job to the tests, whose coverage floor is 80%. The
+    coverage table is in the job summary.
+  - The link check reported nothing (`|| true`). Each broken or timed-out external link is now a
+    warning on its page and line (`scripts/report_broken_links.py`), and the step fails when the
+    check itself does not run. The HTML build already fails on a broken internal link or anchor.
 
 ### Documentation
 
