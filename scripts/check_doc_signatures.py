@@ -4,8 +4,9 @@ Check the documentation's Python code against the package's API, without running
 Most of the documentation's code blocks are fragments: they need the reader's data and
 cannot be executed. What can be checked without running them is whether they use the
 package as it is. This script reads every Python code block of the README and of the
-pages Sphinx builds, every code cell of the notebooks, and every docstring example that the
-doctests skip, and reports
+pages Sphinx builds, every code cell of the notebooks (a line of IPython, such as
+``%matplotlib inline``, is read as ``pass``, and a cell in another language, such as
+``%%bash``, is skipped), and every docstring example that the doctests skip, and reports
 
 - an import of a ``temporalcv`` name that does not exist;
 - an import or attribute of a name that leaves the top level in 3.0.0
@@ -15,16 +16,16 @@ doctests skip, and reports
   does not accept (``inspect.signature(...).bind``);
 - a call that passes by position a parameter that is keyword-only from 3.0.0: more
   positional arguments than the prefix ``keyword_only_after`` records (ADR 0003,
-  decision 2);
+  decision 2), counting those before an unpacked ``*args`` or ``**options``;
 - an attribute that a ``temporalcv`` module, class or result dataclass does not have;
 - a signature stub (``def name(...)`` shown without a body) whose parameters or
   defaults differ from the real signature;
 - a dataclass shown with its fields, where the fields are not those of the class;
 - a call quoted inline in a sentence or a table (```f(x, key=1)```) with a keyword the
   callable does not take, or more positional arguments than it takes, or than it keeps by
-  position from 3.0.0. Such a mention is often abbreviated, so a missing argument, or an
-  argument written ``...``, is not reported there; nor is the prose of a decision record,
-  which quotes the calls it changes.
+  position from 3.0.0. Such a mention is often abbreviated, so a missing argument is not
+  reported there, and ``...`` ends the arguments that are counted. A decision record quotes
+  the calls it changes as well as those it makes, so only its keywords are checked.
 
 A name is only checked where the code says what it is: a name imported from
 ``temporalcv``, a variable assigned from a call to a ``temporalcv`` class, or one
@@ -277,21 +278,40 @@ def docstring_blocks(path: Path, root: Path) -> Iterator[tuple[Block, list[int],
         yield Block(rel, file_lines[0], code), file_lines, module
 
 
-def notebook_blocks(path: Path, root: Path) -> Iterator[Block]:
-    """
-    Every code cell of a notebook, named by its number among the cells.
+# A line of IPython that is not Python: a magic (``%matplotlib inline``) or a shell command
+# (``!pip install``), but not an operator (``% 2``, ``!= 0``) that continues an expression.
+IPYTHON_LINE = re.compile(r"^(%{1,2}[A-Za-z_]|![^=])")
+# Cell magics whose body is Python
+PYTHON_CELL_MAGICS = ("time", "timeit", "capture", "prun")
 
-    A line of IPython syntax (``%matplotlib inline``, ``!pip``) is blanked: it is not Python.
+
+def notebook_code(source: str) -> str | None:
     """
+    A code cell as Python: each IPython line becomes ``pass`` at its indent, so that a suite
+    keeps a statement. ``None`` for a cell whose magic runs another language (``%%bash``).
+    """
+    lines = source.split("\n")
+    first = next((ln.strip() for ln in lines if ln.strip()), "")
+    if first.startswith("%%") and first[2:].split()[:1] not in [[m] for m in PYTHON_CELL_MAGICS]:
+        return None
+    python = []
+    for line in lines:
+        code = line.lstrip()
+        python.append(line[: len(line) - len(code)] + "pass" if IPYTHON_LINE.match(code) else line)
+    return "\n".join(python)
+
+
+def notebook_blocks(path: Path, root: Path) -> Iterator[Block]:
+    """Every code cell of a notebook that is Python, named by its number among the cells."""
     rel = path.relative_to(root).as_posix()
     cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
     for number, cell in enumerate(cells, start=1):
         if cell["cell_type"] != "code":
             continue
         source = cell["source"]
-        code = "".join(source) if isinstance(source, list) else source
-        lines = ["" if ln.lstrip().startswith(("%", "!")) else ln for ln in code.split("\n")]
-        yield Block(f"{rel} cell {number}", 1, "\n".join(lines))
+        code = notebook_code("".join(source) if isinstance(source, list) else source)
+        if code is not None:
+            yield Block(f"{rel} cell {number}", 1, code)
 
 
 def pages(root: Path) -> list[Path]:
@@ -470,6 +490,30 @@ def positional_prefix(obj: object) -> int | None:
         obj = getattr(obj, "__init__", None)
     prefix = getattr(obj, "_positional_prefix", None)
     return prefix if isinstance(prefix, int) and not isinstance(prefix, bool) else None
+
+
+def positional_names(signature: inspect.Signature) -> list[str]:
+    """The parameters a call can fill by position, in order."""
+    kinds = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return [name for name, p in signature.parameters.items() if p.kind in kinds]
+
+
+def leading_positional(args: list[ast.expr], *, until_ellipsis: bool = False) -> int:
+    """How many arguments come by position before an unpacked one (or a ``...``)."""
+    for n, arg in enumerate(args):
+        if isinstance(arg, ast.Starred):
+            return n
+        if until_ellipsis and isinstance(arg, ast.Constant) and arg.value is Ellipsis:
+            return n
+    return len(args)
+
+
+def receives_instance(target: object, signature: inspect.Signature) -> bool:
+    """Whether ``target`` is a method reached through its class, so a call passes ``self``."""
+    if not inspect.isfunction(target) or next(iter(signature.parameters), None) != "self":
+        return False
+    enclosing = target.__qualname__.rpartition(".")[0]
+    return bool(enclosing) and not enclosing.endswith("<locals>")
 
 
 def method_signature(cls: type, name: str) -> inspect.Signature | None:
@@ -727,20 +771,19 @@ class BlockChecker:
     def bind(
         self, node: ast.Call, signature: inspect.Signature, shown: str, prefix: int | None
     ) -> None:
-        if any(isinstance(a, ast.Starred) for a in node.args) or any(
-            k.arg is None for k in node.keywords
-        ):
-            return
-        self.report.calls += 1
-        keywords = {k.arg: None for k in node.keywords if k.arg is not None}
-        try:
-            signature.bind(*[None] * len(node.args), **keywords)
-        except TypeError as exc:
-            names = ", ".join(signature.parameters)
-            self.flag(node, "call", f"{shown}({names}): {exc}")
-            return
-        if prefix is not None and len(node.args) > prefix:
-            passed = list(signature.parameters)[prefix : len(node.args)]
+        explicit = leading_positional(node.args)
+        if explicit == len(node.args) and all(k.arg is not None for k in node.keywords):
+            self.report.calls += 1
+            keywords = {k.arg: None for k in node.keywords if k.arg is not None}
+            try:
+                signature.bind(*[None] * len(node.args), **keywords)
+            except TypeError as exc:
+                names = ", ".join(signature.parameters)
+                self.flag(node, "call", f"{shown}({names}): {exc}")
+                return
+        # An unpacked ``*args`` or ``**kwargs`` hides the rest of the call, not what precedes it.
+        if prefix is not None and explicit > prefix:
+            passed = positional_names(signature)[prefix:explicit]
             self.flag(
                 node,
                 "keyword",
@@ -759,7 +802,10 @@ class BlockChecker:
             signature = signature_of(target)
             if signature is not None:
                 shown = getattr(target, "__qualname__", "?")
-                self.bind(node, signature, shown, positional_prefix(target))
+                prefix = positional_prefix(target)
+                if prefix is not None and receives_instance(target, signature):
+                    prefix += 1  # ``Class.method(instance, ...)`` passes the receiver itself
+                self.bind(node, signature, shown, prefix)
             return
         if isinstance(func, ast.Attribute):
             owner = self.expression_class(func.value)
@@ -1167,8 +1213,12 @@ def check_inline_calls(
             continue
         report.inline += 1
         keywords = {k.arg: None for k in call.keywords if k.arg is not None}
+        # ``...`` abbreviates what follows it. A decision record quotes calls of either API, so
+        # only its keywords are checked.
+        concrete = leading_positional(call.args, until_ellipsis=True)
+        record = rel.startswith(RECORDS)
         try:
-            signature.bind_partial(*[None] * len(call.args), **keywords)
+            signature.bind_partial(*[None] * (0 if record else concrete), **keywords)
         except TypeError as exc:
             names = ", ".join(signature.parameters)
             report.add(
@@ -1177,10 +1227,9 @@ def check_inline_calls(
             )
             continue
         prefix = positional_prefix(api[call.func.id][0])
-        abbreviated = any(isinstance(a, ast.Constant) and a.value is Ellipsis for a in call.args)
-        if prefix is None or len(call.args) <= prefix or abbreviated or rel.startswith(RECORDS):
+        if prefix is None or concrete <= prefix or record:
             continue
-        passed = list(signature.parameters)[prefix : len(call.args)]
+        passed = positional_names(signature)[prefix:concrete]
         report.add(
             Finding(
                 rel,
