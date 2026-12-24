@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import functools
 import importlib
 import importlib.util
 import inspect
 import json
 import math
+import pkgutil
 import re
 import shutil
 import sys
@@ -37,6 +39,9 @@ from temporalcv._keyword_only import PREFIX_ATTRIBUTE
 ROOT = Path(__file__).resolve().parents[1]
 ADR = ROOT / "docs" / "adr" / "0003-api-3.0.md"
 SNAPSHOT = Path(__file__).resolve().parent / "fixtures" / "public_signatures.json"
+
+# The source distribution ships the tests without docs/: the tests that read the ADR skip there.
+needs_adr = pytest.mark.skipif(not ADR.exists(), reason="docs/adr is not in this tree")
 
 # The modules whose ``__all__`` is the public API (ADR 0003, decision 1)
 SUPPORTED = (
@@ -96,16 +101,27 @@ NOT_DECORATED = {
 # ---------------------------------------------------------------------------------------
 
 
+@functools.cache
 def appendix_rows() -> dict[str, int]:
     """Each callable of appendices B and B2, with the number of parameters it keeps by position."""
+    if not ADR.exists():
+        return {}
     text = ADR.read_text(encoding="utf-8")
     rows: dict[str, int] = {}
     for start, end in (("## Appendix B —", "## Appendix B2"), ("## Appendix B2", "## Appendix C")):
         for line in text[text.index(start) : text.index(end)].splitlines():
+            if not line.startswith("| `"):
+                continue  # prose, a header or a separator
             match = ROW.match(line)
-            if match and match["name"] != "Callable":
-                positional = match["positional"].strip()
-                rows[match["name"]] = 0 if positional == "—" else len(NAME.findall(positional))
+            if match is None:
+                raise ValueError(f"a row of the appendices this test cannot read: {line}")
+            name, positional = match["name"], match["positional"].strip()
+            names = NAME.findall(positional)
+            if name in rows:
+                raise ValueError(f"{name} has two rows")
+            if positional != "—" and not names:
+                raise ValueError(f"the positional cell of {name} names no parameter: {positional}")
+            rows[name] = len(names)
     return rows
 
 
@@ -126,7 +142,7 @@ def resolve(name: str) -> tuple[type | None, Any]:
 def prefix_of(obj: Any) -> int | None:
     target = obj.__init__ if inspect.isclass(obj) else obj
     prefix = getattr(target, PREFIX_ATTRIBUTE, None)
-    return prefix if isinstance(prefix, int) else None
+    return prefix if isinstance(prefix, int) and not isinstance(prefix, bool) else None
 
 
 def home(obj: Any) -> str:
@@ -142,7 +158,8 @@ def called_function(obj: Any) -> str:
 
 def public_callables() -> Iterator[tuple[str, Any, type | None]]:
     """Each public function, class and method of the supported modules: its home name, the
-    object, and the class of a method. A name exported twice is given once."""
+    object, and the class of a method. A method a public class inherits from a base of the
+    package counts, a public base or not; a name exported twice is given once."""
     seen: set[str] = set()
     for module_name in SUPPORTED:
         module = importlib.import_module(f"temporalcv.{module_name}")
@@ -152,11 +169,14 @@ def public_callables() -> Iterator[tuple[str, Any, type | None]]:
                 continue
             entries: list[tuple[Any, type | None]] = [(obj, None)]
             if inspect.isclass(obj):
-                for attribute, raw in sorted(vars(obj).items()):
-                    if attribute.startswith("_"):
+                for klass in inspect.getmro(obj):
+                    if not klass.__module__.startswith("temporalcv"):
                         continue
-                    if isinstance(raw, (classmethod, staticmethod)) or inspect.isfunction(raw):
-                        entries.append((getattr(obj, attribute), obj))
+                    for attribute, raw in sorted(vars(klass).items()):
+                        if attribute.startswith("_") and attribute != "__call__":
+                            continue
+                        if isinstance(raw, (classmethod, staticmethod)) or inspect.isfunction(raw):
+                            entries.append((getattr(obj, attribute), obj))
             for entry, owner in entries:
                 key = home(entry)
                 if key in seen:
@@ -198,6 +218,7 @@ def left_alone(obj: Any, owner: type | None) -> str | None:
 # ---------------------------------------------------------------------------------------
 
 
+@needs_adr
 def test_the_decorated_callables_are_the_rows_of_the_appendices_with_their_prefixes() -> None:
     rows = appendix_rows()
     from_rows = {called_function(resolve(name)[1]): prefix for name, prefix in rows.items()}
@@ -208,7 +229,33 @@ def test_the_decorated_callables_are_the_rows_of_the_appendices_with_their_prefi
     }
 
     assert len(rows) == 174
+    assert len(from_rows) == len(rows), "two rows name one function"
     assert decorated == from_rows
+
+
+def test_the_supported_modules_are_the_public_modules_of_the_package() -> None:
+    """A new module is read by these tests from the day it exists."""
+    public = {m.name for m in pkgutil.iter_modules(temporalcv.__path__) if m.name[0] != "_"}
+
+    assert set(SUPPORTED) == public
+
+
+def test_every_exported_callable_is_a_function_or_a_class_or_a_type_alias() -> None:
+    """These tests read functions and classes: another callable would pass them unread."""
+    import typing
+
+    others = []
+    for module_name in SUPPORTED:
+        module = importlib.import_module(f"temporalcv.{module_name}")
+        for name in module.__all__:
+            obj = getattr(module, name)
+            if not callable(obj) or inspect.isfunction(obj) or inspect.isclass(obj):
+                continue
+            if typing.get_origin(obj) is not None:
+                continue  # an alias such as ``TargetMode = Literal[...]``
+            others.append(f"{module_name}.{name}")
+
+    assert others == []
 
 
 def test_a_public_callable_left_undecorated_is_left_alone_for_a_reason() -> None:
@@ -282,8 +329,7 @@ def _gate() -> Any:
 
 # A value for each required parameter, by name; and the seeds and sizes that make two calls
 # draw the same numbers quickly. Each entry is a factory, so the two calls of a case get equal
-# objects and neither sees what the other changed. A name missing here gets an object that no
-# function accepts: both calls then raise, and must raise the same error.
+# objects and neither sees what the other changed. A name missing here fails its case.
 VALUES: dict[str, Callable[[], Any]] = {
     "actuals": lambda: _normal(1),
     "predictions": lambda: _normal(1) + 0.5 * _normal(2),
@@ -410,7 +456,6 @@ OVERRIDES: dict[str, dict[str, Callable[[], Any]]] = {
         "values": lambda: np.array([[1.0, 2.0], [1.5, 2.5]])
     },
     "viz.direct_label": {"x": lambda: 1.0, "y": lambda: 2.0},
-    "viz.CVFoldsDisplay": {},
     "check_minimum_sample_size": {"n": lambda: 50},
     "compare_horizons": {"errors_1": lambda: {1: _normal(3)}, "errors_2": lambda: {1: _normal(4)}},
     "compare_models_horizons": {
@@ -430,6 +475,21 @@ OVERRIDES: dict[str, dict[str, Callable[[], Any]]] = {
     "benchmarks.load_m3": {"subset": lambda: "not a subset"},
     "benchmarks.load_m4": {"subset": lambda: "not a subset"},
     "benchmarks.load_fred_rates": {"series": lambda: "DGS10", "frequency": lambda: "?"},
+}
+# The rows whose calls raise by design, and the error; load_m5 is given a folder that is empty.
+RAISES: dict[str, type[BaseException]] = {
+    "benchmarks.load_fred_rates": ValueError,
+    "benchmarks.load_m3": ValueError,
+    "benchmarks.load_m4": ValueError,
+    "benchmarks.load_m5": FileNotFoundError,
+}
+# The rows that need a package the environment may lack, which raise ImportError without it
+NEEDS = {
+    "compare.StatsforecastAdapter": "statsforecast",
+    "detect_changepoints_pelt": "ruptures",
+    "pp_test": "arch",
+    "reality_check_test": "arch",
+    "spa_test": "arch",
 }
 
 
@@ -491,23 +551,15 @@ def _instance(owner: type) -> Any:
     return owner(alpha=0.1) if "alpha" in inspect.signature(owner).parameters else owner()
 
 
-class _Unusable:
-    """An argument that no function of the package accepts."""
-
-    def __repr__(self) -> str:
-        return "<unusable>"
-
-
-_UNUSABLE = _Unusable()
-
-
 def _call_target(name: str) -> Callable[[], Any]:
     """A factory of the object to call: the function or class, or a fresh instance's method."""
     owner, found = resolve(name)
-    if owner is not None and not inspect.isclass(found) and not inspect.ismethod(found):
-        method = name.rsplit(".", 1)[1]
-        return lambda: getattr(_instance(owner), method)
-    return lambda: found
+    method = name.rsplit(".", 1)[-1]
+    if owner is None or inspect.isclass(found) or inspect.ismethod(found):
+        return lambda: found  # a function, a class, or a class method bound to its class
+    if isinstance(inspect.getattr_static(owner, method), staticmethod):
+        return lambda: found
+    return lambda: getattr(_instance(owner), method)
 
 
 def _arguments(name: str, target: Any, tmp_path: Path) -> tuple[list[Any], dict[str, Any]]:
@@ -525,7 +577,7 @@ def _arguments(name: str, target: Any, tmp_path: Path) -> tuple[list[Any], dict[
             return SEEDS_AND_SIZES[parameter.name]()
         if parameter.default is not inspect.Parameter.empty:
             return parameter.default
-        return VALUES[parameter.name]() if parameter.name in VALUES else _UNUSABLE
+        return VALUES[parameter.name]()
 
     parameters = inspect.signature(target).parameters.values()
     positional = [value(p) for p in parameters if p.kind in _POSITIONAL]
@@ -538,74 +590,112 @@ def _arguments(name: str, target: Any, tmp_path: Path) -> tuple[list[Any], dict[
     return positional, keyword
 
 
-def _outcome(call: Callable[[], Any]) -> tuple[Any, list[str]]:
+def _outcome(call: Callable[[], Any]) -> tuple[Any, list[Any], list[tuple[str, str]]]:
+    """The result or the error of a call, its positional warnings, and every other warning."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
             result: Any = call()
         except Exception as exc:  # noqa: BLE001 - the error is the outcome compared
             result = exc
-    return result, [str(w.message) for w in caught if str(w.message).startswith("Passing ")]
+    positional = [w for w in caught if str(w.message).startswith("Passing ")]
+    others = sorted((w.category.__name__, str(w.message)) for w in caught if w not in positional)
+    return result, positional, others
 
 
 # What a call records about its own run, which two runs do not share
 OF_THE_RUN = frozenset({"run_id", "timestamp", "runtime_seconds"})
 
 
-def same(a: Any, b: Any, depth: int = 0) -> bool:
-    """Whether two outcomes are equal: values, arrays, records, objects and errors alike."""
+def _plot_state(obj: Any) -> Any:
+    """What a reader sees of a figure or axes; any other artist is compared by its type."""
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+
+    if isinstance(obj, Figure):
+        return [_plot_state(ax) for ax in obj.axes]
+    if isinstance(obj, Axes):
+        return [
+            [obj.get_title(), obj.get_xlabel(), obj.get_ylabel()],
+            [*obj.get_xlim(), *obj.get_ylim()],
+            [np.asarray(line.get_xydata()) for line in obj.lines],
+            [np.asarray(c.get_offsets()) for c in obj.collections],
+            [type(p).__name__ for p in obj.patches],
+            [text.get_text() for text in obj.texts],
+        ]
+    return type(obj).__name__
+
+
+def same(a: Any, b: Any, seen: dict[tuple[int, int], tuple[Any, Any]] | None = None) -> bool:
+    """Whether two outcomes are equal: values, arrays, records, objects, plots and errors alike."""
     if type(a) is not type(b):
         return False
-    if depth > 6 or type(a).__module__.startswith(("matplotlib", "sklearn.utils")):
-        return True
+    seen = {} if seen is None else seen
+    if (id(a), id(b)) in seen:
+        return True  # a cycle: the pair is being compared further up
+    seen[id(a), id(b)] = (a, b)  # the references keep both ids from being reused meanwhile
+
+    def equal(x: Any, y: Any) -> bool:
+        return same(x, y, seen)
+
     if isinstance(a, BaseException):
         return str(a) == str(b)
+    if type(a).__module__.startswith("matplotlib"):
+        return equal(_plot_state(a), _plot_state(b))
     if isinstance(a, np.ndarray):
         if a.shape != b.shape or a.dtype != b.dtype:
             return False
         if a.dtype == object:
-            return all(same(x, y, depth + 1) for x, y in zip(a.ravel(), b.ravel()))
+            return all(equal(x, y) for x, y in zip(a.ravel(), b.ravel()))
         return bool(np.array_equal(a, b, equal_nan=a.dtype.kind in "fc"))
     if isinstance(a, (float, np.floating)):
         return bool(a == b or (math.isnan(a) and math.isnan(b)))
     if isinstance(a, dict):
-        return a.keys() == b.keys() and all(
-            same(a[k], b[k], depth + 1) for k in a if k not in OF_THE_RUN
-        )
+        return a.keys() == b.keys() and all(equal(a[k], b[k]) for k in a if k not in OF_THE_RUN)
     if isinstance(a, (list, tuple)):
-        return len(a) == len(b) and all(same(x, y, depth + 1) for x, y in zip(a, b))
+        return len(a) == len(b) and all(equal(x, y) for x, y in zip(a, b))
     if isinstance(a, np.random.Generator):
-        return bool(a.bit_generator.state == b.bit_generator.state)
+        return equal(a.bit_generator.state, b.bit_generator.state)
+    if isinstance(a, np.random.RandomState):
+        return equal(a.get_state(), b.get_state())
     if hasattr(a, "equals") and type(a).__module__.startswith("pandas"):
         return bool(a.equals(b))
     if dataclasses.is_dataclass(a):
         return all(
-            same(getattr(a, f.name), getattr(b, f.name), depth + 1)
+            equal(getattr(a, f.name), getattr(b, f.name))
             for f in dataclasses.fields(a)
             if f.name not in OF_THE_RUN
         )
     if hasattr(a, "__dict__") and not callable(a) or type(a).__module__.startswith("temporalcv"):
-        return same(vars(a), vars(b), depth + 1) if hasattr(a, "__dict__") else True
+        if hasattr(a, "__dict__"):
+            return equal(vars(a), vars(b))
+        slots = [s for klass in type(a).__mro__ for s in getattr(klass, "__slots__", ())]
+        return all(equal(getattr(a, s, None), getattr(b, s, None)) for s in slots)
     try:
         return bool(a == b)
-    except Exception:  # noqa: BLE001 - an object without equality is compared by its type
-        return True
+    except Exception:  # noqa: BLE001 - an object without equality is compared by what it shows
+        return repr(a) == repr(b)
 
 
-@pytest.mark.parametrize("name", sorted(appendix_rows()))
+@pytest.fixture(autouse=True)
+def _close_figures() -> Iterator[None]:
+    """The plotting cases draw on new figures, which pyplot keeps until they are closed."""
+    yield
+    pyplot = sys.modules.get("matplotlib.pyplot")
+    if pyplot is not None:
+        pyplot.close("all")
+
+
+@needs_adr
+@pytest.mark.parametrize(("name", "prefix"), sorted(appendix_rows().items()))
 def test_a_positional_call_warns_and_keeps_the_outcome_of_the_keyword_call(
-    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    name: str, prefix: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The decorator only warns: the call it forwards is the call a keyword call makes."""
     monkeypatch.delenv("FRED_API_KEY", raising=False)
-    monkeypatch.setenv("MPLBACKEND", "Agg")
-    prefix = appendix_rows()[name]
     make_target = _call_target(name)
-    slots = [
-        p.name
-        for p in inspect.signature(make_target()).parameters.values()
-        if p.kind in _POSITIONAL
-    ]
+    slots = positional_slots(resolve(name)[1])
+    arguments: dict[str, Any] = {}  # what each call was given, compared after the calls
 
     work = tmp_path / "work"  # emptied before each call, so neither sees what the other wrote
 
@@ -616,22 +706,32 @@ def test_a_positional_call_warns_and_keeps_the_outcome_of_the_keyword_call(
 
     def by_position() -> Any:
         target = make_target()
-        positional, keyword = _arguments(name, target, fresh())
+        arguments["position"] = positional, keyword = _arguments(name, target, fresh())
         return target(*positional, **keyword)
 
     def by_keyword() -> Any:
         target = make_target()
-        positional, keyword = _arguments(name, target, fresh())
+        arguments["keyword"] = positional, keyword = _arguments(name, target, fresh())
         named = dict(zip(slots[prefix:], positional[prefix:]))
         return target(*positional[:prefix], **named, **keyword)
 
-    positional_result, positional_warnings = _outcome(by_position)
-    keyword_result, keyword_warnings = _outcome(by_keyword)
+    positional_result, positional_warnings, positional_others = _outcome(by_position)
+    keyword_result, keyword_warnings, keyword_others = _outcome(by_keyword)
 
-    assert len(positional_warnings) == 1, positional_warnings
-    assert f"Passing {slots[prefix]}" in positional_warnings[0]
+    expected = RAISES.get(name)
+    if name in NEEDS and importlib.util.find_spec(NEEDS[name]) is None:
+        expected = ImportError
+    if expected is None:
+        assert not isinstance(keyword_result, BaseException), repr(keyword_result)
+    else:
+        assert isinstance(keyword_result, expected), repr(keyword_result)
+    assert [w.category for w in positional_warnings] == [FutureWarning]
+    passed = ", ".join(slots[prefix:])
+    assert str(positional_warnings[0].message).startswith(f"Passing {passed} to ")
     assert keyword_warnings == []
+    assert positional_others == keyword_others
     assert same(positional_result, keyword_result), (positional_result, keyword_result)
+    assert same(arguments["position"], arguments["keyword"]), "the calls changed what they got"
 
 
 # ---------------------------------------------------------------------------------------
