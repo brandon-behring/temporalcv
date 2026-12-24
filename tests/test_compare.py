@@ -448,7 +448,7 @@ class TestRunComparison:
         """Create synthetic dataset for testing."""
         from temporalcv.benchmarks import create_synthetic_dataset
 
-        return create_synthetic_dataset(n_obs=50, train_fraction=0.8, seed=42)
+        return create_synthetic_dataset(n_obs=50, train_fraction=0.8, rng=42)
 
     def test_single_adapter(self, synthetic_dataset: Dataset) -> None:
         """Should run comparison with single adapter."""
@@ -495,7 +495,7 @@ class TestRunBenchmarkSuite:
         """Create multiple synthetic datasets."""
         from temporalcv.benchmarks import create_synthetic_dataset
 
-        return [create_synthetic_dataset(n_obs=50, seed=i) for i in range(3)]
+        return [create_synthetic_dataset(n_obs=50, rng=i) for i in range(3)]
 
     def test_multiple_datasets(self, datasets: list) -> None:
         """Should run across multiple datasets."""
@@ -524,7 +524,7 @@ class TestCompareToBaseline:
         """Create synthetic dataset."""
         from temporalcv.benchmarks import create_synthetic_dataset
 
-        return create_synthetic_dataset(n_obs=50, seed=42)
+        return create_synthetic_dataset(n_obs=50, rng=42)
 
     def test_compare_to_default_baseline(self, synthetic_dataset: Dataset) -> None:
         """Should compare to Naive baseline by default."""
@@ -555,7 +555,7 @@ class TestCompareIntegration:
         from temporalcv.benchmarks import create_synthetic_dataset
 
         # Create dataset
-        dataset = create_synthetic_dataset(n_obs=100, seed=42)
+        dataset = create_synthetic_dataset(n_obs=100, rng=42)
 
         # Compare adapters
         adapters = [
@@ -584,7 +584,7 @@ class TestCompareIntegration:
         """Should generate markdown report."""
         from temporalcv.benchmarks import create_synthetic_dataset
 
-        datasets = [create_synthetic_dataset(n_obs=50, seed=i) for i in range(2)]
+        datasets = [create_synthetic_dataset(n_obs=50, rng=i) for i in range(2)]
         adapters = [NaiveAdapter()]
 
         report = run_benchmark_suite(datasets, adapters, include_dm_test=False)
@@ -619,7 +619,7 @@ class TestDMTestRunnerIntegration:
         from temporalcv.benchmarks import create_synthetic_dataset
 
         # Use n_obs=200 to ensure sufficient test samples (DM requires n >= 30)
-        dataset = create_synthetic_dataset(n_obs=200, seed=42)
+        dataset = create_synthetic_dataset(n_obs=200, rng=42)
         adapters = [NaiveAdapter(), SeasonalNaiveAdapter(season_length=4)]
 
         result = run_comparison(
@@ -661,7 +661,7 @@ class TestDMTestRunnerIntegration:
         from temporalcv.benchmarks import create_synthetic_dataset
 
         # Use n_obs=200 to ensure sufficient test samples (DM requires n >= 30)
-        dataset = create_synthetic_dataset(n_obs=200, seed=123)
+        dataset = create_synthetic_dataset(n_obs=200, rng=123)
         adapters = [
             NaiveAdapter(),
             SeasonalNaiveAdapter(season_length=7),

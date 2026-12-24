@@ -160,7 +160,7 @@ class TestEncompassingMultiStep:
         rng = np.random.default_rng(11)
         y, f_a, f_b = _encompassing_null(rng, 200, h)
 
-        result = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=h)
+        result = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=h)
 
         expected = _mhln_reference(y - f_a, y - f_b, h)
         assert_allclose(result.statistic, expected, rtol=1e-10)
@@ -172,7 +172,9 @@ class TestEncompassingMultiStep:
         y, f_a, f_b = _encompassing_null(rng, 200, 4)
 
         assert_allclose(
-            forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=4).statistic,
+            forecast_encompassing_test(
+                actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=4
+            ).statistic,
             -0.871116,
             atol=5e-7,
         )
@@ -183,9 +185,9 @@ class TestEncompassingMultiStep:
         rng = np.random.default_rng(11)
         y, f_a, f_b = _encompassing_null(rng, 200, 4)
 
-        base = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=4)
+        base = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=4)
         scaled = forecast_encompassing_test(
-            actual=scale * y, forecast_a=scale * f_a, forecast_b=scale * f_b, h=4
+            actuals=scale * y, forecast_a=scale * f_a, forecast_b=scale * f_b, horizon=4
         )
 
         assert_allclose(scaled.statistic, base.statistic, rtol=1e-9)
@@ -200,9 +202,11 @@ class TestEncompassingMultiStep:
         f_a = y + np.convolve(rng.standard_normal(201), [0.7, 0.7], mode="valid")
         f_b = 0.5 * y + np.convolve(rng.standard_normal(201), [0.7, 0.7], mode="valid")
 
-        base = forecast_encompassing_bidirectional(actual=y, forecast_a=f_a, forecast_b=f_b, h=2)
+        base = forecast_encompassing_bidirectional(
+            actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=2
+        )
         scaled = forecast_encompassing_bidirectional(
-            actual=scale * y, forecast_a=scale * f_a, forecast_b=scale * f_b, h=2
+            actuals=scale * y, forecast_a=scale * f_a, forecast_b=scale * f_b, horizon=2
         )
 
         assert scaled.recommendation == base.recommendation
@@ -213,7 +217,7 @@ class TestEncompassingMultiStep:
         rng = np.random.default_rng(20261210 + 10 * h + n)
         reps = 2000
         hits = sum(
-            by_keyword(forecast_encompassing_test, *_encompassing_null(rng, n, h), h=h).pvalue
+            by_keyword(forecast_encompassing_test, *_encompassing_null(rng, n, h), horizon=h).pvalue
             <= 0.05
             for _ in range(reps)
         )
@@ -228,7 +232,7 @@ class TestEncompassingMultiStep:
         f_b = y + 0.3 * np.convolve(rng.standard_normal(151), [0.7, 0.7], mode="valid")
 
         result = forecast_encompassing_test(
-            actual=y, forecast_a=f_a, forecast_b=f_b, h=2, alternative="a-encompasses-b"
+            actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=2, alternative="a-encompasses-b"
         )
 
         assert result.statistic > 0
@@ -241,7 +245,9 @@ class TestEncompassingMultiStep:
         f = y + rng.standard_normal(60)
 
         with pytest.warns(UserWarning, match="zero throughout"):
-            result = forecast_encompassing_test(actual=y, forecast_a=f, forecast_b=f.copy(), h=2)
+            result = forecast_encompassing_test(
+                actuals=y, forecast_a=f, forecast_b=f.copy(), horizon=2
+            )
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -260,7 +266,9 @@ class TestEncompassingMultiStep:
         y, f_b = f_a + error_a, f_a + diff
 
         with pytest.warns(UserWarning, match="constant and not zero"):
-            result = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=2)
+            result = forecast_encompassing_test(
+                actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=2
+            )
 
         assert result.statistic == math.inf
         assert result.pvalue == 0.0
@@ -274,7 +282,7 @@ class TestEncompassingMultiStep:
         f_b = f_b + 0.3
         error_a, diff = y - f_a, f_b - f_a
 
-        result = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=2)
+        result = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=2)
 
         assert_allclose(result.lambda_coef, np.dot(error_a, diff) / np.dot(diff, diff), rtol=1e-12)
         assert_allclose(np.mean(error_a * diff), result.lambda_coef * np.mean(diff**2), rtol=1e-12)
@@ -296,7 +304,7 @@ class TestEncompassingMultiStep:
             diff = 0.5 + np.convolve(rng.standard_normal(n + 1), [0.5**0.5] * 2, mode="valid")
             y = rng.standard_normal(n)
             result = forecast_encompassing_test(
-                actual=y, forecast_a=y - e_a, forecast_b=y - e_a + diff, h=h
+                actuals=y, forecast_a=y - e_a, forecast_b=y - e_a + diff, horizon=h
             )
             hits += result.pvalue <= 0.05
             coefs.append(result.lambda_coef)
@@ -311,9 +319,12 @@ class TestEncompassingMultiStep:
         f_a = y + (3e9 * rng.standard_normal(60)).astype(np.int64)
         f_b = y + (3e9 * rng.standard_normal(60)).astype(np.int64)
 
-        as_int = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=2)
+        as_int = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=2)
         as_float = forecast_encompassing_test(
-            actual=y.astype(float), forecast_a=f_a.astype(float), forecast_b=f_b.astype(float), h=2
+            actuals=y.astype(float),
+            forecast_a=f_a.astype(float),
+            forecast_b=f_b.astype(float),
+            horizon=2,
         )
 
         assert_allclose(as_int.statistic, as_float.statistic, rtol=1e-12)
@@ -321,35 +332,37 @@ class TestEncompassingMultiStep:
 
     @pytest.mark.parametrize("h", [1, 2])
     @pytest.mark.parametrize("bad", [np.nan, np.inf])
-    @pytest.mark.parametrize("which", ["actual", "forecast_a", "forecast_b"])
+    @pytest.mark.parametrize("which", ["actuals", "forecast_a", "forecast_b"])
     def test_non_finite_input_raises(self, h: int, bad: float, which: str) -> None:
         """A NaN reached the regression and raised numpy's LinAlgError."""
         rng = np.random.default_rng(20)
         arrays = {
-            "actual": rng.standard_normal(40),
+            "actuals": rng.standard_normal(40),
             "forecast_a": rng.standard_normal(40),
             "forecast_b": rng.standard_normal(40),
         }
         arrays[which][7] = bad
 
         with pytest.raises(ValueError, match=f"{which} contains NaN or infinite"):
-            forecast_encompassing_test(**arrays, h=h)
+            forecast_encompassing_test(**arrays, horizon=h)
 
     def test_horizon_must_be_positive(self) -> None:
         rng = np.random.default_rng(15)
         y = rng.standard_normal(40)
 
-        with pytest.raises(ValueError, match="h must be >= 1"):
-            forecast_encompassing_test(actual=y, forecast_a=y + 1.0, forecast_b=y - 1.0, h=0)
+        with pytest.raises(ValueError, match="horizon must be >= 1"):
+            forecast_encompassing_test(actuals=y, forecast_a=y + 1.0, forecast_b=y - 1.0, horizon=0)
 
     def test_horizon_must_be_below_the_sample_size(self) -> None:
         """At h >= n the small-sample factor is zero or undefined."""
         rng = np.random.default_rng(16)
         y = rng.standard_normal(40)
 
-        with pytest.raises(ValueError, match="h must be less than the number of observations"):
+        with pytest.raises(
+            ValueError, match="horizon must be less than the number of observations"
+        ):
             forecast_encompassing_test(
-                actual=y, forecast_a=y + rng.standard_normal(40), forecast_b=y - 1.0, h=40
+                actuals=y, forecast_a=y + rng.standard_normal(40), forecast_b=y - 1.0, horizon=40
             )
 
 
@@ -367,7 +380,7 @@ class TestEncompassingOneStep:
         f_a = y + rng.standard_normal(120)
         f_b = y + rng.standard_normal(120)
 
-        result = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=1)
+        result = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=1)
 
         reference = stats.ttest_1samp((y - f_a) * (f_b - f_a), 0.0)
         assert_allclose(result.statistic, reference.statistic, rtol=1e-12)
@@ -380,7 +393,7 @@ class TestEncompassingOneStep:
         f_a = y + rng.standard_normal(120)
         f_b = y + rng.standard_normal(120)
 
-        result = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=1)
+        result = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=1)
 
         assert_allclose(result.statistic, 6.114526471, rtol=1e-9)
         assert_allclose(result.pvalue, 1.2684112e-08, rtol=1e-6)
@@ -394,7 +407,7 @@ class TestEncompassingOneStep:
         f_a = y + rng.standard_normal(120)
         f_b = y + rng.standard_normal(120)
 
-        result = forecast_encompassing_test(actual=y, forecast_a=f_a, forecast_b=f_b, h=1)
+        result = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=1)
 
         fit = sm.OLS(y - f_a, sm.add_constant(f_b - f_a)).fit()
         assert_allclose(fit.tvalues[1], 9.526757117, rtol=1e-9)
@@ -418,7 +431,7 @@ class TestEncompassingOneStep:
             y = rng.standard_normal(n)
             hits += (
                 forecast_encompassing_test(
-                    actual=y, forecast_a=y - e_a, forecast_b=y - e_b, h=1
+                    actuals=y, forecast_a=y - e_a, forecast_b=y - e_b, horizon=1
                 ).pvalue
                 <= 0.05
             )
@@ -433,7 +446,9 @@ class TestEncompassingOneStep:
         f = y + rng.standard_normal(60)
 
         with pytest.warns(UserWarning, match="zero throughout"):
-            result = forecast_encompassing_test(actual=y, forecast_a=f, forecast_b=f.copy(), h=1)
+            result = forecast_encompassing_test(
+                actuals=y, forecast_a=f, forecast_b=f.copy(), horizon=1
+            )
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -623,7 +638,7 @@ class TestClarkWestLoss:
                 errors_restricted=y,
                 predictions_unrestricted=pred,
                 predictions_restricted=pred,
-                h=1,
+                horizon=1,
             )
 
         assert result.harvey_adjusted is False
@@ -693,7 +708,7 @@ class TestTailPValuesAgainstR:
         e1, e2 = _e13_cases()[case]
         r_statistic, r_pvalue = (float.fromhex(v) for v in R_TWO_SIDED[(case, loss)])
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=1, loss=loss)  # type: ignore[arg-type]
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=1, loss=loss)  # type: ignore[arg-type]
 
         assert_allclose(result.statistic, r_statistic, rtol=1e-12)
         assert result.pvalue > 0
@@ -704,7 +719,7 @@ class TestTailPValuesAgainstR:
         """Each alternative equals the tail of Student's t on n - 1 degrees of freedom."""
         e1, e2 = _e13_cases()["small_n30"]
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=1, alternative=alternative)  # type: ignore[arg-type]
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=1, alternative=alternative)  # type: ignore[arg-type]
 
         t_dist = stats.t(df=29)
         expected = {
@@ -717,7 +732,7 @@ class TestTailPValuesAgainstR:
     def test_normal_branch_keeps_the_tail(self) -> None:
         e1, e2 = _e13_cases()["extreme"]
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=1, harvey_correction=False)
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=1, harvey_correction=False)
 
         assert_allclose(result.pvalue, 2 * stats.norm.sf(abs(result.statistic)), rtol=1e-12)
         assert 0.0 < result.pvalue < 1e-18

@@ -25,7 +25,7 @@ class TestWildBootstrapBasic:
     def test_basic_bootstrap_runs(self) -> None:
         """Basic bootstrap should run without errors."""
         fold_stats = np.array([0.1, 0.2, 0.15, 0.12, 0.18])
-        result = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, random_state=42)
+        result = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, rng=42)
 
         assert isinstance(result, WildBootstrapResult)
         assert result.n_clusters == 5
@@ -50,7 +50,7 @@ class TestWildBootstrapBasic:
     def test_confidence_interval_reasonable(self) -> None:
         """Confidence interval should have reasonable width and bounds."""
         fold_stats = np.array([0.1, 0.2, 0.15, 0.12, 0.18])
-        result = wild_cluster_bootstrap(fold_stats, n_bootstrap=999, random_state=42)
+        result = wild_cluster_bootstrap(fold_stats, n_bootstrap=999, rng=42)
 
         # CI should have reasonable properties
         assert result.ci_lower < result.ci_upper  # Lower < upper
@@ -64,7 +64,7 @@ class TestWildBootstrapBasic:
         fold_stats = np.array([0.1, 0.2, 0.15, 0.12, 0.18])
         result = wild_cluster_bootstrap(fold_stats, n_bootstrap=99)
 
-        assert 0 <= result.p_value <= 1
+        assert 0 <= result.pvalue <= 1
 
 
 class TestWeightSelection:
@@ -73,7 +73,7 @@ class TestWeightSelection:
     def test_webb_weights_for_few_folds(self) -> None:
         """Webb weights should be used for < 13 folds."""
         fold_stats = np.array([0.1, 0.2, 0.15, 0.12, 0.18])  # 5 folds
-        result = wild_cluster_bootstrap(fold_stats, weight_type="auto", random_state=42)
+        result = wild_cluster_bootstrap(fold_stats, weight_type="auto", rng=42)
 
         assert result.weight_type == "webb"
 
@@ -106,11 +106,11 @@ class TestReproducibility:
         """Same random_state should produce identical results."""
         fold_stats = np.array([0.1, 0.2, 0.15, 0.12, 0.18])
 
-        result1 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, random_state=42)
-        result2 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, random_state=42)
+        result1 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, rng=42)
+        result2 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, rng=42)
 
         assert result1.se == result2.se
-        assert result1.p_value == result2.p_value
+        assert result1.pvalue == result2.pvalue
         np.testing.assert_array_equal(
             result1.bootstrap_distribution, result2.bootstrap_distribution
         )
@@ -119,8 +119,8 @@ class TestReproducibility:
         """Different random_state should produce different results."""
         fold_stats = np.array([0.1, 0.2, 0.15, 0.12, 0.18])
 
-        result1 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, random_state=42)
-        result2 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, random_state=123)
+        result1 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, rng=42)
+        result2 = wild_cluster_bootstrap(fold_stats, n_bootstrap=99, rng=123)
 
         assert not np.allclose(result1.bootstrap_distribution, result2.bootstrap_distribution)
 
@@ -177,7 +177,7 @@ class TestEdgeCases:
         result = wild_cluster_bootstrap(fold_stats, n_bootstrap=99)
 
         # P-value should be high for near-zero estimate
-        assert result.p_value > 0.5
+        assert result.pvalue > 0.5
 
     def test_few_folds_warning(self) -> None:
         """Should warn for very few folds (< 6)."""
@@ -237,7 +237,7 @@ class TestDataclassProperties:
         assert hasattr(result, "se")
         assert hasattr(result, "ci_lower")
         assert hasattr(result, "ci_upper")
-        assert hasattr(result, "p_value")
+        assert hasattr(result, "pvalue")
         assert hasattr(result, "n_bootstrap")
         assert hasattr(result, "n_clusters")
         assert hasattr(result, "weight_type")
@@ -281,7 +281,7 @@ class TestStudentTInterval:
         Before 2.5.0 the same call gave se 0.1179 and the interval
         [-0.241, 0.221], which excludes the estimate 0.3043.
         """
-        result = wild_cluster_bootstrap(AUDIT_FOLDS, random_state=0)
+        result = wild_cluster_bootstrap(AUDIT_FOLDS, rng=0)
 
         assert result.estimate == pytest.approx(0.3042857, abs=1e-7)
         assert result.se == pytest.approx(0.0064944, abs=1e-7)
@@ -295,7 +295,7 @@ class TestStudentTInterval:
         sem = stats.sem(folds)
 
         for alpha in (0.01, 0.05, 0.10, 0.20):
-            result = wild_cluster_bootstrap(folds, n_bootstrap=99, alpha=alpha, random_state=3)
+            result = wild_cluster_bootstrap(folds, n_bootstrap=99, alpha=alpha, rng=3)
             low, high = stats.t.interval(1 - alpha, len(folds) - 1, loc=folds.mean(), scale=sem)
 
             assert result.se == pytest.approx(sem, rel=1e-12)
@@ -307,8 +307,8 @@ class TestStudentTInterval:
 
         The old percentile interval stayed centred at 0 whatever the estimate.
         """
-        base = wild_cluster_bootstrap(AUDIT_FOLDS, random_state=0)
-        shifted = wild_cluster_bootstrap(AUDIT_FOLDS + 10.0, random_state=0)
+        base = wild_cluster_bootstrap(AUDIT_FOLDS, rng=0)
+        shifted = wild_cluster_bootstrap(AUDIT_FOLDS + 10.0, rng=0)
 
         assert shifted.se == pytest.approx(base.se, rel=1e-9)
         assert shifted.ci_lower == pytest.approx(base.ci_lower + 10.0, rel=1e-12)
@@ -318,12 +318,12 @@ class TestStudentTInterval:
 
     def test_interval_does_not_depend_on_the_bootstrap(self) -> None:
         """Seed, number of draws and weight type change the p-value only."""
-        reference = wild_cluster_bootstrap(AUDIT_FOLDS, n_bootstrap=999, random_state=0)
+        reference = wild_cluster_bootstrap(AUDIT_FOLDS, n_bootstrap=999, rng=0)
 
         for kwargs in (
-            {"n_bootstrap": 999, "random_state": 1},
-            {"n_bootstrap": 49, "random_state": 0},
-            {"n_bootstrap": 999, "random_state": 0, "weight_type": "rademacher"},
+            {"n_bootstrap": 999, "rng": 1},
+            {"n_bootstrap": 49, "rng": 0},
+            {"n_bootstrap": 999, "rng": 0, "weight_type": "rademacher"},
         ):
             other = wild_cluster_bootstrap(AUDIT_FOLDS, **kwargs)  # type: ignore[arg-type]
             assert other.se == reference.se
@@ -332,7 +332,7 @@ class TestStudentTInterval:
 
     def test_bootstrap_distribution_is_the_null_distribution(self) -> None:
         """The draws mean(w * d) are centred at 0, far from the estimate 0.3043."""
-        result = wild_cluster_bootstrap(AUDIT_FOLDS, n_bootstrap=4999, random_state=0)
+        result = wild_cluster_bootstrap(AUDIT_FOLDS, n_bootstrap=4999, rng=0)
 
         assert abs(np.mean(result.bootstrap_distribution)) < 0.01
         # sd of mean(w * d) is sqrt(sum(d^2)) / G = 0.1151 for variance-1 weights
@@ -342,7 +342,7 @@ class TestStudentTInterval:
 
     def test_identical_folds_give_zero_width_interval(self) -> None:
         """With no spread across folds the SE is 0 and the interval is a point."""
-        result = wild_cluster_bootstrap(np.full(6, 0.25), n_bootstrap=99, random_state=0)
+        result = wild_cluster_bootstrap(np.full(6, 0.25), n_bootstrap=99, rng=0)
 
         assert result.se == 0.0
         assert result.ci_lower == result.ci_upper == pytest.approx(0.25)

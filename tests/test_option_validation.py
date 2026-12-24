@@ -117,7 +117,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         variance_method=v,
     ),
     ("temporalcv.statistical_tests", "pt_test", "variance_method"): lambda v: st.pt_test(
-        actual=_Y, predicted=_Y - _E1, move_threshold=0.5, variance_method=v
+        actuals=_Y, predictions=_Y - _E1, move_threshold=0.5, variance_method=v
     ),
     ("temporalcv.statistical_tests", "gw_test", "alternative"): lambda v: st.gw_test(
         errors_1=_E1, errors_2=_E2, alternative=v
@@ -130,7 +130,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         "forecast_encompassing_test",
         "alternative",
     ): lambda v: st.forecast_encompassing_test(
-        actual=_Y, forecast_a=_Y - _E1, forecast_b=_Y - _E2, alternative=v
+        actuals=_Y, forecast_a=_Y - _E1, forecast_b=_Y - _E2, alternative=v
     ),
     (
         "temporalcv.statistical_tests",
@@ -152,10 +152,10 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         "loss",
     ): lambda v: st.compare_models_horizons({"a": _BY_H1, "b": _BY_H2}, loss=v),
     ("temporalcv.statistical_tests", "reality_check_test", "loss"): lambda v: st.reality_check_test(
-        benchmark_errors=_E1, model_errors_dict={"b": _E2}, loss=v, n_bootstrap=20, random_state=0
+        benchmark_errors=_E1, model_errors_dict={"b": _E2}, loss=v, n_bootstrap=20, rng=0
     ),
     ("temporalcv.statistical_tests", "spa_test", "loss"): lambda v: st.spa_test(
-        benchmark_errors=_E1, model_errors_dict={"b": _E2}, loss=v, n_bootstrap=20, random_state=0
+        benchmark_errors=_E1, model_errors_dict={"b": _E2}, loss=v, n_bootstrap=20, rng=0
     ),
     ("temporalcv.bagging.base", "TimeSeriesBagger.__init__", "aggregation"): lambda v: (
         TimeSeriesBagger(LinearRegression(), strategy=MovingBlockBootstrap(), aggregation=v)
@@ -164,7 +164,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         "temporalcv.inference.wild_bootstrap",
         "wild_cluster_bootstrap",
         "weight_type",
-    ): lambda v: wild_cluster_bootstrap(_E1[:8], weight_type=v, n_bootstrap=20, random_state=0),
+    ): lambda v: wild_cluster_bootstrap(_E1[:8], weight_type=v, n_bootstrap=20, rng=0),
     ("temporalcv.lag_selection", "auto_select_lag", "method"): lambda v: (
         lag_selection.auto_select_lag(_Y, method=v)
     ),
@@ -289,13 +289,13 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         )
     ),
     ("temporalcv.gates", "predictive_signal_test", "method"): lambda v: (
-        gates.predictive_signal_test(Ridge(), _X, _Y, method=v, n_shuffles=20, random_state=0)
+        gates.predictive_signal_test(Ridge(), _X, _Y, method=v, n_shuffles=20, rng=0)
     ),
     ("temporalcv.gates", "predictive_signal_test", "permutation"): lambda v: (
-        gates.predictive_signal_test(Ridge(), _X, _Y, permutation=v, n_shuffles=20, random_state=0)
+        gates.predictive_signal_test(Ridge(), _X, _Y, permutation=v, n_shuffles=20, rng=0)
     ),
-    ("temporalcv.gates", "predictive_signal_test", "block_size"): lambda v: (
-        gates.predictive_signal_test(Ridge(), _X, _Y, block_size=v, n_shuffles=20, random_state=0)
+    ("temporalcv.gates", "predictive_signal_test", "block_length"): lambda v: (
+        gates.predictive_signal_test(Ridge(), _X, _Y, block_length=v, n_shuffles=20, rng=0)
     ),
     ("temporalcv.gates", "predictive_signal_test", "bootstrap_block_length"): lambda v: (
         gates.predictive_signal_test(
@@ -306,13 +306,11 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
             bootstrap_ci=True,
             n_bootstrap=20,
             bootstrap_block_length=v,
-            random_state=0,
+            rng=0,
         )
     ),
     ("temporalcv.gates", "SignalTestResult.to_gate", "on_signal"): lambda v: (
-        gates.predictive_signal_test(Ridge(), _X, _Y, n_shuffles=20, random_state=0).to_gate(
-            on_signal=v
-        )
+        gates.predictive_signal_test(Ridge(), _X, _Y, n_shuffles=20, rng=0).to_gate(on_signal=v)
     ),
     ("temporalcv.gates", "gate_synthetic_ar1", "bootstrap_block_length"): lambda v: (
         gates.gate_synthetic_ar1(
@@ -321,21 +319,19 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
             bootstrap_ci=True,
             n_bootstrap=20,
             bootstrap_block_length=v,
-            random_state=0,
+            rng=0,
         )
     ),
     (
         "temporalcv.inference.block_bootstrap_ci",
         "moving_block_bootstrap",
         "block_length",
-    ): lambda v: moving_block_bootstrap(
-        _Y, np.mean, n_bootstrap=20, block_length=v, random_state=0
-    ),
+    ): lambda v: moving_block_bootstrap(_Y, np.mean, n_bootstrap=20, block_length=v, rng=0),
     ("temporalcv.inference.block_bootstrap_ci", "bootstrap_ci_mean", "block_length"): lambda v: (
-        bootstrap_ci_mean(_Y, n_bootstrap=20, block_length=v, random_state=0)
+        bootstrap_ci_mean(_Y, n_bootstrap=20, block_length=v, rng=0)
     ),
     ("temporalcv.inference.block_bootstrap_ci", "bootstrap_ci_mae", "block_length"): lambda v: (
-        bootstrap_ci_mae(_E1, n_bootstrap=20, block_length=v, random_state=0)
+        bootstrap_ci_mae(_E1, n_bootstrap=20, block_length=v, rng=0)
     ),
     ("temporalcv.gates", "run_gates_stratified", "regimes"): lambda v: gates.run_gates_stratified(
         overall_gates=[], actuals=_Y, predictions=_Y - _E1, regimes=v
@@ -361,7 +357,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         changepoint.classify_regimes_from_changepoints(_Y, changepoints=[], method=v)
     ),
     ("temporalcv.diagnostics.influence", "compute_dm_influence", "loss"): lambda v: (
-        compute_dm_influence(errors1=_E1, errors2=_E2, loss=v)
+        compute_dm_influence(errors_1=_E1, errors_2=_E2, loss=v)
     ),
     ("temporalcv.diagnostics.sensitivity", "gap_sensitivity_analysis", "metric"): lambda v: (
         gap_sensitivity_analysis(Ridge(), _X, _Y, gap_range=[0, 1], n_splits=3, metric=v)
@@ -394,7 +390,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
 ALSO_ACCEPTS: dict[tuple[str, str, str], tuple[object, ...]] = {
     ("temporalcv.gates", "gate_signal_verification", "block_size"): (1,),
     ("temporalcv.gates", "gate_signal_verification", "bootstrap_block_length"): (1,),
-    ("temporalcv.gates", "predictive_signal_test", "block_size"): (1,),
+    ("temporalcv.gates", "predictive_signal_test", "block_length"): (1,),
     ("temporalcv.gates", "predictive_signal_test", "bootstrap_block_length"): (1,),
     ("temporalcv.gates", "gate_synthetic_ar1", "bootstrap_block_length"): (1,),
     ("temporalcv.inference.block_bootstrap_ci", "moving_block_bootstrap", "block_length"): (1,),

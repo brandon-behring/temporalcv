@@ -113,7 +113,7 @@ class TestWalkForwardGatePipeline:
         # 5. DM Test: Compare to persistence
         errors_model = np.array(model_errors[:40])  # Need at least n >= 30
         errors_persistence = np.array(persistence_errors[:40])
-        dm_result = dm_test(errors_1=errors_model, errors_2=errors_persistence, h=1)
+        dm_result = dm_test(errors_1=errors_model, errors_2=errors_persistence, horizon=1)
         # Result should be a valid test output (note: 'pvalue' not 'p_value')
         assert hasattr(dm_result, "statistic")
         assert hasattr(dm_result, "pvalue")
@@ -165,7 +165,7 @@ class TestConformalCoveragePipeline:
         # Initialize conformal predictor with calibration data
         train_preds = model.predict(X_train)
         acp = AdaptiveConformalPredictor(alpha=0.1, gamma=0.05)
-        acp.initialize(initial_predictions=train_preds, initial_actuals=y_train_clean)
+        acp.initialize(predictions=train_preds, actuals=y_train_clean)
 
         # Online prediction with updates
         test_preds = model.predict(X_test)
@@ -219,7 +219,7 @@ class TestBaggingUncertaintyPipeline:
             base_model=Ridge(alpha=1.0),
             n_estimators=10,
             block_length=10,
-            random_state=42,
+            rng=42,
         )
         bagger.fit(X_train, y_train)
 
@@ -271,7 +271,7 @@ class TestLeakageDetectionPipeline:
             y_leaky,
             n_shuffles=3,
             threshold=0.05,
-            random_state=42,
+            rng=42,
         ).to_gate(on_signal="halt")
 
         # Should detect leakage (HALT) or at least warn
@@ -302,12 +302,12 @@ class TestStatisticalTestIntegration:
         errors_naive = np.abs(naive_preds - actuals)
 
         # DM Test
-        dm_result = dm_test(errors_1=errors_model, errors_2=errors_naive, h=1)
+        dm_result = dm_test(errors_1=errors_model, errors_2=errors_naive, horizon=1)
 
         # PT Test (for direction) - needs >= 30 samples
         changes = np.diff(actuals)
         pred_changes = np.diff(model_preds)
-        pt_result = pt_test(actual=pred_changes, predicted=changes)
+        pt_result = pt_test(actuals=pred_changes, predictions=changes)
 
         # Both should produce valid output (note: 'pvalue' not 'p_value', 'statistic' not 'test_statistic')
         assert hasattr(dm_result, "statistic")

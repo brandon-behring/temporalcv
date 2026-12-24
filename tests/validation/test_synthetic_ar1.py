@@ -71,7 +71,7 @@ class TestSyntheticAR1Validation:
             phi=0.95,
             sigma=1.0,
             n_samples=200,
-            random_state=42,
+            rng=42,
         )
 
         assert result.status == GateStatus.PASS, (
@@ -93,7 +93,7 @@ class TestSyntheticAR1Validation:
             sigma=1.0,
             n_samples=500,  # Large sample for stable estimate
             n_lags=3,
-            random_state=42,
+            rng=42,
         )
 
         assert result.status == GateStatus.PASS, (
@@ -116,7 +116,7 @@ class TestSyntheticAR1Validation:
             model=model,
             phi=0.9,
             sigma=2.5,
-            random_state=42,
+            rng=42,
         )
 
         expected_theoretical = 2.5 * np.sqrt(2 / np.pi)
@@ -138,7 +138,7 @@ class TestSyntheticAR1Parameters:
             model=model,
             phi=0.85,
             sigma=1.0,
-            random_state=42,
+            rng=42,
         )
 
         assert result.details["phi"] == 0.85
@@ -151,7 +151,7 @@ class TestSyntheticAR1Parameters:
             model=model,
             phi=0.9,
             sigma=1.5,
-            random_state=42,
+            rng=42,
         )
 
         assert result.details["sigma"] == 1.5
@@ -166,7 +166,7 @@ class TestSyntheticAR1Parameters:
                 phi=phi,
                 sigma=1.0,
                 n_samples=100,
-                random_state=42,
+                rng=42,
             )
 
             assert result.status in (
@@ -187,7 +187,7 @@ class TestSyntheticAR1Statistics:
             model=model,
             phi=0.9,
             sigma=1.0,
-            random_state=42,
+            rng=42,
         )
 
         assert "model_mae" in result.details
@@ -207,7 +207,7 @@ class TestSyntheticAR1Statistics:
             model=model,
             phi=0.9,
             sigma=1.0,
-            random_state=42,
+            rng=42,
         )
 
         model_mae = result.details["model_mae"]
@@ -220,8 +220,8 @@ class TestSyntheticAR1Statistics:
         """Same random_state should give same results."""
         model = MockMeanPredictor()
 
-        result1 = gate_synthetic_ar1(model, phi=0.9, sigma=1.0, random_state=123)
-        result2 = gate_synthetic_ar1(model, phi=0.9, sigma=1.0, random_state=123)
+        result1 = gate_synthetic_ar1(model, phi=0.9, sigma=1.0, rng=123)
+        result2 = gate_synthetic_ar1(model, phi=0.9, sigma=1.0, rng=123)
 
         assert result1.metric_value == result2.metric_value
         assert result1.details["model_mae"] == result2.details["model_mae"]
@@ -239,7 +239,7 @@ class TestSyntheticAR1EdgeCases:
             phi=0.99,
             sigma=1.0,
             n_samples=200,
-            random_state=42,
+            rng=42,
         )
 
         # Should complete without error
@@ -254,7 +254,7 @@ class TestSyntheticAR1EdgeCases:
             phi=0.1,
             sigma=1.0,
             n_samples=200,
-            random_state=42,
+            rng=42,
         )
 
         # For phi near 0, mean predictor is nearly optimal
@@ -269,7 +269,7 @@ class TestSyntheticAR1EdgeCases:
             phi=0.9,
             sigma=1.0,
             n_samples=50,  # Small
-            random_state=42,
+            rng=42,
         )
 
         # Should complete (may warn about sample size)

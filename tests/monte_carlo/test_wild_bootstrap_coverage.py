@@ -45,11 +45,11 @@ class TestWildBootstrapCoverage:
             result = wild_cluster_bootstrap(
                 fold_stats,
                 n_bootstrap=499,
-                random_state=seed,
+                rng=seed,
             )
 
             # Count rejections at alpha=0.05
-            if result.p_value < 0.05:
+            if result.pvalue < 0.05:
                 rejections += 1
 
         type_i_rate = rejections / N_SIMS
@@ -74,10 +74,10 @@ class TestWildBootstrapCoverage:
             result = wild_cluster_bootstrap(
                 fold_stats,
                 n_bootstrap=499,
-                random_state=seed,
+                rng=seed,
             )
 
-            if result.p_value < 0.05:
+            if result.pvalue < 0.05:
                 rejections += 1
 
         type_i_rate = rejections / N_SIMS
@@ -103,10 +103,10 @@ class TestWildBootstrapCoverage:
             result = wild_cluster_bootstrap(
                 fold_stats,
                 n_bootstrap=499,
-                random_state=seed,
+                rng=seed,
             )
 
-            if result.p_value < 0.05:
+            if result.pvalue < 0.05:
                 rejections += 1
 
         type_i_rate = rejections / N_SIMS
@@ -146,14 +146,14 @@ class TestWeightTypeComparison:
                 fold_stats,
                 n_bootstrap=299,
                 weight_type="webb",
-                random_state=seed,
+                rng=seed,
             )
 
             result_rademacher = wild_cluster_bootstrap(
                 fold_stats,
                 n_bootstrap=299,
                 weight_type="rademacher",
-                random_state=seed + 10000,
+                rng=seed + 10000,
             )
 
             webb_widths.append(result_webb.ci_upper - result_webb.ci_lower)
@@ -208,7 +208,7 @@ class TestE2EqualClusters:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", UserWarning)  # the G < 6 notice
                     # The interval does not use the bootstrap draws: few are enough.
-                    result = wild_cluster_bootstrap(folds, n_bootstrap=19, random_state=0)
+                    result = wild_cluster_bootstrap(folds, n_bootstrap=19, rng=0)
                 covered += result.ci_lower <= E2_SIGMA_D <= result.ci_upper
 
             coverage = covered / N_SIMS
@@ -229,8 +229,8 @@ class TestE2EqualClusters:
                 seed = int(rng.integers(2**31))
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", UserWarning)
-                    result = wild_cluster_bootstrap(folds, n_bootstrap=199, random_state=seed)
-                rejections += result.p_value <= 0.05
+                    result = wild_cluster_bootstrap(folds, n_bootstrap=199, rng=seed)
+                rejections += result.pvalue <= 0.05
             rates[n_clusters] = rejections / N_SIMS
 
         pooled = float(np.mean(list(rates.values())))
@@ -266,11 +266,11 @@ class TestWildBootstrapEdgeCases:
             result = wild_cluster_bootstrap(
                 fold_stats,
                 n_bootstrap=299,
-                random_state=seed,
+                rng=seed,
             )
 
             # Should reject H0: mean = 0 using p-value
-            if result.p_value < 0.05:
+            if result.pvalue < 0.05:
                 rejections += 1
 
         power = rejections / N_SIMS
@@ -292,7 +292,7 @@ class TestWildBootstrapEdgeCases:
             result = wild_cluster_bootstrap(
                 fold_stats,
                 n_bootstrap=199,
-                random_state=seed,
+                rng=seed,
             )
 
             # Should return valid result

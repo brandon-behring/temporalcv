@@ -1428,7 +1428,7 @@ class TestNestedWalkForwardCV:
             n_iter=5,
             n_outer_splits=2,
             n_inner_splits=2,
-            random_state=42,
+            rng=42,
         )
         nested_cv.fit(X, y)
 

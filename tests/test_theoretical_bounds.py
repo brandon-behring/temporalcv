@@ -34,9 +34,9 @@ class TestTheoreticalAR1MSEBound:
     def test_h1_equals_sigma_sq(self) -> None:
         """For h=1, MSE = σ² (innovation variance is irreducible)."""
         # Any phi value, h=1 should give sigma_sq
-        assert theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, h=1) == pytest.approx(1.0)
-        assert theoretical_ar1_mse_bound(phi=0.5, sigma_sq=4.0, h=1) == pytest.approx(4.0)
-        assert theoretical_ar1_mse_bound(phi=-0.7, sigma_sq=2.0, h=1) == pytest.approx(2.0)
+        assert theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, horizon=1) == pytest.approx(1.0)
+        assert theoretical_ar1_mse_bound(phi=0.5, sigma_sq=4.0, horizon=1) == pytest.approx(4.0)
+        assert theoretical_ar1_mse_bound(phi=-0.7, sigma_sq=2.0, horizon=1) == pytest.approx(2.0)
 
     def test_phi_zero_constant_in_horizon(self) -> None:
         """For φ=0 (white noise), MSE = σ² at EVERY horizon.
@@ -46,20 +46,20 @@ class TestTheoreticalAR1MSEBound:
         special case wrongly returned it here; fixed 2026-06-09). Must agree
         with theoretical_ar2_mse_bound(0, 0, ...), the ψ-weight implementation.
         """
-        assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, h=1) == pytest.approx(1.0)
-        assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, h=5) == pytest.approx(1.0)
-        assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=2.0, h=10) == pytest.approx(2.0)
+        assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, horizon=1) == pytest.approx(1.0)
+        assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, horizon=5) == pytest.approx(1.0)
+        assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=2.0, horizon=10) == pytest.approx(2.0)
         for h in (1, 3, 10):
-            assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.5, h=h) == pytest.approx(
-                theoretical_ar2_mse_bound(phi1=0.0, phi2=0.0, sigma_sq=1.5, h=h)
+            assert theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.5, horizon=h) == pytest.approx(
+                theoretical_ar2_mse_bound(phi1=0.0, phi2=0.0, sigma_sq=1.5, horizon=h)
             )
 
     def test_mse_increases_with_horizon(self) -> None:
         """MSE should increase with forecast horizon."""
-        mse_h1 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, h=1)
-        mse_h2 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, h=2)
-        mse_h5 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, h=5)
-        mse_h10 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, h=10)
+        mse_h1 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, horizon=1)
+        mse_h2 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, horizon=2)
+        mse_h5 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, horizon=5)
+        mse_h10 = theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, horizon=10)
 
         assert mse_h1 < mse_h2 < mse_h5 < mse_h10
 
@@ -69,38 +69,38 @@ class TestTheoreticalAR1MSEBound:
         unconditional_var = sigma_sq / (1 - phi**2)  # 5.263...
 
         # Large horizon should approach unconditional variance
-        mse_h100 = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma_sq, h=100)
+        mse_h100 = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma_sq, horizon=100)
         assert mse_h100 == pytest.approx(unconditional_var, rel=1e-3)
 
     def test_negative_phi(self) -> None:
         """Should work with negative AR coefficient."""
         # φ = -0.8 (oscillating AR(1))
-        mse = theoretical_ar1_mse_bound(phi=-0.8, sigma_sq=1.0, h=3)
+        mse = theoretical_ar1_mse_bound(phi=-0.8, sigma_sq=1.0, horizon=3)
         assert mse > 1.0  # Must be > h=1 MSE
         assert mse < 10.0  # But bounded
 
     def test_rejects_nonstationary(self) -> None:
         """Should reject |φ| >= 1."""
         with pytest.raises(ValueError, match="stationarity"):
-            theoretical_ar1_mse_bound(phi=1.0, sigma_sq=1.0, h=1)
+            theoretical_ar1_mse_bound(phi=1.0, sigma_sq=1.0, horizon=1)
         with pytest.raises(ValueError, match="stationarity"):
-            theoretical_ar1_mse_bound(phi=-1.0, sigma_sq=1.0, h=1)
+            theoretical_ar1_mse_bound(phi=-1.0, sigma_sq=1.0, horizon=1)
         with pytest.raises(ValueError, match="stationarity"):
-            theoretical_ar1_mse_bound(phi=1.5, sigma_sq=1.0, h=1)
+            theoretical_ar1_mse_bound(phi=1.5, sigma_sq=1.0, horizon=1)
 
     def test_rejects_nonpositive_sigma_sq(self) -> None:
         """Should reject σ² <= 0."""
         with pytest.raises(ValueError, match="positive"):
-            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=0.0, h=1)
+            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=0.0, horizon=1)
         with pytest.raises(ValueError, match="positive"):
-            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=-1.0, h=1)
+            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=-1.0, horizon=1)
 
     def test_rejects_invalid_horizon(self) -> None:
         """Should reject h < 1."""
-        with pytest.raises(ValueError, match="h must"):
-            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=1.0, h=0)
-        with pytest.raises(ValueError, match="h must"):
-            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=1.0, h=-1)
+        with pytest.raises(ValueError, match="horizon must"):
+            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=1.0, horizon=0)
+        with pytest.raises(ValueError, match="horizon must"):
+            theoretical_ar1_mse_bound(phi=0.5, sigma_sq=1.0, horizon=-1)
 
 
 class TestTheoreticalAR1MAEBound:
@@ -110,15 +110,17 @@ class TestTheoreticalAR1MAEBound:
         """For h=1, MAE = σ·√(2/π) ≈ 0.798σ."""
         expected = np.sqrt(2.0 / np.pi)  # ≈ 0.798
 
-        assert theoretical_ar1_mae_bound(sigma=1.0, phi=0.0, h=1) == pytest.approx(expected)
-        assert theoretical_ar1_mae_bound(sigma=2.0, phi=0.0, h=1) == pytest.approx(2.0 * expected)
+        assert theoretical_ar1_mae_bound(sigma=1.0, phi=0.0, horizon=1) == pytest.approx(expected)
+        assert theoretical_ar1_mae_bound(sigma=2.0, phi=0.0, horizon=1) == pytest.approx(
+            2.0 * expected
+        )
 
     def test_mae_less_than_rmse(self) -> None:
         """MAE should be less than RMSE for Gaussian errors."""
         for phi in [0.0, 0.5, 0.9, -0.7]:
-            mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=1.0, h=5)
+            mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=1.0, horizon=5)
             rmse = np.sqrt(mse)
-            mae = theoretical_ar1_mae_bound(sigma=1.0, phi=phi, h=5)
+            mae = theoretical_ar1_mae_bound(sigma=1.0, phi=phi, horizon=5)
             assert mae < rmse
 
     def test_mae_ratio_to_rmse(self) -> None:
@@ -126,9 +128,9 @@ class TestTheoreticalAR1MAEBound:
         expected_ratio = np.sqrt(2.0 / np.pi)
 
         for phi in [0.0, 0.5, 0.9]:
-            mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=1.0, h=3)
+            mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=1.0, horizon=3)
             rmse = np.sqrt(mse)
-            mae = theoretical_ar1_mae_bound(sigma=1.0, phi=phi, h=3)
+            mae = theoretical_ar1_mae_bound(sigma=1.0, phi=phi, horizon=3)
             assert mae / rmse == pytest.approx(expected_ratio, rel=1e-6)
 
 
@@ -142,23 +144,23 @@ class TestTheoreticalAR2MSEBound:
 
     def test_h1_equals_sigma_sq(self) -> None:
         """For h=1, MSE = σ² (innovation variance)."""
-        assert theoretical_ar2_mse_bound(phi1=0.5, phi2=0.3, sigma_sq=1.0, h=1) == pytest.approx(
-            1.0
-        )
+        assert theoretical_ar2_mse_bound(
+            phi1=0.5, phi2=0.3, sigma_sq=1.0, horizon=1
+        ) == pytest.approx(1.0)
 
     def test_ar2_reduces_to_ar1(self) -> None:
         """When φ₂=0, should match AR(1) bounds."""
         phi1 = 0.7
         for h in [1, 2, 5]:
-            ar2_mse = theoretical_ar2_mse_bound(phi1=phi1, phi2=0.0, sigma_sq=1.0, h=h)
-            ar1_mse = theoretical_ar1_mse_bound(phi=phi1, sigma_sq=1.0, h=h)
+            ar2_mse = theoretical_ar2_mse_bound(phi1=phi1, phi2=0.0, sigma_sq=1.0, horizon=h)
+            ar1_mse = theoretical_ar1_mse_bound(phi=phi1, sigma_sq=1.0, horizon=h)
             assert ar2_mse == pytest.approx(ar1_mse, rel=1e-6)
 
     def test_mse_increases_with_horizon(self) -> None:
         """MSE should increase with forecast horizon."""
-        mse_h1 = theoretical_ar2_mse_bound(phi1=0.5, phi2=0.3, sigma_sq=1.0, h=1)
-        mse_h3 = theoretical_ar2_mse_bound(phi1=0.5, phi2=0.3, sigma_sq=1.0, h=3)
-        mse_h5 = theoretical_ar2_mse_bound(phi1=0.5, phi2=0.3, sigma_sq=1.0, h=5)
+        mse_h1 = theoretical_ar2_mse_bound(phi1=0.5, phi2=0.3, sigma_sq=1.0, horizon=1)
+        mse_h3 = theoretical_ar2_mse_bound(phi1=0.5, phi2=0.3, sigma_sq=1.0, horizon=3)
+        mse_h5 = theoretical_ar2_mse_bound(phi1=0.5, phi2=0.3, sigma_sq=1.0, horizon=5)
 
         assert mse_h1 < mse_h3 < mse_h5
 
@@ -166,11 +168,11 @@ class TestTheoreticalAR2MSEBound:
         """Should reject coefficients violating stationarity."""
         # φ₁ + φ₂ >= 1 violates stationarity
         with pytest.raises(ValueError, match="stationarity"):
-            theoretical_ar2_mse_bound(phi1=0.6, phi2=0.6, sigma_sq=1.0, h=1)
+            theoretical_ar2_mse_bound(phi1=0.6, phi2=0.6, sigma_sq=1.0, horizon=1)
 
         # |φ₂| >= 1 violates stationarity
         with pytest.raises(ValueError, match="stationarity"):
-            theoretical_ar2_mse_bound(phi1=0.5, phi2=1.0, sigma_sq=1.0, h=1)
+            theoretical_ar2_mse_bound(phi1=0.5, phi2=1.0, sigma_sq=1.0, horizon=1)
 
 
 # =============================================================================
@@ -186,13 +188,13 @@ class TestCheckAgainstAR1Bounds:
         # Theoretical MSE for h=1 is 1.0
         # With tolerance=1.5, threshold is 0.667
         # Model MSE of 0.5 should HALT
-        result = check_against_ar1_bounds(model_mse=0.5, phi=0.9, sigma_sq=1.0, h=1)
+        result = check_against_ar1_bounds(model_mse=0.5, phi=0.9, sigma_sq=1.0, horizon=1)
         assert result.status == GateStatus.HALT
         assert "leakage" in result.message.lower()
 
     def test_pass_at_the_theoretical_minimum(self) -> None:
         """The exact conditional mean attains the minimum: that is a PASS (WARN through 2.4.1)."""
-        result = check_against_ar1_bounds(model_mse=1.0, phi=0.9, sigma_sq=1.0, h=1)
+        result = check_against_ar1_bounds(model_mse=1.0, phi=0.9, sigma_sq=1.0, horizon=1)
         assert result.status == GateStatus.PASS
 
     @pytest.mark.parametrize(
@@ -207,7 +209,7 @@ class TestCheckAgainstAR1Bounds:
     )
     def test_bands_with_the_default_tolerances(self, model_mse: float, expected: str) -> None:
         """HALT below 1/1.5 of the minimum, WARN from there to 1/1.25, PASS from 1/1.25 up."""
-        result = check_against_ar1_bounds(model_mse=model_mse, phi=0.9, sigma_sq=1.0, h=1)
+        result = check_against_ar1_bounds(model_mse=model_mse, phi=0.9, sigma_sq=1.0, horizon=1)
         assert result.status == expected
 
     def test_warn_tolerance_moves_the_warning_band(self) -> None:
@@ -232,25 +234,27 @@ class TestCheckAgainstAR1Bounds:
     def test_pass_when_within_range(self) -> None:
         """PASS when model MSE is reasonably above theoretical."""
         # Model MSE of 1.5 is 50% above theoretical minimum
-        result = check_against_ar1_bounds(model_mse=1.5, phi=0.9, sigma_sq=1.0, h=1)
+        result = check_against_ar1_bounds(model_mse=1.5, phi=0.9, sigma_sq=1.0, horizon=1)
         assert result.status == GateStatus.PASS
 
     def test_skip_when_invalid_params(self) -> None:
         """SKIP when AR parameters are invalid."""
         # Non-stationary phi
-        result = check_against_ar1_bounds(model_mse=1.0, phi=1.5, sigma_sq=1.0, h=1)
+        result = check_against_ar1_bounds(model_mse=1.0, phi=1.5, sigma_sq=1.0, horizon=1)
         assert result.status == GateStatus.SKIP
 
     def test_custom_tolerance(self) -> None:
         """Should respect custom tolerance factor."""
         # With tolerance=2.0, threshold is 0.5
         # Model MSE of 0.6 should PASS (0.6 > 0.5)
-        result = check_against_ar1_bounds(model_mse=0.6, phi=0.9, sigma_sq=1.0, h=1, tolerance=2.0)
+        result = check_against_ar1_bounds(
+            model_mse=0.6, phi=0.9, sigma_sq=1.0, horizon=1, tolerance=2.0
+        )
         assert result.status != GateStatus.HALT
 
     def test_details_contain_metadata(self) -> None:
         """Result details should contain useful metadata."""
-        result = check_against_ar1_bounds(model_mse=1.5, phi=0.9, sigma_sq=1.0, h=1)
+        result = check_against_ar1_bounds(model_mse=1.5, phi=0.9, sigma_sq=1.0, horizon=1)
 
         assert result.details is not None
         assert "model_mse" in result.details
@@ -260,7 +264,7 @@ class TestCheckAgainstAR1Bounds:
 
     def test_recommendation_for_halt(self) -> None:
         """HALT result should include actionable recommendation."""
-        result = check_against_ar1_bounds(model_mse=0.3, phi=0.9, sigma_sq=1.0, h=1)
+        result = check_against_ar1_bounds(model_mse=0.3, phi=0.9, sigma_sq=1.0, horizon=1)
         assert result.status == GateStatus.HALT
         assert result.recommendation is not None
         assert len(result.recommendation) > 0
@@ -277,25 +281,25 @@ class TestGenerateAR1Series:
     def test_returns_correct_length(self) -> None:
         """Should return series of requested length."""
         for n in [10, 100, 500]:
-            series = generate_ar1_series(phi=0.9, sigma=1.0, n=n, random_state=42)
+            series = generate_ar1_series(phi=0.9, sigma=1.0, n=n, rng=42)
             assert len(series) == n
 
     def test_reproducible_with_seed(self) -> None:
         """Same seed should give same series."""
-        series1 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, random_state=42)
-        series2 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, random_state=42)
+        series1 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, rng=42)
+        series2 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, rng=42)
         np.testing.assert_array_equal(series1, series2)
 
     def test_different_seeds_give_different_series(self) -> None:
         """Different seeds should give different series."""
-        series1 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, random_state=42)
-        series2 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, random_state=123)
+        series1 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, rng=42)
+        series2 = generate_ar1_series(phi=0.9, sigma=1.0, n=100, rng=123)
         assert not np.allclose(series1, series2)
 
     def test_autocorrelation_matches_phi(self) -> None:
         """Generated series should have autocorrelation ≈ φ."""
         phi = 0.8
-        series = generate_ar1_series(phi=phi, sigma=1.0, n=10000, random_state=42)
+        series = generate_ar1_series(phi=phi, sigma=1.0, n=10000, rng=42)
 
         # Compute lag-1 autocorrelation
         autocorr = np.corrcoef(series[:-1], series[1:])[0, 1]
@@ -306,7 +310,7 @@ class TestGenerateAR1Series:
         phi, sigma = 0.9, 1.0
         theoretical_var = sigma**2 / (1 - phi**2)
 
-        series = generate_ar1_series(phi=phi, sigma=sigma, n=50000, random_state=42)
+        series = generate_ar1_series(phi=phi, sigma=sigma, n=50000, rng=42)
         empirical_var = np.var(series)
 
         assert empirical_var == pytest.approx(theoretical_var, rel=0.1)
@@ -329,13 +333,13 @@ class TestGenerateAR2Series:
 
     def test_returns_correct_length(self) -> None:
         """Should return series of requested length."""
-        series = generate_ar2_series(phi1=0.5, phi2=0.3, sigma=1.0, n=100, random_state=42)
+        series = generate_ar2_series(phi1=0.5, phi2=0.3, sigma=1.0, n=100, rng=42)
         assert len(series) == 100
 
     def test_reproducible_with_seed(self) -> None:
         """Same seed should give same series."""
-        series1 = generate_ar2_series(phi1=0.5, phi2=0.3, sigma=1.0, n=100, random_state=42)
-        series2 = generate_ar2_series(phi1=0.5, phi2=0.3, sigma=1.0, n=100, random_state=42)
+        series1 = generate_ar2_series(phi1=0.5, phi2=0.3, sigma=1.0, n=100, rng=42)
+        series2 = generate_ar2_series(phi1=0.5, phi2=0.3, sigma=1.0, n=100, rng=42)
         np.testing.assert_array_equal(series1, series2)
 
     def test_rejects_nonstationary(self) -> None:
@@ -346,8 +350,8 @@ class TestGenerateAR2Series:
     def test_reduces_to_ar1_when_phi2_zero(self) -> None:
         """When φ₂=0, variance should match AR(1)."""
         phi1, sigma = 0.7, 1.0
-        ar2_series = generate_ar2_series(phi1=phi1, phi2=0.0, sigma=sigma, n=50000, random_state=42)
-        ar1_series = generate_ar1_series(phi=phi1, sigma=sigma, n=50000, random_state=42)
+        ar2_series = generate_ar2_series(phi1=phi1, phi2=0.0, sigma=sigma, n=50000, rng=42)
+        ar1_series = generate_ar1_series(phi=phi1, sigma=sigma, n=50000, rng=42)
 
         # Variances should match (both are σ²/(1-φ₁²))
         ar2_var = np.var(ar2_series)
@@ -369,7 +373,7 @@ class TestTheoreticalBoundsIntegration:
         n = 10000
 
         # Generate AR(1) series
-        series = generate_ar1_series(phi=phi, sigma=sigma, n=n, random_state=42)
+        series = generate_ar1_series(phi=phi, sigma=sigma, n=n, rng=42)
 
         # Optimal 1-step forecast: y_hat[t+1] = phi * y[t]
         forecasts = phi * series[:-1]
@@ -379,7 +383,7 @@ class TestTheoreticalBoundsIntegration:
         empirical_mse = np.mean((forecasts - actuals) ** 2)
 
         # Theoretical MSE
-        theoretical_mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, h=1)
+        theoretical_mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, horizon=1)
 
         # Empirical should be close to theoretical (allowing sampling variation)
         assert empirical_mse == pytest.approx(theoretical_mse, rel=0.1)
@@ -389,7 +393,7 @@ class TestTheoreticalBoundsIntegration:
         phi, sigma = 0.9, 1.0
         n = 5000
 
-        series = generate_ar1_series(phi=phi, sigma=sigma, n=n, random_state=42)
+        series = generate_ar1_series(phi=phi, sigma=sigma, n=n, rng=42)
 
         # Optimal forecast
         forecasts = phi * series[:-1]
@@ -397,7 +401,9 @@ class TestTheoreticalBoundsIntegration:
         model_mse = np.mean((forecasts - actuals) ** 2)
 
         # Check gate - should not HALT
-        result = check_against_ar1_bounds(model_mse=model_mse, phi=phi, sigma_sq=sigma**2, h=1)
+        result = check_against_ar1_bounds(
+            model_mse=model_mse, phi=phi, sigma_sq=sigma**2, horizon=1
+        )
         assert result.status != GateStatus.HALT
 
     def test_gate_halts_for_impossible_performance(self) -> None:
@@ -405,8 +411,10 @@ class TestTheoreticalBoundsIntegration:
         phi, sigma = 0.9, 1.0
 
         # Pretend model has MSE much better than theoretical minimum
-        theoretical_mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, h=1)
+        theoretical_mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, horizon=1)
         impossible_mse = theoretical_mse * 0.3  # 30% of minimum
 
-        result = check_against_ar1_bounds(model_mse=impossible_mse, phi=phi, sigma_sq=sigma**2, h=1)
+        result = check_against_ar1_bounds(
+            model_mse=impossible_mse, phi=phi, sigma_sq=sigma**2, horizon=1
+        )
         assert result.status == GateStatus.HALT

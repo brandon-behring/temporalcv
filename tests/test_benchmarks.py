@@ -357,8 +357,8 @@ class TestCreateSyntheticDataset:
 
     def test_ar_coefficient_affects_persistence(self) -> None:
         """Higher AR coefficient should produce more persistent series."""
-        high_ar = create_synthetic_dataset(n_obs=1000, ar_coef=0.99, seed=42)
-        low_ar = create_synthetic_dataset(n_obs=1000, ar_coef=0.1, seed=42)
+        high_ar = create_synthetic_dataset(n_obs=1000, ar_coef=0.99, rng=42)
+        low_ar = create_synthetic_dataset(n_obs=1000, ar_coef=0.1, rng=42)
 
         # High AR should have higher autocorrelation
         high_acf = np.corrcoef(high_ar.values[:-1], high_ar.values[1:])[0, 1]
@@ -368,15 +368,15 @@ class TestCreateSyntheticDataset:
 
     def test_reproducibility_with_seed(self) -> None:
         """Same seed should produce identical datasets."""
-        ds1 = create_synthetic_dataset(seed=12345)
-        ds2 = create_synthetic_dataset(seed=12345)
+        ds1 = create_synthetic_dataset(rng=12345)
+        ds2 = create_synthetic_dataset(rng=12345)
 
         np.testing.assert_array_equal(ds1.values, ds2.values)
 
     def test_different_seeds_produce_different_data(self) -> None:
         """Different seeds should produce different data."""
-        ds1 = create_synthetic_dataset(seed=1)
-        ds2 = create_synthetic_dataset(seed=2)
+        ds1 = create_synthetic_dataset(rng=1)
+        ds2 = create_synthetic_dataset(rng=2)
 
         assert not np.array_equal(ds1.values, ds2.values)
 

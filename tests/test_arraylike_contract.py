@@ -120,8 +120,8 @@ def test_pt_test_accepts_list_like(container: type) -> None:
     a = rng.standard_normal(50)
     p = a + rng.standard_normal(50) * 0.4
     assert _close(
-        pt_test(actual=container(a.tolist()), predicted=container(p.tolist())).statistic,
-        pt_test(actual=a, predicted=p).statistic,
+        pt_test(actuals=container(a.tolist()), predictions=container(p.tolist())).statistic,
+        pt_test(actuals=a, predictions=p).statistic,
     )
 
 
@@ -162,8 +162,8 @@ def test_compute_dm_influence_accepts_list_like() -> None:
     rng = np.random.default_rng(9)
     e1 = rng.standard_normal(60)
     e2 = e1 + rng.standard_normal(60) * 0.5
-    r_list = compute_dm_influence(errors1=e1.tolist(), errors2=e2.tolist())
-    r_arr = compute_dm_influence(errors1=e1, errors2=e2)
+    r_list = compute_dm_influence(errors_1=e1.tolist(), errors_2=e2.tolist())
+    r_arr = compute_dm_influence(errors_1=e1, errors_2=e2)
     assert np.array_equal(
         np.asarray(r_list.observation_influence), np.asarray(r_arr.observation_influence)
     )

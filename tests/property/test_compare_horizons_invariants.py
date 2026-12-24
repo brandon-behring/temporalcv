@@ -60,7 +60,7 @@ def test_each_horizon_is_the_test_of_its_errors(case: Case) -> None:
 
     assert result.horizons == tuple(sorted(horizons))
     for h in horizons:
-        alone = dm_test(errors_1=errors["m0"][h], errors_2=errors["m1"][h], h=h)
+        alone = dm_test(errors_1=errors["m0"][h], errors_2=errors["m1"][h], horizon=h)
         assert _same(result.dm_results[h].statistic, alone.statistic)
         assert _same(result.dm_results[h].pvalue, alone.pvalue)
         assert result.n_per_horizon[h] == errors["m0"][h].size
@@ -92,7 +92,7 @@ def test_each_horizon_of_several_models_is_their_comparison_there(case: Case) ->
     result = compare_models_horizons(errors)
 
     for h in horizons:
-        alone = compare_multiple_models({name: by_h[h] for name, by_h in errors.items()}, h=h)
+        alone = compare_multiple_models({name: by_h[h] for name, by_h in errors.items()}, horizon=h)
         got = result.pairwise_by_horizon[h]
         assert got.best_model == alone.best_model
         for pair, dm_result in alone.pairwise_results.items():

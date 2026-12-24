@@ -100,7 +100,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
                 errors_restricted=e_r,
                 predictions_unrestricted=np.zeros(30),
                 predictions_restricted=-e_r,
-                h=h,
+                horizon=h,
                 variance_method=method,
             )
 
@@ -124,7 +124,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
             errors_restricted=small * 1e100,
             predictions_unrestricted=zeros,
             predictions_restricted=-small * 1e100,
-            h=h,
+            horizon=h,
             variance_method=method,
         )
 
@@ -135,7 +135,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
                 errors_restricted=small,
                 predictions_unrestricted=zeros,
                 predictions_restricted=-small,
-                h=h,
+                horizon=h,
                 variance_method=method,
             )
 
@@ -163,7 +163,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
                 errors_restricted=e_r,
                 predictions_unrestricted=-e_u,
                 predictions_restricted=-e_r,
-                h=h,
+                horizon=h,
                 variance_method=method,
             )
 
@@ -186,7 +186,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
             errors_restricted=big,
             predictions_unrestricted=zeros,
             predictions_restricted=-big,
-            h=h,
+            horizon=h,
             variance_method=method,
         )
         reference = cw_test(
@@ -194,7 +194,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
             errors_restricted=small,
             predictions_unrestricted=zeros,
             predictions_restricted=-small,
-            h=h,
+            horizon=h,
             variance_method=method,
         )
 
@@ -210,11 +210,11 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         Release 2.5.0 lost the squares at ``2**-600`` (nan) and overflowed at ``2**520``.
         """
         inputs = consistent_inputs(60, seed=11)
-        base = by_keyword(cw_test, *inputs, h=h, variance_method=method)
+        base = by_keyword(cw_test, *inputs, horizon=h, variance_method=method)
 
         for power in (-600, -30, 7, 400, 520):
             scaled = [np.ldexp(x, power) for x in inputs]
-            result = by_keyword(cw_test, *scaled, h=h, variance_method=method)
+            result = by_keyword(cw_test, *scaled, horizon=h, variance_method=method)
             assert result.statistic == base.statistic, power
             assert result.pvalue == base.pvalue, power
             if power in (-30, 7, 400):  # the means are floats in that unit
@@ -320,7 +320,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         inputs = (inputs[0] * 2.0**600, *inputs[1:])  # a unit far from 1
         before = [x.copy() for x in inputs]
 
-        by_keyword(cw_test, *inputs, h=h, variance_method=method)
+        by_keyword(cw_test, *inputs, horizon=h, variance_method=method)
 
         for x, y in zip(inputs, before):
             np.testing.assert_array_equal(x, y)
@@ -352,11 +352,11 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
     def test_the_horizon_is_a_whole_number_below_n(self) -> None:
         inputs = consistent_inputs(40, seed=3)
         with pytest.raises(ValueError, match="fractional|whole"):
-            by_keyword(cw_test, *inputs, h=2.5)  # type: ignore[arg-type]
+            by_keyword(cw_test, *inputs, horizon=2.5)  # type: ignore[arg-type]
         with pytest.raises(TypeError):
-            by_keyword(cw_test, *inputs, h=True)
+            by_keyword(cw_test, *inputs, horizon=True)
         with pytest.raises(ValueError, match="below the number of observations"):
-            by_keyword(cw_test, *inputs, h=40)
+            by_keyword(cw_test, *inputs, horizon=40)
 
 
 class TestTheVarianceAtAHorizonAboveOne:
@@ -378,11 +378,11 @@ class TestTheVarianceAtAHorizonAboveOne:
             errors_restricted=e_2,
             predictions_unrestricted=ones,
             predictions_restricted=ones,
-            h=h,
+            horizon=h,
         )
 
         assert result.statistic == pytest.approx(
-            dm_test(errors_1=e_1, errors_2=e_2, h=h).statistic, rel=1e-12
+            dm_test(errors_1=e_1, errors_2=e_2, horizon=h).statistic, rel=1e-12
         )
         assert result.harvey_adjusted is True
 
@@ -397,7 +397,7 @@ class TestTheVarianceAtAHorizonAboveOne:
         factor = math.sqrt((n + 1 - 2 * h + h * (h - 1) / n) / n)
         expected = d.mean() / math.sqrt(long_run / n) * factor
 
-        result = by_keyword(cw_test, *inputs, h=h, alternative="less")
+        result = by_keyword(cw_test, *inputs, horizon=h, alternative="less")
 
         assert result.statistic == pytest.approx(expected, rel=1e-10)
         assert result.pvalue == pytest.approx(stats.norm.cdf(expected), rel=1e-10, abs=0)
@@ -417,7 +417,7 @@ class TestTheVarianceAtAHorizonAboveOne:
                 errors_restricted=zeros,
                 predictions_unrestricted=zeros,
                 predictions_restricted=zeros,
-                h=2,
+                horizon=2,
             )
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
@@ -438,7 +438,7 @@ class TestTheVarianceAtAHorizonAboveOne:
         omega = long_run_covariance(d, bandwidth=lags, kernel="bartlett")[0, 0]
 
         result = by_keyword(
-            cw_test, *inputs, h=h, variance_method="clark_west", harvey_correction=True
+            cw_test, *inputs, horizon=h, variance_method="clark_west", harvey_correction=True
         )
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
@@ -473,9 +473,9 @@ class TestTheVarianceAtAHorizonAboveOne:
         inputs = consistent_inputs(40, seed=8)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            by_keyword(cw_test, *inputs, h=8)  # 7 <= 40 / 4
+            by_keyword(cw_test, *inputs, horizon=8)  # 7 <= 40 / 4
         with pytest.warns(UserWarning, match="needs 12 autocovariances, more than"):
-            by_keyword(cw_test, *inputs, h=8, variance_method="clark_west")
+            by_keyword(cw_test, *inputs, horizon=8, variance_method="clark_west")
 
     def test_clark_west_uses_at_most_the_lags_the_data_have(self) -> None:
         """At n = 30, ``h = 25`` asks for 37 lags; the data have 29."""
@@ -483,7 +483,7 @@ class TestTheVarianceAtAHorizonAboveOne:
         expected = exact_statistic(exact_adjusted(*inputs), 29)
 
         with pytest.warns(UserWarning, match=r"needs 37 autocovariances \(the data have 29\)"):
-            result = by_keyword(cw_test, *inputs, h=25, variance_method="clark_west")
+            result = by_keyword(cw_test, *inputs, horizon=25, variance_method="clark_west")
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
 
@@ -513,7 +513,7 @@ class TestTheClarkWestVarianceIsNeverNegative:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = by_keyword(cw_test, *inputs, h=3, variance_method="clark_west")
+            result = by_keyword(cw_test, *inputs, horizon=3, variance_method="clark_west")
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
 
@@ -538,7 +538,7 @@ class TestTheClarkWestVarianceIsNeverNegative:
                 errors_restricted=e_r,
                 predictions_unrestricted=f_u,
                 predictions_restricted=f_r,
-                h=h,
+                horizon=h,
                 variance_method="clark_west",
             )
 

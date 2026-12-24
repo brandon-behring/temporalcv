@@ -116,7 +116,7 @@ def _wild_bootstrap_result() -> WildBootstrapResult:
         se=0.1,
         ci_lower=0.8,
         ci_upper=1.2,
-        p_value=0.04,
+        pvalue=0.04,
         n_bootstrap=100,
         n_clusters=5,
         weight_type="rademacher",

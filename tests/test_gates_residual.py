@@ -321,9 +321,9 @@ class TestResidualDiagnosticsParameters:
         residuals = dgp_ar1(n=100, phi=0.3, sigma=1.0, random_state=42)
 
         # Stricter significance (0.01) should be less likely to warn
-        result_strict = gate_residual_diagnostics(residuals, significance=0.01)
+        result_strict = gate_residual_diagnostics(residuals, alpha=0.01)
         # Looser significance (0.10) should be more likely to warn
-        result_loose = gate_residual_diagnostics(residuals, significance=0.10)
+        result_loose = gate_residual_diagnostics(residuals, alpha=0.10)
 
         # Both should work
         assert result_strict is not None

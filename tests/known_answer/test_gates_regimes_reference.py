@@ -279,7 +279,7 @@ class TestBlockInfluenceCoversTheLastRows:
         errors1, errors2 = self._errors()
         errors1[spike_row] += 30.0
 
-        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=4)
+        result = compute_dm_influence(errors_1=errors1, errors_2=errors2, horizon=4)
 
         flagged = [result.block_indices[i] for i in np.flatnonzero(result.block_high_mask)]
         assert flagged == [its_block]
@@ -297,7 +297,9 @@ class TestBlockInfluenceCoversTheLastRows:
         self, n: int, h: int, expected: list[tuple[int, int]]
     ) -> None:
         rng = np.random.default_rng(1)
-        result = compute_dm_influence(errors1=rng.normal(size=n), errors2=rng.normal(size=n), h=h)
+        result = compute_dm_influence(
+            errors_1=rng.normal(size=n), errors_2=rng.normal(size=n), horizon=h
+        )
 
         assert result.block_indices == expected
         assert len(result.block_influence) == len(expected)
@@ -313,7 +315,7 @@ class TestBlockInfluenceCoversTheLastRows:
         block) * sqrt(11).
         """
         errors1 = np.array([0.0] * 10 + [100.0])
-        result = compute_dm_influence(errors1=errors1, errors2=np.zeros(11), h=3)
+        result = compute_dm_influence(errors_1=errors1, errors_2=np.zeros(11), horizon=3)
 
         full_mean = 10_000 / 11
         a_full_block = (full_mean - 10_000 / 8) * np.sqrt(11)

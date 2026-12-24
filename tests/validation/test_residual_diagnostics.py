@@ -271,7 +271,7 @@ class TestResidualDiagnosticsEdgeCases:
         rng = np.random.default_rng(42)
         residuals = rng.standard_normal(100)
 
-        result = gate_residual_diagnostics(residuals, significance=0.01)
+        result = gate_residual_diagnostics(residuals, alpha=0.01)
 
         assert result.details["significance"] == 0.01
 

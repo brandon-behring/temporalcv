@@ -85,7 +85,7 @@ class TestADFTest:
         rng = np.random.default_rng(101)
         series = rng.normal(0, 1, 100)
 
-        result = adf_test(series, max_lags=5)
+        result = adf_test(series, max_lag=5)
         assert result.lags_used <= 5
 
     def test_adf_critical_values_present(self) -> None:
@@ -183,7 +183,7 @@ class TestKPSSTest:
         rng = np.random.default_rng(444)
         series = rng.normal(0, 1, 100)
 
-        result = kpss_test(series, nlags=10)
+        result = kpss_test(series, bandwidth=10)
         assert result.lags_used == 10
 
     def test_kpss_short_series_raises(self) -> None:

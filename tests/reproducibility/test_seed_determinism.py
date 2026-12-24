@@ -93,12 +93,8 @@ class TestSyntheticAR1GateDeterminism:
         """Same seed must produce identical gate results."""
         model = DummyModel()
 
-        result1 = gate_synthetic_ar1(
-            model=model, n_samples=100, phi=0.6, sigma=1.0, random_state=seed
-        )
-        result2 = gate_synthetic_ar1(
-            model=model, n_samples=100, phi=0.6, sigma=1.0, random_state=seed
-        )
+        result1 = gate_synthetic_ar1(model=model, n_samples=100, phi=0.6, sigma=1.0, rng=seed)
+        result2 = gate_synthetic_ar1(model=model, n_samples=100, phi=0.6, sigma=1.0, rng=seed)
 
         assert result1.status == result2.status
         assert result1.message == result2.message
@@ -191,13 +187,13 @@ class TestBaggerDeterminism:
             base_model=DummyModel(),
             strategy=strategy,
             n_estimators=10,
-            random_state=seed,
+            rng=seed,
         )
         bagger2 = TimeSeriesBagger(
             base_model=DummyModel(),
             strategy=strategy,
             n_estimators=10,
-            random_state=seed,
+            rng=seed,
         )
 
         bagger1.fit(X, y)
@@ -255,8 +251,8 @@ class TestConformalDeterminism:
         adaptive1 = AdaptiveConformalPredictor(alpha=0.1)
         adaptive2 = AdaptiveConformalPredictor(alpha=0.1)
 
-        adaptive1.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
-        adaptive2.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
+        adaptive1.initialize(predictions=cal_preds, actuals=cal_actuals)
+        adaptive2.initialize(predictions=cal_preds, actuals=cal_actuals)
 
         # Same initialization → same current quantile
         assert adaptive1.current_quantile == adaptive2.current_quantile

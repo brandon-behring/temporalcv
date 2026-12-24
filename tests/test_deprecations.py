@@ -165,15 +165,15 @@ class TestTheLibraryDoesNotWarnByItself:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", FutureWarning)
-            dm_test(errors_1=errors_a, errors_2=errors_b, h=2)
+            dm_test(errors_1=errors_a, errors_2=errors_b, horizon=2)
             cw_test(
                 errors_unrestricted=errors_a,
                 errors_restricted=errors_b,
                 predictions_unrestricted=actuals + errors_a,
                 predictions_restricted=actuals + errors_b,
-                h=2,
+                horizon=2,
             )
-            compute_dm_influence(errors1=errors_a, errors2=errors_b, h=2)
+            compute_dm_influence(errors_1=errors_a, errors_2=errors_b, horizon=2)
             # The two data-snooping tests are delegated to arch (the ``arch`` extra).
             if importlib.util.find_spec("arch") is not None:
                 errors = {k: v - actuals for k, v in models.items()}
@@ -181,13 +181,13 @@ class TestTheLibraryDoesNotWarnByItself:
                     benchmark_errors=benchmark - actuals,
                     model_errors_dict=errors,
                     n_bootstrap=50,
-                    random_state=0,
+                    rng=0,
                 )
                 spa_test(
                     benchmark_errors=benchmark - actuals,
                     model_errors_dict=errors,
                     n_bootstrap=50,
-                    random_state=0,
+                    rng=0,
                 )
 
     def test_importing_the_package_raises_no_future_warning(self) -> None:

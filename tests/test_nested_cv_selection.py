@@ -344,7 +344,7 @@ class TestGridValuesThatCannotBeHashedOrCopied:
             n_iter=6,
             n_outer_splits=3,
             n_inner_splits=3,
-            random_state=0,
+            rng=0,
         )
         search.fit(X, y)
 

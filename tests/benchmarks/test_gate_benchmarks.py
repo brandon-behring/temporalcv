@@ -107,9 +107,7 @@ class TestSyntheticAR1GateBenchmarks:
         model = DummyModel()
 
         def run_gate() -> object:
-            return gate_synthetic_ar1(
-                model=model, n_samples=200, phi=0.6, sigma=1.0, random_state=42
-            )
+            return gate_synthetic_ar1(model=model, n_samples=200, phi=0.6, sigma=1.0, rng=42)
 
         result = benchmark(run_gate)
         assert result is not None
@@ -119,9 +117,7 @@ class TestSyntheticAR1GateBenchmarks:
         model = DummyModel()
 
         def run_gate() -> object:
-            return gate_synthetic_ar1(
-                model=model, n_samples=500, phi=0.6, sigma=1.0, random_state=42
-            )
+            return gate_synthetic_ar1(model=model, n_samples=500, phi=0.6, sigma=1.0, rng=42)
 
         result = benchmark(run_gate)
         assert result is not None

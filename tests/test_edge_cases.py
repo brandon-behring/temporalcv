@@ -56,7 +56,7 @@ class TestNaNInputValidation:
 
         # Should either reject or handle
         try:
-            dm_test(errors_1=errors1, errors_2=errors2, h=1)
+            dm_test(errors_1=errors1, errors_2=errors2, horizon=1)
         except (ValueError, RuntimeError):
             pass  # Expected for NaN input
 
@@ -67,7 +67,7 @@ class TestNaNInputValidation:
 
         # Should either reject or handle
         try:
-            result = pt_test(actual=pred_changes, predicted=actual_changes)
+            result = pt_test(actuals=pred_changes, predictions=actual_changes)
             # If it succeeds, result should be valid
             assert hasattr(result, "test_statistic")
         except (ValueError, RuntimeError):
@@ -90,7 +90,7 @@ class TestMinimumSizeArrays:
 
         # Should not crash; may warn about small sample
         try:
-            result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
+            result = dm_test(errors_1=errors1, errors_2=errors2, horizon=1)
             assert hasattr(result, "statistic")
         except ValueError as e:
             assert "samples" in str(e).lower() or "length" in str(e).lower()
@@ -103,7 +103,7 @@ class TestMinimumSizeArrays:
 
         # Should not crash
         try:
-            result = pt_test(actual=pred_changes, predicted=actual_changes)
+            result = pt_test(actuals=pred_changes, predictions=actual_changes)
             assert hasattr(result, "test_statistic")
         except ValueError:
             pass  # OK if it rejects very small input
@@ -174,7 +174,7 @@ class TestDegenerateData:
         pred_changes = np.ones(35) + np.random.randn(35) * 0.01  # All positive
         actual_changes = np.ones(35) + np.random.randn(35) * 0.01  # All positive
 
-        result = pt_test(actual=pred_changes, predicted=actual_changes)
+        result = pt_test(actuals=pred_changes, predictions=actual_changes)
 
         # Very high agreement on direction
         assert result.accuracy > 0.9
@@ -321,7 +321,7 @@ class TestConformalEdgeCases:
         actuals = np.array([1.1, 2.1, 2.9, 4.2, 4.8])
 
         acp = AdaptiveConformalPredictor(alpha=0.1, gamma=0.1)
-        acp.initialize(initial_predictions=predictions, initial_actuals=actuals)
+        acp.initialize(predictions=predictions, actuals=actuals)
 
         # Should produce valid intervals
         lower, upper = acp.predict_interval(3.0)
@@ -335,11 +335,11 @@ class TestConformalEdgeCases:
 
         # Very low alpha = very wide intervals (99% coverage)
         acp_wide = AdaptiveConformalPredictor(alpha=0.01, gamma=0.1)
-        acp_wide.initialize(initial_predictions=predictions, initial_actuals=actuals)
+        acp_wide.initialize(predictions=predictions, actuals=actuals)
 
         # Very high alpha = narrow intervals (60% coverage)
         acp_narrow = AdaptiveConformalPredictor(alpha=0.4, gamma=0.1)
-        acp_narrow.initialize(initial_predictions=predictions, initial_actuals=actuals)
+        acp_narrow.initialize(predictions=predictions, actuals=actuals)
 
         lower_wide, upper_wide = acp_wide.predict_interval(0.0)
         lower_narrow, upper_narrow = acp_narrow.predict_interval(0.0)
@@ -368,7 +368,7 @@ class TestBaggingEdgeCases:
             base_model=Ridge(alpha=1.0),
             n_estimators=1,  # Single estimator
             block_length=5,
-            random_state=42,
+            rng=42,
         )
         bagger.fit(X[:40], y[:40])
 
@@ -388,7 +388,7 @@ class TestBaggingEdgeCases:
             base_model=Ridge(alpha=1.0),
             n_estimators=5,
             block_length=1,  # Very short blocks
-            random_state=42,
+            rng=42,
         )
         bagger.fit(X[:40], y[:40])
 
@@ -410,7 +410,7 @@ class TestStatisticalTestEdgeCases:
         np.random.seed(42)
         errors = np.random.randn(50)
 
-        result = dm_test(errors_1=errors, errors_2=errors.copy(), h=1)
+        result = dm_test(errors_1=errors, errors_2=errors.copy(), horizon=1)
 
         # Identical errors = no difference, statistic should be ~0 or NaN
         # (zero variance in difference can cause NaN)
@@ -423,7 +423,7 @@ class TestStatisticalTestEdgeCases:
         good_errors = np.abs(np.random.randn(50)) * 0.1  # Small positive errors
         bad_errors = np.abs(np.random.randn(50)) * 2.0  # Large positive errors
 
-        result = dm_test(errors_1=good_errors, errors_2=bad_errors, h=1)
+        result = dm_test(errors_1=good_errors, errors_2=bad_errors, horizon=1)
 
         # Good model should be significantly better
         assert result.statistic < 0  # Negative = first is better
@@ -435,7 +435,7 @@ class TestStatisticalTestEdgeCases:
         actual_changes = np.random.randn(100)
         pred_changes = np.random.randn(100)  # Random (no relationship)
 
-        result = pt_test(actual=pred_changes, predicted=actual_changes)
+        result = pt_test(actuals=pred_changes, predictions=actual_changes)
 
         # Random predictions = ~50% accuracy
         assert 0.3 <= result.accuracy <= 0.7

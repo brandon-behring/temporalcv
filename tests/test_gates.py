@@ -516,7 +516,7 @@ class TestGateSyntheticAR1:
             sigma=1.0,
             n_samples=200,
             n_lags=3,
-            random_state=42,
+            rng=42,
         )
 
         # Mean predictor is worse than optimal
@@ -532,7 +532,7 @@ class TestGateSyntheticAR1:
             sigma=1.0,
             n_samples=500,
             n_lags=3,
-            random_state=42,
+            rng=42,
         )
 
         # Optimal predictor should be close to theoretical
@@ -550,7 +550,7 @@ class TestGateSyntheticAR1:
             phi=0.9,
             sigma=2.0,
             n_samples=100,
-            random_state=42,
+            rng=42,
         )
 
         assert result.details["phi"] == 0.9
@@ -566,7 +566,7 @@ class TestGateSyntheticAR1:
             model=model,
             phi=0.95,
             sigma=2.0,
-            random_state=42,
+            rng=42,
         )
 
         expected_theoretical = 2.0 * np.sqrt(2 / np.pi)
@@ -905,7 +905,7 @@ class TestBootstrapCIIntegration:
             phi=0.9,
             sigma=1.0,
             n_samples=200,
-            random_state=42,
+            rng=42,
             bootstrap_ci=True,
             n_bootstrap=20,
             bootstrap_block_length="politis_white",
@@ -931,7 +931,7 @@ class TestBootstrapCIIntegration:
             y,
             n_shuffles=3,
             method="effect_size",
-            random_state=42,
+            **{"random_state" if gate == "gate_signal_verification" else "rng": 42},
             bootstrap_ci=True,
             n_bootstrap=20,
             bootstrap_block_length="politis_white",
@@ -944,7 +944,7 @@ class TestBootstrapCIIntegration:
         """CI should not be computed by default for synthetic AR1."""
         model = MockModel("lag1")
 
-        result = gate_synthetic_ar1(model, phi=0.9, sigma=1.0, n_samples=100, random_state=42)
+        result = gate_synthetic_ar1(model, phi=0.9, sigma=1.0, n_samples=100, rng=42)
 
         assert "ci_lower" not in result.details
         assert "ci_upper" not in result.details
@@ -958,7 +958,7 @@ class TestBootstrapCIIntegration:
             phi=0.9,
             sigma=1.0,
             n_samples=100,
-            random_state=42,
+            rng=42,
             bootstrap_ci=True,
             n_bootstrap=50,
             bootstrap_alpha=0.10,

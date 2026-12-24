@@ -422,7 +422,7 @@ class TestASeasonLongerThanTheLags:
 
         top = min(10 + 10, (len(x) - result["ar_order"]) // 4)
         assert result["adequacy_lags"] == top
-        assert result["adequacy_p_value"] == pytest.approx(
+        assert result["adequacy_pvalue"] == pytest.approx(
             further_lags_p_value(x, result["ar_order"], top), rel=1e-6
         )
 
@@ -456,7 +456,7 @@ class TestASeasonLongerThanTheLags:
         test = gate_residual_diagnostics(x, max_lag=12).details["tests"]["mean_zero"]
 
         assert test["ar_order"] == 12
-        assert test["adequacy_p_value"] > 0.01
+        assert test["adequacy_pvalue"] > 0.01
         assert test["conclusive"] is True
         assert test["significant"] is False
 
