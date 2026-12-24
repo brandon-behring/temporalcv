@@ -67,6 +67,7 @@ from enum import Enum
 from typing import ClassVar, Literal
 
 import numpy as np
+from numpy.typing import NDArray
 
 from temporalcv._keyword_only import keyword_only_after
 from temporalcv._stacklevel import find_stack_level
@@ -75,6 +76,16 @@ from temporalcv._validation import DEPRECATED, as_vector, check_option, checked_
 
 # Type alias for target mode
 TargetMode = Literal["change", "level"]
+
+
+def _finite_vector(
+    values: ArrayLike, name: str, *, allow_empty: bool = False
+) -> NDArray[np.float64]:
+    """Reject infinities before deriving a move threshold or filtering observations."""
+    vector = as_vector(values, name, allow_empty=allow_empty)
+    if np.isinf(vector).any():
+        raise ValueError(f"{name} contains infinite values.")
+    return vector
 
 
 class MoveDirection(Enum):
@@ -205,7 +216,7 @@ def compute_move_threshold(
     Raises
     ------
     ValueError
-        If actuals is not one-dimensional, is empty or contains NaN, if the
+        If actuals is not one-dimensional, is empty or contains NaN or infinity, if the
         percentile is invalid, or if target_mode is "level" or unknown
 
     Notes
@@ -243,7 +254,7 @@ def compute_move_threshold(
             "Convert levels to changes first: changes = np.diff(levels)"
         )
 
-    actuals = as_vector(actuals, "actuals")
+    actuals = _finite_vector(actuals, "actuals")
 
     if not 0 < percentile <= 100:
         raise ValueError(f"percentile must be in (0, 100], got {percentile}")
@@ -277,7 +288,7 @@ def classify_moves(
         If threshold is not a real number (a boolean included)
     ValueError
         If threshold is negative, NaN or infinite, or if values is not
-        one-dimensional or contains NaN
+        one-dimensional or contains NaN or infinity
 
     Examples
     --------
@@ -289,7 +300,7 @@ def classify_moves(
     """
     # One label per value, so an empty input has an empty answer. A NaN is
     # neither above nor below the threshold and would be labelled FLAT.
-    values = as_vector(values, "values", allow_empty=True)
+    values = _finite_vector(values, "values", allow_empty=True)
     threshold = checked_threshold(threshold, "threshold")
 
     classifications: list[MoveDirection] = []
@@ -457,7 +468,7 @@ def compute_move_conditional_metrics(
     TypeError
         If a given threshold is not a real number (a boolean included)
     ValueError
-        If an array is not one-dimensional, is empty or contains NaN, if the
+        If an array is not one-dimensional, is empty or contains NaN or infinity, if the
         arrays have different lengths, if a given threshold is negative, NaN
         or infinite, or if target_mode is "level" or unknown
 
@@ -529,8 +540,8 @@ def compute_move_conditional_metrics(
             "Convert levels to changes first: changes = np.diff(levels)"
         )
 
-    predictions = as_vector(predictions, "predictions")
-    actuals = as_vector(actuals, "actuals")
+    predictions = _finite_vector(predictions, "predictions")
+    actuals = _finite_vector(actuals, "actuals")
 
     if len(predictions) != len(actuals):
         raise ValueError(
@@ -668,7 +679,7 @@ def compute_direction_accuracy(
     TypeError
         If a given move_threshold is not a real number (a boolean included)
     ValueError
-        If an array is not one-dimensional, is empty or contains NaN, if the
+        If an array is not one-dimensional, is empty or contains NaN or infinity, if the
         arrays have different lengths, or if a given move_threshold is
         negative, NaN or infinite
 
@@ -716,8 +727,8 @@ def compute_direction_accuracy(
     pt_test : Statistical test for directional accuracy significance.
     compute_move_conditional_metrics : Full move-conditional evaluation.
     """
-    predictions = as_vector(predictions, "predictions")
-    actuals = as_vector(actuals, "actuals")
+    predictions = _finite_vector(predictions, "predictions")
+    actuals = _finite_vector(actuals, "actuals")
 
     if len(predictions) != len(actuals):
         raise ValueError(
@@ -777,7 +788,7 @@ def compute_move_only_mae(
     TypeError
         If threshold is not a real number (a boolean included)
     ValueError
-        If an array is not one-dimensional, is empty or contains NaN, if the
+        If an array is not one-dimensional, is empty or contains NaN or infinity, if the
         arrays have different lengths, or if threshold is negative, NaN or
         infinite
 
@@ -798,8 +809,8 @@ def compute_move_only_mae(
     >>> bool(mae > 0)
     True
     """
-    predictions = as_vector(predictions, "predictions")
-    actuals = as_vector(actuals, "actuals")
+    predictions = _finite_vector(predictions, "predictions")
+    actuals = _finite_vector(actuals, "actuals")
     threshold = checked_threshold(threshold, "threshold")
 
     if len(predictions) != len(actuals):
@@ -847,7 +858,7 @@ def compute_persistence_mae(
     TypeError
         If a given threshold is not a real number (a boolean included)
     ValueError
-        If actuals is not one-dimensional, is empty or contains NaN, or if a
+        If actuals is not one-dimensional, is empty or contains NaN or infinity, or if a
         given threshold is negative, NaN or infinite
 
     Examples
@@ -859,7 +870,7 @@ def compute_persistence_mae(
     >>> float(round(compute_persistence_mae(actuals, threshold=0.05), 4))
     0.1
     """
-    actuals = as_vector(actuals, "actuals")
+    actuals = _finite_vector(actuals, "actuals")
 
     if threshold is not None:
         move_mask = np.abs(actuals) > checked_threshold(threshold, "threshold")

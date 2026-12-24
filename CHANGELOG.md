@@ -491,6 +491,9 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Fixed
 
+- **Persistence metrics reject infinite observations** ([#199](https://github.com/brandon-behring/temporalcv/issues/199)).
+  For example, `compute_persistence_mae([0.1, np.inf])` returned infinity. It now raises
+  `ValueError` naming `actuals`. Checks run before deriving a threshold or selecting moves.
 - **`forecast_encompassing_test` checks `horizon` as `dm_test` does.** `True` ran as 1, and
   `1.5` and `nan` failed inside the statistic with "'float' object cannot be interpreted as an
   integer". `2.0` and NumPy integers become an `int`; `1.5` and `nan` raise `ValueError` and a
