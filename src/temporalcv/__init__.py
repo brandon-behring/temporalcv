@@ -48,7 +48,9 @@ True
 >>> threshold = compute_move_threshold(train_actuals)  # From training only!
 >>> predictions = rng.standard_normal(50)
 >>> actuals = rng.standard_normal(50)
->>> mc = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
+>>> mc = compute_move_conditional_metrics(
+...     predictions=predictions, actuals=actuals, threshold=threshold
+... )
 >>> bool(np.isfinite(mc.skill_score))
 True
 
@@ -57,7 +59,7 @@ True
 >>> conformal = SplitConformalPredictor(alpha=0.05)
 >>> cal_preds = rng.standard_normal(50)
 >>> cal_actuals = cal_preds + 0.1 * rng.standard_normal(50)
->>> _ = conformal.calibrate(cal_preds, cal_actuals)
+>>> _ = conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
 >>> test_preds = rng.standard_normal(20)
 >>> test_actuals = test_preds + 0.1 * rng.standard_normal(20)
 >>> intervals = conformal.predict_interval(test_preds)

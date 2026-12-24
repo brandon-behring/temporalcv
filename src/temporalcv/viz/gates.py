@@ -28,6 +28,8 @@ from typing import Any
 import numpy as np
 from matplotlib.axes import Axes
 
+from temporalcv._keyword_only import keyword_only_after
+
 from ._base import BaseDisplay
 from ._style import (
     COLORS,
@@ -85,6 +87,7 @@ class GateResultDisplay(BaseDisplay):
     >>> _ = display.plot()
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         name: str,
@@ -280,6 +283,7 @@ class GateComparisonDisplay(BaseDisplay):
     >>> _ = display.plot()
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         names: list[str],
@@ -318,7 +322,7 @@ class GateComparisonDisplay(BaseDisplay):
             statuses.append(status_str)
             messages.append(result.message)
 
-        return cls(names, statuses, messages)
+        return cls(names=names, statuses=statuses, messages=messages)
 
     @classmethod
     def from_report(cls, report: Any) -> GateComparisonDisplay:

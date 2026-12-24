@@ -35,7 +35,7 @@ Example
 >>>
 >>> # Classify direction using thresholded signs (threshold from training only)
 >>> threshold = compute_move_threshold(train_actuals)
->>> dir_regimes = classify_direction_regime(actuals, threshold)
+>>> dir_regimes = classify_direction_regime(actuals, threshold=threshold)
 >>> sorted(set(dir_regimes.tolist()))
 ['DOWN', 'FLAT', 'UP']
 
@@ -59,12 +59,14 @@ from typing import Any, ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
 
 
+@keyword_only_after(1)
 def classify_volatility_regime(
     values: ArrayLike,
     window: int = 13,
@@ -191,6 +193,7 @@ def classify_volatility_regime(
     return result_final
 
 
+@keyword_only_after(1)
 def classify_direction_regime(
     values: ArrayLike,
     threshold: float,
@@ -265,6 +268,7 @@ def classify_direction_regime(
     return result
 
 
+@keyword_only_after(0)
 def get_combined_regimes(
     vol_regimes: ArrayLike,
     dir_regimes: ArrayLike,
@@ -299,7 +303,7 @@ def get_combined_regimes(
     >>> import numpy as np
     >>> vol = np.array(['HIGH', 'LOW', 'MED'])
     >>> dir_ = np.array(['UP', 'DOWN', 'FLAT'])
-    >>> combined = get_combined_regimes(vol, dir_)
+    >>> combined = get_combined_regimes(vol_regimes=vol, dir_regimes=dir_)
     >>> combined.tolist()
     ['HIGH-UP', 'LOW-DOWN', 'MED-FLAT']
     """
@@ -345,6 +349,7 @@ def get_regime_counts(regimes: ArrayLike) -> dict[str, int]:
     return {str(unique[i]): int(counts[i]) for i in sorted_idx}
 
 
+@keyword_only_after(1)
 def mask_low_n_regimes(
     regimes: ArrayLike,
     min_n: int = 10,
@@ -436,7 +441,7 @@ class StratifiedMetricsResult:
     >>> actuals = rng.standard_normal(200) * 0.02
     >>> preds = actuals + rng.standard_normal(200) * 0.01
     >>> regimes = classify_volatility_regime(actuals, window=13, basis='changes')
-    >>> result = compute_stratified_metrics(preds, actuals, regimes)
+    >>> result = compute_stratified_metrics(predictions=preds, actuals=actuals, regimes=regimes)
     >>> bool(result.overall_mae > 0)
     True
     >>> sorted(result.by_regime)
@@ -481,6 +486,7 @@ class StratifiedMetricsResult:
         return "\n".join(lines)
 
 
+@keyword_only_after(0)
 def compute_stratified_metrics(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -533,7 +539,9 @@ def compute_stratified_metrics(
     >>>
     >>> # Classify regimes, then compute stratified metrics
     >>> vol_regimes = classify_volatility_regime(actuals, window=13, basis='changes')
-    >>> result = compute_stratified_metrics(predictions, actuals, vol_regimes)
+    >>> result = compute_stratified_metrics(
+    ...     predictions=predictions, actuals=actuals, regimes=vol_regimes
+    ... )
     >>> result.n_total
     200
     >>> sorted(result.by_regime)

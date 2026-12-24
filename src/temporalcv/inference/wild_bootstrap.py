@@ -52,6 +52,7 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 from scipy import stats
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -177,6 +178,7 @@ def _webb_weights(n: int, rng: np.random.Generator) -> np.ndarray:
     return rng.choice(_WEBB_POINTS, size=n)
 
 
+@keyword_only_after(1)
 def wild_cluster_bootstrap(
     fold_statistics: ArrayLike,
     n_bootstrap: int = 999,

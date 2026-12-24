@@ -24,6 +24,7 @@ from typing import Any, ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
@@ -225,6 +226,7 @@ def _mean_in_two_parts(values: np.ndarray) -> tuple[float, float]:
 
 
 @_underflow_ignored
+@keyword_only_after(0)
 def compute_dm_influence(
     errors1: ArrayLike,
     errors2: ArrayLike,
@@ -310,7 +312,7 @@ def compute_dm_influence(
     >>> # model 1 is slightly better (smaller errors) than the baseline
     >>> errors1 = 0.5 * rng.standard_normal(40)
     >>> errors2 = 1.0 * rng.standard_normal(40)
-    >>> diag = compute_dm_influence(errors1, errors2, h=4)
+    >>> diag = compute_dm_influence(errors1=errors1, errors2=errors2, h=4)
     >>> diag.observation_influence.shape
     (40,)
     >>> bool(diag.n_high_influence_blocks >= 0)

@@ -25,6 +25,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import check_option
 from temporalcv.benchmarks.base import (
     DatasetMetadata,
@@ -105,6 +106,7 @@ def _require_shared_dates(series_ids: list[str], loaded: list[Any], frequency: s
         )
 
 
+@keyword_only_after(1)
 def load_fred_rates(
     series: str | list[str] = "DGS10",
     start: str = "2000-01-01",

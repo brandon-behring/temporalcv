@@ -23,6 +23,8 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
+from temporalcv._keyword_only import keyword_only_after
+
 __all__ = [
     "TUFTE_PALETTE",
     "apply_tufte_style",
@@ -70,6 +72,7 @@ COLORS = {
 }
 
 
+@keyword_only_after(1)
 def muted_color(color: str, _saturation: float = 0.7) -> str:
     """
     Return a muted version of a color from the palette.
@@ -155,6 +158,7 @@ def apply_tufte_style(ax: Axes) -> Axes:
     return ax
 
 
+@keyword_only_after(1)
 def minimal_spines(ax: Axes, left: bool = True, bottom: bool = True) -> Axes:
     """
     Remove all spines except specified ones.
@@ -239,6 +243,7 @@ def range_frame(ax: Axes) -> Axes:
 # =============================================================================
 
 
+@keyword_only_after(4)
 def direct_label(
     ax: Axes,
     x: float,
@@ -345,6 +350,7 @@ def direct_label_line(
 # =============================================================================
 
 
+@keyword_only_after(2)
 def create_tufte_figure(
     nrows: int = 1,
     ncols: int = 1,
@@ -455,6 +461,7 @@ def set_tufte_title(ax: Axes, title: str, **kwargs: Any) -> None:
     ax.set_title(title, **defaults)  # type: ignore[arg-type]
 
 
+@keyword_only_after(1)
 def set_tufte_labels(
     ax: Axes,
     xlabel: str | None = None,

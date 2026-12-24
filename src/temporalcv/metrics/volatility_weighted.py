@@ -35,10 +35,14 @@ Example
 >>> vol = compute_local_volatility(returns, window=5, method="rolling_std")
 >>>
 >>> # Scale-invariant error metric
->>> vnmae = compute_volatility_normalized_mae(predictions, actuals, vol)
+>>> vnmae = compute_volatility_normalized_mae(
+...     predictions=predictions, actuals=actuals, volatility=vol
+... )
 >>>
 >>> # Breakdown by volatility regime
->>> result = compute_volatility_stratified_metrics(predictions, actuals, vol)
+>>> result = compute_volatility_stratified_metrics(
+...     predictions=predictions, actuals=actuals, volatility=vol
+... )
 >>> print(f"Low vol MAE: {result.low_vol_mae:.4f}")
 Low vol MAE: 0.0010
 
@@ -57,6 +61,7 @@ from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import as_vector, check_option, require_same_length
@@ -107,6 +112,7 @@ class RollingVolatility:
         Defaults to window // 2.
     """
 
+    @keyword_only_after(0)
     def __init__(self, window: int = 13, min_periods: int | None = None):
         if window < 2:
             raise ValueError(f"window must be >= 2, got {window}")
@@ -156,6 +162,7 @@ class EWMAVolatility:
         Whether to adjust for bias in early observations.
     """
 
+    @keyword_only_after(0)
     def __init__(self, span: int = 13, adjust: bool = True):
         if span < 1:
             raise ValueError(f"span must be >= 1, got {span}")
@@ -256,6 +263,7 @@ class GARCHVolatility:
 # =============================================================================
 
 
+@keyword_only_after(1)
 def compute_local_volatility(
     values: ArrayLike,
     window: int = 13,
@@ -328,6 +336,7 @@ def compute_local_volatility(
 # =============================================================================
 
 
+@keyword_only_after(0)
 def compute_volatility_normalized_mae(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -376,7 +385,9 @@ def compute_volatility_normalized_mae(
     >>> predictions = np.array([1.0, 2.0, 3.0])
     >>> actuals = np.array([1.1, 1.9, 3.2])
     >>> volatility = np.array([0.1, 0.15, 0.2])
-    >>> vnmae = compute_volatility_normalized_mae(predictions, actuals, volatility)
+    >>> vnmae = compute_volatility_normalized_mae(
+    ...     predictions=predictions, actuals=actuals, volatility=volatility
+    ... )
 
     See Also
     --------
@@ -394,6 +405,7 @@ def compute_volatility_normalized_mae(
     return float(np.mean(normalized_errors))
 
 
+@keyword_only_after(0)
 def compute_volatility_weighted_mae(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -447,7 +459,7 @@ def compute_volatility_weighted_mae(
     >>> volatility = np.array([0.1, 0.5, 0.2])
     >>> # Weight low-vol periods more
     >>> wmae = compute_volatility_weighted_mae(
-    ...     predictions, actuals, volatility, weighting="inverse"
+    ...     predictions=predictions, actuals=actuals, volatility=volatility, weighting="inverse"
     ... )
 
     See Also
@@ -540,6 +552,7 @@ class VolatilityStratifiedResult:
         return "\n".join(lines)
 
 
+@keyword_only_after(0)
 def compute_volatility_stratified_metrics(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -587,7 +600,7 @@ def compute_volatility_stratified_metrics(
     >>> import numpy as np
     >>> actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
     >>> predictions = actuals + 0.5  # constant error of 0.5 everywhere
-    >>> result = compute_volatility_stratified_metrics(predictions, actuals)
+    >>> result = compute_volatility_stratified_metrics(predictions=predictions, actuals=actuals)
     >>> print(f"Overall MAE: {result.overall_mae:.4f}")
     Overall MAE: 0.5000
     >>> result.n_low + result.n_med + result.n_high

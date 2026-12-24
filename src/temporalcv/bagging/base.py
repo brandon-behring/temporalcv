@@ -16,7 +16,7 @@ Example
 >>> X_test = rng.standard_normal((10, 3))
 >>>
 >>> strategy = MovingBlockBootstrap(block_length=10)
->>> bagger = TimeSeriesBagger(Ridge(), strategy, n_estimators=20, random_state=42)
+>>> bagger = TimeSeriesBagger(Ridge(), strategy=strategy, n_estimators=20, random_state=42)
 >>> _ = bagger.fit(X_train, y_train)
 >>> predictions = bagger.predict(X_test)
 >>> mean, std = bagger.predict_with_uncertainty(X_test)
@@ -37,6 +37,7 @@ from typing import Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
 from temporalcv.protocols import SupportsBootstrap, SupportsFitPredict
@@ -230,7 +231,7 @@ class TimeSeriesBagger:
     >>>
     >>> bagger = TimeSeriesBagger(
     ...     Ridge(alpha=1.0),
-    ...     MovingBlockBootstrap(block_length=10),
+    ...     strategy=MovingBlockBootstrap(block_length=10),
     ...     n_estimators=50,
     ...     random_state=42,
     ... )
@@ -251,6 +252,7 @@ class TimeSeriesBagger:
     BootstrapUncertainty : Alternative uncertainty quantification.
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         base_model: SupportsFitPredict,
@@ -420,6 +422,7 @@ class TimeSeriesBagger:
         predictions = self._get_all_predictions(X)
         return np.mean(predictions, axis=0), np.std(predictions, axis=0)
 
+    @keyword_only_after(1)
     def predict_interval(
         self, X: ArrayLike, alpha: float = 0.05
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

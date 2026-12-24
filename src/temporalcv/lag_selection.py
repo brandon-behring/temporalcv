@@ -42,6 +42,7 @@ from numpy.typing import ArrayLike
 from statsmodels.tsa.ar_model import AutoReg
 from statsmodels.tsa.stattools import pacf
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._validation import check_option
 
@@ -100,6 +101,7 @@ def _compute_max_lag(n: int, max_lag: int | None) -> int:
     return max(1, min(rule_of_thumb, n // 2 - 1))
 
 
+@keyword_only_after(1)
 def select_lag_pacf(
     series: ArrayLike,
     max_lag: int | None = None,
@@ -268,6 +270,7 @@ def _select_lag_by_criterion(
     )
 
 
+@keyword_only_after(1)
 def select_lag_aic(
     series: ArrayLike,
     max_lag: int | None = None,
@@ -328,6 +331,7 @@ def select_lag_aic(
     return _select_lag_by_criterion(series, max_lag, "aic")
 
 
+@keyword_only_after(1)
 def select_lag_bic(
     series: ArrayLike,
     max_lag: int | None = None,
@@ -393,6 +397,7 @@ def select_lag_bic(
 _METHODS = ("aic", "bic", "pacf")
 
 
+@keyword_only_after(1)
 def auto_select_lag(
     series: ArrayLike,
     method: Literal["aic", "bic", "pacf"] = "bic",
@@ -446,6 +451,7 @@ def auto_select_lag(
     return result.optimal_lag
 
 
+@keyword_only_after(1)
 def suggest_cv_gap(
     series: ArrayLike,
     horizon: int = 1,

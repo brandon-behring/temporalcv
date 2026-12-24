@@ -31,11 +31,11 @@ Example
 >>> upper = np.array([1.5, 2.5, 3.5, 4.5, 5.5])
 >>>
 >>> # Quantile regression evaluation
->>> loss = compute_pinball_loss(actuals, quantile_preds, tau=0.9)
+>>> loss = compute_pinball_loss(actuals=actuals, quantile_preds=quantile_preds, tau=0.9)
 >>>
 >>> # Interval evaluation
->>> score = compute_interval_score(actuals, lower, upper, alpha=0.05)
->>> coverage = compute_quantile_coverage(actuals, lower, upper)
+>>> score = compute_interval_score(actuals=actuals, lower=lower, upper=upper, alpha=0.05)
+>>> coverage = compute_quantile_coverage(actuals=actuals, lower=lower, upper=upper)
 >>> print(f"Coverage: {coverage:.1%}")
 Coverage: 100.0%
 
@@ -53,9 +53,11 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import as_vector, require_finite, require_same_length
 
 
+@keyword_only_after(0)
 def compute_pinball_loss(
     actuals: ArrayLike,
     quantile_preds: ArrayLike,
@@ -108,7 +110,7 @@ def compute_pinball_loss(
     --------
     >>> actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     >>> preds_90 = np.array([1.5, 2.5, 3.5, 4.5, 5.5])  # 90th percentile
-    >>> loss = compute_pinball_loss(actuals, preds_90, tau=0.9)
+    >>> loss = compute_pinball_loss(actuals=actuals, quantile_preds=preds_90, tau=0.9)
 
     See Also
     --------
@@ -134,6 +136,7 @@ def compute_pinball_loss(
     return float(np.mean(loss))
 
 
+@keyword_only_after(0)
 def compute_crps(
     actuals: ArrayLike,
     forecast_samples: ArrayLike,
@@ -188,7 +191,7 @@ def compute_crps(
     >>> # Each row: samples for one observation
     >>> forecast_samples = np.random.randn(100, 1000)  # 100 obs, 1000 samples each
     >>> actuals = np.random.randn(100)
-    >>> crps = compute_crps(actuals, forecast_samples)
+    >>> crps = compute_crps(actuals=actuals, forecast_samples=forecast_samples)
 
     See Also
     --------
@@ -233,6 +236,7 @@ def compute_crps(
     return 2.0 * (total / n_obs)
 
 
+@keyword_only_after(0)
 def compute_interval_score(
     actuals: ArrayLike,
     lower: ArrayLike,
@@ -287,7 +291,7 @@ def compute_interval_score(
     >>> actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     >>> lower = np.array([0.5, 1.5, 2.5, 3.5, 4.5])
     >>> upper = np.array([1.5, 2.5, 3.5, 4.5, 5.5])
-    >>> score = compute_interval_score(actuals, lower, upper, alpha=0.10)
+    >>> score = compute_interval_score(actuals=actuals, lower=lower, upper=upper, alpha=0.10)
 
     See Also
     --------
@@ -328,6 +332,7 @@ def compute_interval_score(
     return float(np.mean(scores))
 
 
+@keyword_only_after(0)
 def compute_quantile_coverage(
     actuals: ArrayLike,
     lower: ArrayLike,
@@ -374,7 +379,7 @@ def compute_quantile_coverage(
     >>> actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     >>> lower = np.array([0.5, 1.5, 2.5, 3.5, 4.5])
     >>> upper = np.array([1.5, 2.5, 3.5, 4.5, 5.5])
-    >>> coverage = compute_quantile_coverage(actuals, lower, upper)
+    >>> coverage = compute_quantile_coverage(actuals=actuals, lower=lower, upper=upper)
     >>> print(f"Coverage: {coverage:.1%}")  # 100%
     Coverage: 100.0%
 
@@ -394,6 +399,7 @@ def compute_quantile_coverage(
     return float(np.mean(covered))
 
 
+@keyword_only_after(0)
 def compute_winkler_score(
     actuals: ArrayLike,
     lower: ArrayLike,
@@ -432,7 +438,7 @@ def compute_winkler_score(
     --------
     compute_interval_score : Primary implementation.
     """
-    return compute_interval_score(actuals, lower, upper, alpha)
+    return compute_interval_score(actuals=actuals, lower=lower, upper=upper, alpha=alpha)
 
 
 # =============================================================================

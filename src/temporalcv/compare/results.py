@@ -15,7 +15,7 @@ Example
 >>> report = run_benchmark_suite(datasets, [NaiveAdapter()])
 >>> with tempfile.TemporaryDirectory() as tmp:
 ...     path = Path(tmp) / "results.json"
-...     save_benchmark_results(report, path)
+...     save_benchmark_results(report, path=path)
 ...     loaded_report, metadata = load_benchmark_results(path)
 >>> loaded_report.summary["n_datasets"]
 2
@@ -36,6 +36,7 @@ from typing import Any
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._stacklevel import find_stack_level
 from temporalcv.compare.base import (
     ComparisonReport,
@@ -44,6 +45,7 @@ from temporalcv.compare.base import (
 )
 
 
+@keyword_only_after(0)
 def create_run_metadata(
     models: list[str] | None = None,
     datasets: list[str] | None = None,
@@ -174,6 +176,7 @@ def _deserialize_report(data: dict[str, Any]) -> ComparisonReport:
     return ComparisonReport(results=results, summary=data.get("summary", {}))
 
 
+@keyword_only_after(1)
 def save_benchmark_results(
     report: ComparisonReport,
     path: Path,
@@ -313,6 +316,7 @@ def _checkpoint_path(checkpoint_dir: Path, dataset_name: str, key: str | None = 
     return Path(checkpoint_dir) / f"{safe_name}-{key[:_KEY_CHARS_IN_NAME]}.json"
 
 
+@keyword_only_after(1)
 def save_checkpoint(
     result: ComparisonResult,
     checkpoint_dir: Path,
@@ -356,7 +360,9 @@ def save_checkpoint(
     >>> from temporalcv.compare import NaiveAdapter, run_comparison
     >>> result = run_comparison(create_synthetic_dataset(), [NaiveAdapter()])
     >>> with tempfile.TemporaryDirectory() as tmp:
-    ...     path = save_checkpoint(result, Path(tmp), "synthetic_ar1", key="ab" * 32)
+    ...     path = save_checkpoint(
+    ...         result, checkpoint_dir=Path(tmp), dataset_name="synthetic_ar1", key="ab" * 32
+    ...     )
     ...     same = load_checkpoint(path, key="ab" * 32)
     >>> path.name
     'synthetic_ar1-abababababababab.json'

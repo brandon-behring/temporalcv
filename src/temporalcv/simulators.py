@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._typing import ArrayLike
 
 __all__ = ["simulate_ar", "simulate_arma"]
@@ -109,6 +110,7 @@ def _check_ar_stationarity(ar: np.ndarray) -> None:
         )
 
 
+@keyword_only_after(0)
 def simulate_arma(
     ar: ArrayLike,
     ma: ArrayLike,
@@ -198,10 +200,10 @@ def simulate_arma(
 
     Examples
     --------
-    >>> paths = simulate_arma([0.5], [0.3], n=200, n_paths=3, rng=42)
+    >>> paths = simulate_arma(ar=[0.5], ma=[0.3], n=200, n_paths=3, rng=42)
     >>> paths.shape
     (3, 200)
-    >>> white_noise = simulate_arma([], [], n=100, rng=0)
+    >>> white_noise = simulate_arma(ar=[], ma=[], n=100, rng=0)
     >>> white_noise.shape
     (1, 100)
     """
@@ -244,6 +246,7 @@ def simulate_arma(
     return out
 
 
+@keyword_only_after(1)
 def simulate_ar(
     ar: ArrayLike,
     n: int,
@@ -276,4 +279,4 @@ def simulate_ar(
     >>> path.shape
     (500,)
     """
-    return simulate_arma(ar, [], n, n_paths=n_paths, sigma=sigma, burn_in=burn_in, rng=rng)
+    return simulate_arma(ar=ar, ma=[], n=n, n_paths=n_paths, sigma=sigma, burn_in=burn_in, rng=rng)

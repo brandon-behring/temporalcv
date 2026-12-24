@@ -37,6 +37,7 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 from statsmodels.tsa.stattools import adfuller, kpss
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._optional import arch_scale, import_arch
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
@@ -119,6 +120,7 @@ class JointStationarityResult:
         return result_to_dict(self)
 
 
+@keyword_only_after(1)
 def adf_test(
     series: ArrayLike,
     max_lags: int | None = None,
@@ -198,6 +200,7 @@ def adf_test(
     )
 
 
+@keyword_only_after(1)
 def kpss_test(
     series: ArrayLike,
     regression: Literal["c", "ct"] = "c",
@@ -283,6 +286,7 @@ def kpss_test(
     )
 
 
+@keyword_only_after(1)
 def pp_test(
     series: ArrayLike,
     regression: Literal["c", "ct", "n"] = "c",
@@ -395,6 +399,7 @@ def pp_test(
     )
 
 
+@keyword_only_after(1)
 def check_stationarity(
     series: ArrayLike,
     alpha: float = 0.05,
@@ -483,6 +488,7 @@ def check_stationarity(
     )
 
 
+@keyword_only_after(1)
 def difference_until_stationary(
     series: ArrayLike,
     max_diff: int = 2,

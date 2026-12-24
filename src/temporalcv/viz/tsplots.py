@@ -29,6 +29,7 @@ from typing import Any
 
 from matplotlib.axes import Axes
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._typing import ArrayLike
 
 from .comparison import MetricComparisonDisplay
@@ -99,6 +100,7 @@ def plot_cv_folds(
     return display.ax_
 
 
+@keyword_only_after(1)
 def plot_prediction_intervals(
     intervals: Any,
     actuals: ArrayLike | None = None,
@@ -149,16 +151,16 @@ def plot_prediction_intervals(
     >>> test_actuals = test_preds + rng.standard_normal(30) * 0.1
     >>>
     >>> conformal = SplitConformalPredictor(alpha=0.10)
-    >>> _ = conformal.calibrate(cal_preds, cal_actuals)
+    >>> _ = conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
     >>> intervals = conformal.predict_interval(test_preds)
     >>>
-    >>> ax = plot_prediction_intervals(intervals, test_actuals)
+    >>> ax = plot_prediction_intervals(intervals, actuals=test_actuals)
 
     See Also
     --------
     PredictionIntervalDisplay : Class-based API.
     """
-    display = PredictionIntervalDisplay.from_conformal(intervals, actuals, x=x)
+    display = PredictionIntervalDisplay.from_conformal(intervals, actuals=actuals, x=x)
     display.plot(ax=ax, tufte=tufte, show_coverage=show_coverage, title=title)
     return display.ax_
 
@@ -206,7 +208,7 @@ def plot_interval_width(
     >>> test_preds = rng.standard_normal(30)
     >>>
     >>> conformal = SplitConformalPredictor(alpha=0.10)
-    >>> _ = conformal.calibrate(cal_preds, cal_actuals)
+    >>> _ = conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
     >>> intervals = conformal.predict_interval(test_preds)
     >>> ax = plot_interval_width(intervals)
 

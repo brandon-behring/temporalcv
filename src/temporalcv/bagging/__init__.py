@@ -46,6 +46,7 @@ References
 - Bergmeir, Hyndman & Benitez (2016). "Bagging Exponential Smoothing"
 """
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv.bagging.base import (
     BootstrapStrategy,
     SupportsFitPredict,
@@ -60,6 +61,7 @@ from temporalcv.bagging.strategies import (
 )
 
 
+@keyword_only_after(1)
 def create_block_bagger(
     base_model: SupportsFitPredict,
     n_estimators: int = 20,
@@ -109,13 +111,14 @@ def create_block_bagger(
     strategy = MovingBlockBootstrap(block_length=block_length)
     return TimeSeriesBagger(
         base_model,
-        strategy,
+        strategy=strategy,
         n_estimators=n_estimators,
         aggregation=aggregation,  # type: ignore[arg-type]
         random_state=random_state,
     )
 
 
+@keyword_only_after(1)
 def create_stationary_bagger(
     base_model: SupportsFitPredict,
     n_estimators: int = 20,
@@ -159,13 +162,14 @@ def create_stationary_bagger(
     strategy = StationaryBootstrap(expected_block_length=expected_block_length)
     return TimeSeriesBagger(
         base_model,
-        strategy,
+        strategy=strategy,
         n_estimators=n_estimators,
         aggregation=aggregation,  # type: ignore[arg-type]
         random_state=random_state,
     )
 
 
+@keyword_only_after(1)
 def create_feature_bagger(
     base_model: SupportsFitPredict,
     n_estimators: int = 20,
@@ -209,7 +213,7 @@ def create_feature_bagger(
     strategy = FeatureBagging(max_features=max_features)
     return TimeSeriesBagger(
         base_model,
-        strategy,
+        strategy=strategy,
         n_estimators=n_estimators,
         aggregation=aggregation,  # type: ignore[arg-type]
         random_state=random_state,

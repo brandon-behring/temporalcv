@@ -24,12 +24,12 @@ Example
 >>> predictions = np.array([100.5, 100.5, 102.5, 102.5])
 >>> train_actuals = np.array([97.0, 98.0, 99.0, 100.0])
 >>>
->>> rmse = compute_rmse(predictions, actuals)
->>> mape = compute_mape(predictions, actuals)
+>>> rmse = compute_rmse(predictions=predictions, actuals=actuals)
+>>> mape = compute_mape(predictions=predictions, actuals=actuals)
 >>>
 >>> # Scale-invariant comparison
 >>> naive_mae = compute_naive_error(train_actuals)
->>> mase = compute_mase(predictions, actuals, naive_mae)
+>>> mase = compute_mase(predictions=predictions, actuals=actuals, naive_mae=naive_mae)
 >>> print(f"RMSE={rmse:.2f}, MASE={mase:.2f}")
 RMSE=0.50, MASE=0.50
 
@@ -49,6 +49,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import as_vector, check_option
 
 # Type alias for numeric arrays
@@ -99,6 +100,7 @@ def _validate_inputs(
 # =============================================================================
 
 
+@keyword_only_after(0)
 def compute_mae(predictions: ArrayLike, actuals: ArrayLike) -> float:
     """
     Compute Mean Absolute Error.
@@ -123,6 +125,7 @@ def compute_mae(predictions: ArrayLike, actuals: ArrayLike) -> float:
     return float(np.mean(np.abs(preds - acts)))
 
 
+@keyword_only_after(0)
 def compute_mse(predictions: ArrayLike, actuals: ArrayLike) -> float:
     """
     Compute Mean Squared Error.
@@ -147,6 +150,7 @@ def compute_mse(predictions: ArrayLike, actuals: ArrayLike) -> float:
     return float(np.mean((preds - acts) ** 2))
 
 
+@keyword_only_after(0)
 def compute_rmse(predictions: ArrayLike, actuals: ArrayLike) -> float:
     """
     Compute Root Mean Squared Error.
@@ -167,9 +171,10 @@ def compute_rmse(predictions: ArrayLike, actuals: ArrayLike) -> float:
 
     Knowledge Tier: [T1] Standard error metric.
     """
-    return float(np.sqrt(compute_mse(predictions, actuals)))
+    return float(np.sqrt(compute_mse(predictions=predictions, actuals=actuals)))
 
 
+@keyword_only_after(0)
 def compute_mape(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -210,6 +215,7 @@ def compute_mape(
     return float(100.0 * np.mean(np.abs(preds - acts) / denom))
 
 
+@keyword_only_after(0)
 def compute_smape(predictions: ArrayLike, actuals: ArrayLike) -> float:
     """
     Compute Symmetric Mean Absolute Percentage Error.
@@ -247,6 +253,7 @@ def compute_smape(predictions: ArrayLike, actuals: ArrayLike) -> float:
     return float(100.0 * np.mean(numerator / denom[mask]))
 
 
+@keyword_only_after(0)
 def compute_bias(predictions: ArrayLike, actuals: ArrayLike) -> float:
     """
     Compute mean signed error (bias).
@@ -279,6 +286,7 @@ def compute_bias(predictions: ArrayLike, actuals: ArrayLike) -> float:
 # =============================================================================
 
 
+@keyword_only_after(1)
 def compute_naive_error(
     values: ArrayLike,
     method: Literal["persistence", "mean"] = "persistence",
@@ -321,6 +329,7 @@ def compute_naive_error(
     return float(np.mean(np.abs(vals - mean_val)))
 
 
+@keyword_only_after(0)
 def compute_mase(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -363,10 +372,11 @@ def compute_mase(
     if naive_mae <= 0:
         raise ValueError(f"naive_mae must be positive, got {naive_mae}")
 
-    mae = compute_mae(predictions, actuals)
+    mae = compute_mae(predictions=predictions, actuals=actuals)
     return mae / naive_mae
 
 
+@keyword_only_after(0)
 def compute_mrae(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -415,6 +425,7 @@ def compute_mrae(
     return float(np.mean(model_errors[mask] / naive_errors[mask]))
 
 
+@keyword_only_after(0)
 def compute_theils_u(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -477,6 +488,7 @@ def compute_theils_u(
 # =============================================================================
 
 
+@keyword_only_after(0)
 def compute_forecast_correlation(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -522,6 +534,7 @@ def compute_forecast_correlation(
     return float(corr)
 
 
+@keyword_only_after(0)
 def compute_r_squared(predictions: ArrayLike, actuals: ArrayLike) -> float:
     """
     Compute R² (coefficient of determination).

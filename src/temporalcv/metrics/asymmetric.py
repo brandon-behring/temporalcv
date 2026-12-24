@@ -28,14 +28,14 @@ Example
 >>> previous = np.array([105.0, 195.0, 305.0])
 >>>
 >>> # LinEx: penalize under-predictions exponentially
->>> loss = compute_linex_loss(predictions, actuals, a=1.0)
+>>> loss = compute_linex_loss(predictions=predictions, actuals=actuals, a=1.0)
 >>>
 >>> # Asymmetric MAPE: 70% weight on under-predictions
->>> mape = compute_asymmetric_mape(predictions, actuals, alpha=0.7)
+>>> mape = compute_asymmetric_mape(predictions=predictions, actuals=actuals, alpha=0.7)
 >>>
 >>> # Directional: missing an UP move costs 2x vs missing DOWN
 >>> loss = compute_directional_loss(
-...     predictions, actuals, up_miss_weight=2.0, previous_actuals=previous
+...     predictions=predictions, actuals=actuals, up_miss_weight=2.0, previous_actuals=previous
 ... )
 
 References
@@ -51,9 +51,11 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import as_vector, require_same_length
 
 
+@keyword_only_after(0)
 def compute_linex_loss(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -114,9 +116,9 @@ def compute_linex_loss(
     >>> actuals = np.array([10.0, 20.0, 30.0])
     >>> predictions = np.array([12.0, 18.0, 28.0])
     >>> # Under-predictions costly (a > 0)
-    >>> loss_under = compute_linex_loss(predictions, actuals, a=0.5)
+    >>> loss_under = compute_linex_loss(predictions=predictions, actuals=actuals, a=0.5)
     >>> # Over-predictions costly (a < 0)
-    >>> loss_over = compute_linex_loss(predictions, actuals, a=-0.5)
+    >>> loss_over = compute_linex_loss(predictions=predictions, actuals=actuals, a=-0.5)
 
     See Also
     --------
@@ -147,6 +149,7 @@ def compute_linex_loss(
     return float(np.mean(loss))
 
 
+@keyword_only_after(0)
 def compute_asymmetric_mape(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -202,7 +205,7 @@ def compute_asymmetric_mape(
     >>> actuals = np.array([100.0, 200.0, 300.0])
     >>> predictions = np.array([110.0, 180.0, 280.0])
     >>> # Penalize under-predictions more (alpha=0.7)
-    >>> amape = compute_asymmetric_mape(predictions, actuals, alpha=0.7)
+    >>> amape = compute_asymmetric_mape(predictions=predictions, actuals=actuals, alpha=0.7)
     >>> print(f"Asymmetric MAPE: {amape:.2%}")
     Asymmetric MAPE: 4.89%
 
@@ -232,6 +235,7 @@ def compute_asymmetric_mape(
     return float(np.mean(weighted_ape))
 
 
+@keyword_only_after(0)
 def compute_directional_loss(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -296,7 +300,7 @@ def compute_directional_loss(
     >>> actual_changes = np.array([0.5, 0.3, -0.2, -0.1])
     >>> # Missing UP costs 2x more than missing DOWN
     >>> loss = compute_directional_loss(
-    ...     pred_changes, actual_changes,
+    ...     predictions=pred_changes, actuals=actual_changes,
     ...     up_miss_weight=2.0, down_miss_weight=1.0
     ... )
 
@@ -305,7 +309,7 @@ def compute_directional_loss(
     >>> predictions = np.array([103, 101, 102, 105])  # Predicted levels
     >>> actuals = np.array([102, 101, 103, 102])  # Actual levels
     >>> loss = compute_directional_loss(
-    ...     predictions, actuals,
+    ...     predictions=predictions, actuals=actuals,
     ...     up_miss_weight=2.0,
     ...     previous_actuals=previous
     ... )
@@ -352,6 +356,7 @@ def compute_directional_loss(
     return float(np.mean(loss))
 
 
+@keyword_only_after(0)
 def compute_squared_log_error(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -401,7 +406,7 @@ def compute_squared_log_error(
     --------
     >>> actuals = np.array([100, 1000, 10000])
     >>> predictions = np.array([110, 900, 11000])
-    >>> msle = compute_squared_log_error(predictions, actuals)
+    >>> msle = compute_squared_log_error(predictions=predictions, actuals=actuals)
 
     See Also
     --------
@@ -424,6 +429,7 @@ def compute_squared_log_error(
     return float(msle)
 
 
+@keyword_only_after(0)
 def compute_huber_loss(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -474,7 +480,7 @@ def compute_huber_loss(
     --------
     >>> actuals = np.array([1.0, 2.0, 100.0])  # One outlier
     >>> predictions = np.array([1.1, 1.9, 10.0])  # Misses outlier badly
-    >>> huber = compute_huber_loss(predictions, actuals, delta=1.0)
+    >>> huber = compute_huber_loss(predictions=predictions, actuals=actuals, delta=1.0)
     >>> mse = np.mean((actuals - predictions) ** 2)
     >>> # Huber will be much less affected by the outlier
 

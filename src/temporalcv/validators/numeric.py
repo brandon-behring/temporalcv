@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._typing import ArrayLike
 
 __all__ = ["ci_ordered", "coverage_in_unit", "finite_se", "psd"]
@@ -192,6 +193,7 @@ def psd(cov: ArrayLike, *, tol: float = 1e-8, rtol: float = 1e-12, name: str = "
     return arr
 
 
+@keyword_only_after(0)
 def ci_ordered(
     lower: ArrayLike, upper: ArrayLike, *, name: str = "ci"
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -220,8 +222,8 @@ def ci_ordered(
 
     Examples
     --------
-    >>> lo, hi = ci_ordered([-1.0, 0.0], [1.0, 2.0])
-    >>> lo, hi = ci_ordered(-np.inf, 1.96)  # one-sided is fine
+    >>> lo, hi = ci_ordered(lower=[-1.0, 0.0], upper=[1.0, 2.0])
+    >>> lo, hi = ci_ordered(lower=-np.inf, upper=1.96)  # one-sided is fine
     """
     lo = _as_nonempty_float_array(lower, f"{name} lower")
     hi = _as_float_array(upper, f"{name} upper")

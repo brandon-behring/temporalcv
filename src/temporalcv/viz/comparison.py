@@ -21,6 +21,8 @@ from __future__ import annotations
 import numpy as np
 from matplotlib.axes import Axes
 
+from temporalcv._keyword_only import keyword_only_after
+
 from .._typing import ArrayLike
 from ._base import BaseDisplay
 from ._style import (
@@ -82,6 +84,7 @@ class MetricComparisonDisplay(BaseDisplay):
     >>> _ = display.plot()
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         model_names: list[str],
@@ -145,14 +148,15 @@ class MetricComparisonDisplay(BaseDisplay):
             baseline_idx = model_names.index(baseline)
 
         return cls(
-            model_names,
-            metric_names,
-            values,
+            model_names=model_names,
+            metric_names=metric_names,
+            values=values,
             lower_is_better=lower_is_better,
             baseline_idx=baseline_idx,
         )
 
     @classmethod
+    @keyword_only_after(0)
     def from_arrays(
         cls,
         model_names: list[str],
@@ -184,9 +188,9 @@ class MetricComparisonDisplay(BaseDisplay):
             The display object.
         """
         return cls(
-            model_names,
-            metric_names,
-            values,
+            model_names=model_names,
+            metric_names=metric_names,
+            values=values,
             lower_is_better=lower_is_better,
             baseline_idx=baseline_idx,
         )

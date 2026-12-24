@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv.benchmarks.base import (
     DatasetMetadata,
     DatasetNotFoundError,
@@ -40,6 +41,7 @@ Required files:
 """
 
 
+@keyword_only_after(1)
 def load_m5(
     path: str | None = None,
     sample_size: int | None = 100,

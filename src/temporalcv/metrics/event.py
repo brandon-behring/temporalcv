@@ -22,12 +22,12 @@ Example
 >>> actual_directions = np.array([1, 0, 1, 0])   # 1=UP, 0=DOWN
 >>>
 >>> # Basic Brier score for direction
->>> brier = compute_direction_brier(pred_probs, actual_directions)
+>>> brier = compute_direction_brier(pred_probs=pred_probs, actual_directions=actual_directions)
 >>> bool(0.0 <= brier.brier_score <= 1.0)
 True
 >>>
 >>> # PR-AUC for imbalanced UP/DOWN classification
->>> prauc = compute_pr_auc(pred_probs, actual_directions)
+>>> prauc = compute_pr_auc(pred_probs=pred_probs, actual_binary=actual_directions)
 >>> bool(prauc.pr_auc >= prauc.baseline)
 True
 
@@ -46,6 +46,7 @@ from typing import ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import as_vector, require_finite
@@ -297,6 +298,7 @@ def _compute_brier_decomposition(
     return reliability, resolution, uncertainty
 
 
+@keyword_only_after(0)
 def compute_direction_brier(
     pred_probs: ArrayLike,
     actual_directions: ArrayLike,
@@ -344,20 +346,24 @@ def compute_direction_brier(
     >>> # 2-class: predict probability of UP
     >>> probs = np.array([0.7, 0.3, 0.8, 0.2])  # P(UP)
     >>> actuals = np.array([1, 0, 1, 0])  # 1=UP, 0=DOWN
-    >>> result = compute_direction_brier(probs, actuals, n_classes=2)
+    >>> result = compute_direction_brier(pred_probs=probs, actual_directions=actuals, n_classes=2)
     >>> f"{result.brier_score:.4f}"
     '0.0650'
 
     >>> # 3-class: predict probability vector [P(DOWN), P(FLAT), P(UP)]
     >>> probs_3 = np.array([[0.1, 0.2, 0.7], [0.6, 0.3, 0.1]])
     >>> actuals_3 = np.array([2, 0])  # 2=UP, 0=DOWN
-    >>> result_3 = compute_direction_brier(probs_3, actuals_3, n_classes=3)
+    >>> result_3 = compute_direction_brier(
+    ...     pred_probs=probs_3, actual_directions=actuals_3, n_classes=3
+    ... )
     >>> result_3.n_classes
     3
 
     >>> # The components are binned: two different forecasts in one bin
     >>> # do not add up to the score
-    >>> r = compute_direction_brier(np.array([0.01, 0.09]), np.array([0, 1]))
+    >>> r = compute_direction_brier(
+    ...     pred_probs=np.array([0.01, 0.09]), actual_directions=np.array([0, 1])
+    ... )
     >>> f"{r.brier_score:.4f}", f"{r.reliability - r.resolution + r.uncertainty:.4f}"
     ('0.4141', '0.4525')
     """
@@ -457,6 +463,7 @@ def compute_direction_brier(
     )
 
 
+@keyword_only_after(0)
 def compute_pr_auc(
     pred_probs: ArrayLike,
     actual_binary: ArrayLike,
@@ -524,7 +531,7 @@ def compute_pr_auc(
     >>> import numpy as np
     >>> probs = np.array([0.9, 0.8, 0.3, 0.1, 0.7])
     >>> actuals = np.array([1, 0, 1, 0, 1])
-    >>> result = compute_pr_auc(probs, actuals)
+    >>> result = compute_pr_auc(pred_probs=probs, actual_binary=actuals)
     >>> f"PR-AUC: {result.pr_auc:.3f} (baseline: {result.baseline:.3f})"
     'PR-AUC: 0.806 (baseline: 0.600)'
     >>> from sklearn.metrics import average_precision_score
@@ -630,6 +637,7 @@ def compute_pr_auc(
     )
 
 
+@keyword_only_after(0)
 def compute_calibrated_direction_brier(
     pred_probs: ArrayLike,
     actual_directions: ArrayLike,
@@ -676,7 +684,7 @@ def compute_calibrated_direction_brier(
     >>> pred_probs = rng.uniform(0, 1, 50)
     >>> actuals = (rng.uniform(0, 1, 50) < pred_probs).astype(int)
     >>> brier, bin_means, bin_fracs = compute_calibrated_direction_brier(
-    ...     pred_probs, actuals, n_bins=10
+    ...     pred_probs=pred_probs, actual_directions=actuals, n_bins=10
     ... )
     >>> bool(0.0 <= brier <= 1.0)
     True
@@ -722,6 +730,7 @@ def compute_calibrated_direction_brier(
     return brier, bin_means, bin_true_fractions
 
 
+@keyword_only_after(0)
 def convert_predictions_to_direction_probs(
     point_predictions: ArrayLike,
     prediction_std: ArrayLike,
@@ -769,7 +778,9 @@ def convert_predictions_to_direction_probs(
     >>> # e.g. mean, std = bagger.predict_with_uncertainty(X_test)
     >>> mean = np.array([0.02, -0.01, 0.0, 0.05])
     >>> std = np.array([0.01, 0.01, 0.02, 0.03])
-    >>> p_up = convert_predictions_to_direction_probs(mean, std, threshold=0.01)
+    >>> p_up = convert_predictions_to_direction_probs(
+    ...     point_predictions=mean, prediction_std=std, threshold=0.01
+    ... )
     >>> np.round(p_up, 4).tolist()
     [0.8413, 0.0228, 0.3085, 0.9088]
     """

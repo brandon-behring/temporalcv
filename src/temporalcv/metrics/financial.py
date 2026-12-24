@@ -39,10 +39,12 @@ Example
 True
 >>>
 >>> # Trading metrics
->>> hit_rate = compute_hit_rate(predicted_changes, actual_changes)
+>>> hit_rate = compute_hit_rate(predicted_changes=predicted_changes, actual_changes=actual_changes)
 >>> bool(0.0 <= hit_rate <= 1.0)
 True
->>> profit = compute_profit_factor(predicted_changes, actual_changes, returns)
+>>> profit = compute_profit_factor(
+...     predicted_changes=predicted_changes, actual_changes=actual_changes, returns=returns
+... )
 
 References
 ----------
@@ -56,9 +58,11 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import as_vector, require_same_length
 
 
+@keyword_only_after(1)
 def compute_sharpe_ratio(
     returns: ArrayLike,
     risk_free_rate: float = 0.0,
@@ -139,6 +143,7 @@ def compute_sharpe_ratio(
     return float(sharpe)
 
 
+@keyword_only_after(0)
 def compute_max_drawdown(
     cumulative_returns: ArrayLike | None = None,
     returns: ArrayLike | None = None,
@@ -227,6 +232,7 @@ def compute_max_drawdown(
     return float(np.max(drawdowns))
 
 
+@keyword_only_after(1)
 def compute_cumulative_return(
     returns: ArrayLike,
     method: str = "geometric",
@@ -284,6 +290,7 @@ def compute_cumulative_return(
     return float(cumulative)
 
 
+@keyword_only_after(0)
 def compute_information_ratio(
     portfolio_returns: ArrayLike,
     benchmark_returns: ArrayLike,
@@ -334,7 +341,7 @@ def compute_information_ratio(
     --------
     >>> portfolio = np.array([0.02, 0.01, -0.01, 0.03, 0.00])
     >>> benchmark = np.array([0.01, 0.01, 0.00, 0.02, 0.01])
-    >>> ir = compute_information_ratio(portfolio, benchmark)
+    >>> ir = compute_information_ratio(portfolio_returns=portfolio, benchmark_returns=benchmark)
 
     See Also
     --------
@@ -364,6 +371,7 @@ def compute_information_ratio(
     return float(ir)
 
 
+@keyword_only_after(0)
 def compute_hit_rate(
     predicted_changes: ArrayLike,
     actual_changes: ArrayLike,
@@ -412,7 +420,7 @@ def compute_hit_rate(
     >>> import numpy as np
     >>> predicted = np.array([0.01, -0.02, 0.01, 0.02, -0.01])
     >>> actual = np.array([0.02, -0.01, -0.01, 0.03, -0.02])
-    >>> hr = compute_hit_rate(predicted, actual)
+    >>> hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
     >>> f"Hit rate: {hr:.1%}"  # 4/5 = 80%
     'Hit rate: 80.0%'
 
@@ -430,6 +438,7 @@ def compute_hit_rate(
     return float(np.mean(hits))
 
 
+@keyword_only_after(0)
 def compute_profit_factor(
     predicted_changes: ArrayLike,
     actual_changes: ArrayLike,
@@ -480,7 +489,7 @@ def compute_profit_factor(
     --------
     >>> predicted = np.array([1.0, -1.0, 1.0, -1.0])  # Buy, sell, buy, sell
     >>> actual = np.array([0.02, -0.01, -0.01, -0.02])
-    >>> pf = compute_profit_factor(predicted, actual)
+    >>> pf = compute_profit_factor(predicted_changes=predicted, actual_changes=actual)
     >>> # Long on +2%, short on -1% (gain), long on -1% (loss), short on -2% (gain)
     >>> # Profits: 0.02 + 0.01 + 0.02 = 0.05
     >>> # Losses: 0.01
@@ -517,6 +526,7 @@ def compute_profit_factor(
     return float(gross_profit / gross_loss)
 
 
+@keyword_only_after(1)
 def compute_calmar_ratio(
     returns: ArrayLike,
     annualization: float = 252.0,
