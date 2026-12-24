@@ -179,6 +179,42 @@ class TestEncompassingMultiStep:
             atol=5e-7,
         )
 
+    @pytest.mark.parametrize(
+        ("horizon", "error", "message"),
+        [
+            (True, TypeError, "horizon must be a whole number, got bool"),
+            (1.5, ValueError, "horizon must be a whole number, got 1.5"),
+            (math.nan, ValueError, "horizon must be a whole number, got nan"),
+        ],
+    )
+    def test_the_horizon_is_checked_as_dm_test_checks_it(
+        self, horizon: object, error: type[Exception], message: str
+    ) -> None:
+        """Until 2.6.0, True ran as 1, and 1.5 and NaN failed inside the statistic."""
+        y, f_a, f_b = _encompassing_null(np.random.default_rng(11), 200, 2)
+
+        with pytest.raises(error, match=message):
+            forecast_encompassing_test(
+                actuals=y,
+                forecast_a=f_a,
+                forecast_b=f_b,
+                horizon=horizon,  # type: ignore[arg-type]
+            )
+
+    def test_a_whole_float_horizon_counts_as_its_int(self) -> None:
+        y, f_a, f_b = _encompassing_null(np.random.default_rng(11), 200, 2)
+
+        by_float = forecast_encompassing_test(
+            actuals=y,
+            forecast_a=f_a,
+            forecast_b=f_b,
+            horizon=2.0,  # type: ignore[arg-type]
+        )
+        by_int = forecast_encompassing_test(actuals=y, forecast_a=f_a, forecast_b=f_b, horizon=2)
+
+        assert by_float.statistic == by_int.statistic
+        assert by_float.horizon == 2 and type(by_float.horizon) is int
+
     @pytest.mark.parametrize("scale", [0.01, 100.0])
     def test_statistic_has_no_units(self, scale: float) -> None:
         """The statistic was -7975.2, -6.24 and -0.0007 at scales 0.01, 1 and 100."""

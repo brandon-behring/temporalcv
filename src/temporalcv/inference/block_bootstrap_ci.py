@@ -424,7 +424,8 @@ def moving_block_bootstrap(
     alpha : float, default=0.05
         Significance level for confidence interval (1 - alpha CI).
     rng : numpy.random.Generator, int or None, optional
-        Seed of the bootstrap.
+        Seed of the bootstrap: an int gives the same interval at every call, a Generator
+        is drawn from and advances, and None draws new resamples.
 
     Returns
     -------
@@ -669,7 +670,8 @@ def bootstrap_ci_mean(
     alpha : float, default=0.05
         Significance level (1 - alpha CI).
     rng : numpy.random.Generator, int or None, optional
-        Seed of the bootstrap.
+        Seed of the bootstrap: an int gives the same interval at every call, a Generator
+        is drawn from and advances, and None draws new resamples.
 
     Returns
     -------
@@ -712,7 +714,8 @@ def bootstrap_ci_mae(
     alpha : float, default=0.05
         Significance level (1 - alpha CI).
     rng : numpy.random.Generator, int or None, optional
-        Seed of the bootstrap.
+        Seed of the bootstrap: an int gives the same interval at every call, a Generator
+        is drawn from and advances, and None draws new resamples.
 
     Returns
     -------

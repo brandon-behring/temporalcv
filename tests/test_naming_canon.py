@@ -18,6 +18,8 @@ import dataclasses
 import functools
 import importlib.util
 import inspect
+import math
+import pickle
 import re
 import warnings
 from collections import defaultdict
@@ -331,6 +333,54 @@ def test_a_result_pickled_by_2_5_0_loads_into_the_renamed_field(
     assert getattr(loaded, new) == position
 
 
+@needs_adr
+@pytest.mark.parametrize(("type_name", "old", "new"), appendix_c()[1])
+def test_replace_takes_the_old_field_and_a_stored_result_builds_again(
+    type_name: str, old: str, new: str
+) -> None:
+    cls = public_class(type_name)
+    values: dict[str, Any] = {field.name: field.name for field in dataclasses.fields(cls)}
+    values[new] = 4
+    original = cls(**values)
+    payload = {k: v for k, v in original.to_dict().items() if k != "schema_version"}
+
+    replaced, _, found = _outcome(lambda: dataclasses.replace(original, **{old: 6}))
+    rebuilt, _, rebuilt_found = _outcome(lambda: cls(**payload))
+
+    assert getattr(replaced, new) == 6
+    assert [message for _, message in found] == [
+        f"{type_name}({old}=...) is deprecated and will be removed in temporalcv 3.0.0. "
+        f"The parameter is named {new}: pass {new}=..."
+    ]
+    assert rebuilt_found == []
+    assert [getattr(rebuilt, f.name) for f in dataclasses.fields(cls)] == [
+        getattr(original, f.name) for f in dataclasses.fields(cls)
+    ]
+
+
+def test_an_estimator_pickled_by_2_5_0_loads_with_its_seed() -> None:
+    """A pickle of 2.5.0 holds the seed under random_state, which the new property hides."""
+    from sklearn.linear_model import Ridge
+
+    from temporalcv.bagging import create_block_bagger
+    from temporalcv.cv import NestedWalkForwardCV
+
+    X = np.random.default_rng(0).standard_normal((200, 2))
+    for estimator in (
+        create_block_bagger(Ridge(), n_estimators=3, rng=7),
+        NestedWalkForwardCV(Ridge(), param_grid={"alpha": [0.1, 1.0]}, rng=7),
+    ):
+        vars(estimator)["random_state"] = vars(estimator).pop("rng")  # the state of 2.5.0
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            loaded = pickle.loads(pickle.dumps(estimator))
+
+        assert loaded.rng == 7
+        assert "random_state" not in vars(loaded)
+        loaded.fit(X, X[:, 0])
+
+
 # ---------------------------------------------------------------------------------------
 # The seed
 # ---------------------------------------------------------------------------------------
@@ -383,13 +433,104 @@ def test_a_random_state_seed_warns_and_draws_as_before() -> None:
     assert same(result, expected)
 
 
-def test_a_bagger_refuses_a_random_state_when_it_fits_as_it_did() -> None:
+def test_a_bagger_refuses_a_random_state_when_built_and_when_it_fits() -> None:
+    """2.5.0 refused it at fit, in numpy.random.SeedSequence; the bagger now says so at once."""
     from sklearn.linear_model import Ridge
 
     from temporalcv.bagging import create_block_bagger
 
-    bagger = create_block_bagger(Ridge(), n_estimators=3, rng=np.random.RandomState(0))  # type: ignore[arg-type]
+    refusal = "rng takes None, an int or a numpy.random.Generator, not a numpy.random.RandomState"
+    with pytest.raises(TypeError, match=refusal):
+        create_block_bagger(Ridge(), n_estimators=3, rng=np.random.RandomState(0))  # type: ignore[arg-type]
+    bagger = create_block_bagger(Ridge(), n_estimators=3)
+    bagger.rng = np.random.RandomState(0)  # type: ignore[assignment]
     X = np.arange(40.0).reshape(20, 2)
 
-    with pytest.raises(TypeError, match="rng takes None, an int or a numpy.random.Generator"):
+    with pytest.raises(TypeError, match=refusal):
         bagger.fit(X, X[:, 0])
+
+
+# The numbers of temporalcv 2.5.0 for these calls under random_state (run from the v2.5.0 tag)
+NUMBERS_OF_2_5_0 = {
+    "gate_synthetic_ar1": (0.6854207926524027, 0.867168767948674, 0.045599596603272126),
+    "bagger with the seed [1, 2]": (1.7493761059, -3.9791008826, -0.4242434951),
+}
+
+
+def test_an_int_seed_gives_the_numbers_of_2_5_0() -> None:
+    """Decision 3, item 7. Each stage of a two-stage gate is seeded from the int, as in 2.5.0."""
+    from sklearn.linear_model import Ridge
+
+    from temporalcv.bagging import create_block_bagger
+    from temporalcv.gates import gate_synthetic_ar1
+
+    gate = gate_synthetic_ar1(Ridge(), n_samples=200, rng=42, bootstrap_ci=True)
+    stream = np.random.default_rng(0)
+    X = stream.normal(size=(120, 3))
+    y = X @ [1.0, 0.5, 0.0] + stream.normal(size=120)
+    bagger = create_block_bagger(Ridge(), n_estimators=5, rng=[1, 2])  # type: ignore[arg-type]
+
+    interval = [gate.details[key] for key in ("ci_lower", "ci_upper", "bootstrap_std")]
+    predicted = bagger.fit(X[:100], y[:100]).predict(X[100:103])
+
+    assert interval == pytest.approx(NUMBERS_OF_2_5_0["gate_synthetic_ar1"], rel=1e-9)
+    assert predicted == pytest.approx(NUMBERS_OF_2_5_0["bagger with the seed [1, 2]"], abs=1e-9)
+
+
+def test_a_random_state_warns_once_where_two_stages_draw() -> None:
+    from sklearn.linear_model import Ridge
+
+    from temporalcv.gates import predictive_signal_test
+
+    try:
+        np.random.default_rng(np.random.RandomState(0))
+    except TypeError:
+        pytest.skip("this NumPy refuses a RandomState in default_rng")
+    stream = np.random.default_rng(0)
+    X = stream.normal(size=(80, 2))
+    y = X[:, 0] + stream.normal(size=80)
+
+    _, _, found = _outcome(
+        lambda: predictive_signal_test(
+            Ridge(),
+            X,
+            y,
+            n_shuffles=20,
+            rng=np.random.RandomState(5),
+            bootstrap_ci=True,  # type: ignore[arg-type]
+        )
+    )
+
+    assert [message for _, message in found if "RandomState" in message] == [
+        "A numpy.random.RandomState seed is deprecated and will raise TypeError in temporalcv "
+        "3.0.0: pass the int seed, or numpy.random.default_rng(seed)"
+    ]
+
+
+# ---------------------------------------------------------------------------------------
+# Stored keys
+# ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "residuals",
+    [
+        np.random.default_rng(4).standard_normal(120),
+        np.arange(60.0) - 29.5,  # a trend: the mean-zero test is inconclusive
+    ],
+    ids=["noise", "trend"],
+)
+def test_the_residual_tests_hold_each_p_value_under_both_keys(residuals: np.ndarray) -> None:
+    from temporalcv.gates import gate_residual_diagnostics
+
+    result = gate_residual_diagnostics(residuals)
+
+    for details in (result.details, result.to_dict()["details"]):
+        assert details["alpha"] == details["significance"] == 0.05
+        for name, check in details["tests"].items():
+            assert list(check)[-1] == "p_value", name  # the old key after the canon's
+            assert check["pvalue"] == check["p_value"] or (
+                math.isnan(check["pvalue"]) and math.isnan(check["p_value"])
+            ), name
+    if residuals[0] == -29.5:
+        assert result.details["inconclusive_tests"] == ["mean_zero"]

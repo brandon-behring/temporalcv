@@ -88,7 +88,7 @@ class TestTheStatistic:
 
         assert result["ar_order"] == 0
         assert result["statistic"] == pytest.approx(expected.statistic, rel=1e-10, abs=0)
-        assert result["p_value"] == pytest.approx(expected.pvalue, rel=1e-10, abs=0)
+        assert result["pvalue"] == pytest.approx(expected.pvalue, rel=1e-10, abs=0)
         assert result["degrees_of_freedom"] == len(x) - 1
 
     @pytest.mark.parametrize("name", list(SERIES))
@@ -99,7 +99,7 @@ class TestTheStatistic:
 
         statistic, p_value, dof = ols_intercept(x, result["ar_order"])
         assert result["statistic"] == pytest.approx(statistic, rel=1e-8)
-        assert result["p_value"] == pytest.approx(p_value, rel=1e-8)
+        assert result["pvalue"] == pytest.approx(p_value, rel=1e-8)
         assert result["degrees_of_freedom"] == dof
 
     @pytest.mark.parametrize("name", list(SERIES))
@@ -126,7 +126,7 @@ class TestTheStatistic:
         reported = gate_residual_diagnostics(x).details["tests"]["mean_zero"]
 
         assert reported["statistic"] == expected["statistic"]
-        assert reported["p_value"] == expected["p_value"]
+        assert reported["pvalue"] == expected["pvalue"]
         assert reported["ar_order"] == expected["ar_order"]
         assert reported["mean"] == pytest.approx(float(np.mean(x)))
         assert reported["std"] == pytest.approx(float(np.std(x, ddof=1)))
@@ -218,7 +218,7 @@ class TestInputsWithoutSpread:
         result = gate_residual_diagnostics(np.zeros(60))
 
         test = result.details["tests"]["mean_zero"]
-        assert (test["statistic"], test["p_value"], test["ar_order"]) == (0.0, 1.0, 0)
+        assert (test["statistic"], test["pvalue"], test["ar_order"]) == (0.0, 1.0, 0)
         assert "mean_zero" not in result.details["failing_tests"]
 
     @pytest.mark.parametrize("value", [1.0, -2.5])
@@ -226,7 +226,7 @@ class TestInputsWithoutSpread:
         result = gate_residual_diagnostics(np.full(60, value))
 
         test = result.details["tests"]["mean_zero"]
-        assert test["p_value"] == 0.0
+        assert test["pvalue"] == 0.0
         assert test["statistic"] == np.sign(value) * np.inf
         assert result.status == GateStatus.HALT
 
@@ -296,7 +296,7 @@ class TestUnits:
         assert scaled.status == base.status
         assert scaled.details["failing_tests"] == base.details["failing_tests"]
         for test in ("ljung_box", "jarque_bera", "mean_zero"):
-            for key in ("statistic", "p_value"):
+            for key in ("statistic", "pvalue"):
                 assert scaled.details["tests"][test][key] == pytest.approx(
                     base.details["tests"][test][key], rel=1e-8, abs=1e-300
                 ), (test, key)
@@ -314,7 +314,7 @@ class TestUnits:
         statistic, _, dof = ols_intercept(x, result["ar_order"])
         assert result["statistic"] == pytest.approx(statistic, rel=1e-5)
         assert result["degrees_of_freedom"] == dof
-        assert result["p_value"] < 1e-10
+        assert result["pvalue"] < 1e-10
 
 
 class TestResidualsWithoutAFixedMean:
@@ -351,7 +351,7 @@ class TestResidualsWithoutAFixedMean:
         result = gate_residual_diagnostics(x)
 
         test = result.details["tests"]["mean_zero"]
-        assert test["p_value"] < 0.05  # the intercept alone would be a HALT
+        assert test["pvalue"] < 0.05  # the intercept alone would be a HALT
         assert test["conclusive"] is False
         assert test["significant"] is False
         assert result.status == GateStatus.WARN
@@ -381,7 +381,7 @@ class TestExactFits:
         result = gate_residual_diagnostics(np.tile([-1.0, 1.0], repeats), max_lag=max_lag)
 
         test = result.details["tests"]["mean_zero"]
-        assert (test["statistic"], test["p_value"]) == (0.0, 1.0)
+        assert (test["statistic"], test["pvalue"]) == (0.0, 1.0)
         assert "mean_zero" not in result.details["failing_tests"]
         assert result.status == GateStatus.WARN  # the Ljung-Box test rejects
 
@@ -389,7 +389,7 @@ class TestExactFits:
         result = gate_residual_diagnostics(np.tile([0.0, 1.0], 30))
 
         test = result.details["tests"]["mean_zero"]
-        assert test["p_value"] == 0.0
+        assert test["pvalue"] == 0.0
         assert test["statistic"] == np.inf
         assert result.status == GateStatus.HALT
 
@@ -408,7 +408,7 @@ class TestExactFits:
         test = _mean_zero_test(x, max_order=10)
 
         assert np.isfinite(test["statistic"])
-        assert 0.0 < test["p_value"] < 1.0
+        assert 0.0 < test["pvalue"] < 1.0
 
 
 class TestASeasonLongerThanTheLags:
@@ -436,7 +436,7 @@ class TestASeasonLongerThanTheLags:
         results = [gate_residual_diagnostics(x) for x in series]
 
         tests = [result.details["tests"]["mean_zero"] for result in results]
-        assert sum(test["p_value"] < 0.05 for test in tests) == 21
+        assert sum(test["pvalue"] < 0.05 for test in tests) == 21
         assert all(not test["conclusive"] for test in tests)
         assert all("further back" in test["reason"] for test in tests)
         assert all(result.status == GateStatus.WARN for result in results)
@@ -473,7 +473,7 @@ class TestTheArguments:
 
         test = result.details["tests"]["mean_zero"]
         assert test["ar_order"] == 0
-        assert test["p_value"] == pytest.approx(expected.pvalue, rel=1e-10)
+        assert test["pvalue"] == pytest.approx(expected.pvalue, rel=1e-10)
         assert result.details["tests"]["ljung_box"]["max_lag"] == 1
 
     @pytest.mark.parametrize("bad", [-1, 2.5, "10", True, None])

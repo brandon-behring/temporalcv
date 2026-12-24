@@ -90,7 +90,7 @@ from scipy.linalg import solve_triangular
 from temporalcv._keyword_only import keyword_only_after
 from temporalcv._optional import arch_scale, import_arch
 from temporalcv._renamed import renamed_fields, renamed_keywords
-from temporalcv._rng import warn_random_state
+from temporalcv._rng import check_seed
 from temporalcv._serialization import _jsonify, result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike, as_array
@@ -445,7 +445,10 @@ class CWTestResult:
             if self.pvalue < 0.10
             else ""
         )
-        return f"CW({self.horizon}): {self.statistic:.3f} (p={self.pvalue:.4f}, adj={self.adjustment_magnitude:.4f}){sig}"
+        return (
+            f"CW({self.horizon}): {self.statistic:.3f} (p={self.pvalue:.4f}, "
+            f"adj={self.adjustment_magnitude:.4f}){sig}"
+        )
 
     @property
     def significant_at_05(self) -> bool:
@@ -4247,10 +4250,10 @@ def cw_test(
           interpolated between them, as in :func:`dm_test`. It
           ignores ``horizon``.
         - "clark_west": the estimator of Clark and West (2007), for replicating their
-          results, with normal critical values. At ``h > 1``, Newey and West (1987)
-          with ``L = floor(1.5 h)`` lags (at most ``n - 1``), lag ``j`` weighted
+          results, with normal critical values. At ``horizon > 1``, Newey and West (1987)
+          with ``L = floor(1.5 * horizon)`` lags (at most ``n - 1``), lag ``j`` weighted
           ``1 - j/(L + 1)``, which cannot give a negative estimate; the variance of the
-          mean is ``long_run_covariance(d, bandwidth=L)[0, 0] / n``. At ``h = 1``,
+          mean is ``long_run_covariance(d, bandwidth=L)[0, 0] / n``. At ``horizon = 1``,
           ``sum(c**2) / (n (n - 1))``: the statistic is then the t-statistic of a
           regression of the adjusted differential on a constant (their section 2).
           It rejects more often than its level where there are few forecasts (see
@@ -4924,7 +4927,8 @@ def pt_test(
 
     if len(actuals) != len(predictions):
         raise ValueError(
-            f"Arrays must have same length. Got actuals={len(actuals)}, predictions={len(predictions)}"
+            "Arrays must have same length. "
+            f"Got actuals={len(actuals)}, predictions={len(predictions)}"
         )
 
     n = len(actuals)
@@ -6048,7 +6052,8 @@ def compare_horizons(
     The errors of forecasts made ``h`` periods ahead differ from those made one period
     ahead: each horizon has its own errors. ``errors_1[h]`` and ``errors_2[h]`` are those of
     the two models at horizon ``h``, and the result at ``h`` is
-    ``dm_test(errors_1[h], errors_2[h], h=h)``, whose HAC bandwidth ``h - 1`` allows for the
+    ``dm_test(errors_1=errors_1[h], errors_2=errors_2[h], horizon=h)``, whose HAC bandwidth
+    ``h - 1`` allows for the
     overlap of ``h``-step forecasts.
 
     Knowledge Tier: [T1] - Diebold and Mariano (1995) at each horizon.
@@ -6538,6 +6543,7 @@ def forecast_encompassing_test(
             raise ValueError(
                 f"{name} contains NaN or infinite values. Clean data before processing."
             )
+    horizon = _whole_number(horizon, "horizon")
     if horizon < 1:
         raise ValueError(f"horizon must be >= 1, got {horizon}")
     if horizon >= n:
@@ -7310,6 +7316,9 @@ def _arch_spa_pvalues(
     period has then cancelled before the division, which could overflow on it.
     """
     bootstrap = import_arch("bootstrap", needed_by=needed_by)
+    # arch seeds an int with numpy.random.default_rng and draws from a RandomState itself, so
+    # the seed is handed on as it is, once checked
+    check_seed(rng)
     test = bootstrap.SPA(
         np.zeros(inputs.n),
         -(inputs.loss_differentials / inputs.scale),
@@ -7366,7 +7375,8 @@ def reality_check_test(
         Mean block length of the stationary bootstrap, from ``horizon`` to the number
         of observations. Default: ``max(floor(sqrt(n)), horizon)``.
     rng : numpy.random.Generator, int or None, optional
-        Seed of the bootstrap
+        Seed of the bootstrap: an int gives the same p-values at every call, a Generator is
+        drawn from and advances, and None draws new ones.
 
     Returns
     -------
@@ -7446,7 +7456,6 @@ def reality_check_test(
     [T1] Politis, D.N. & Romano, J.P. (1994). The Stationary Bootstrap.
          JASA, 89(428), 1303-1313.
     """
-    warn_random_state(rng)
     inputs = _snooping_inputs(
         benchmark_errors, model_errors_dict, horizon, loss, n_bootstrap, block_length, "RC"
     )
@@ -7509,7 +7518,8 @@ def spa_test(
         of observations. Default: ``max(floor(sqrt(n)), horizon)``. The same length sets
         the kernel of the variance that studentizes the statistic.
     rng : numpy.random.Generator, int or None, optional
-        Seed of the bootstrap
+        Seed of the bootstrap: an int gives the same p-values at every call, a Generator is
+        drawn from and advances, and None draws new ones.
 
     Returns
     -------
@@ -7608,12 +7618,11 @@ def spa_test(
     [T1] Politis, D.N. & Romano, J.P. (1994). The Stationary Bootstrap.
          JASA, 89(428), 1303-1313.
     """
-    warn_random_state(rng)
     inputs = _snooping_inputs(
         benchmark_errors, model_errors_dict, horizon, loss, n_bootstrap, block_length, "SPA"
     )
-    pvalues = _arch_spa_pvalues(inputs, studentize=True, rng=rng, needed_by="spa_test")
-    # On the scale that arch computes with: the statistic does not depend on it.
+    # On the scale that arch computes with: the statistic does not depend on it. Checked
+    # before the bootstrap, which would draw from a Generator that is passed as rng.
     d = inputs.loss_differentials / inputs.scale
     std_err = np.sqrt(_stationary_bootstrap_variance(d, inputs.block_length) / inputs.n)
     if not (std_err > 0.0).all():
@@ -7622,6 +7631,7 @@ def spa_test(
             f"The long-run variance of the loss differential of {names} is 0 at block length "
             f"{inputs.block_length}, so its studentized statistic does not exist."
         )
+    pvalues = _arch_spa_pvalues(inputs, studentize=True, rng=rng, needed_by="spa_test")
     studentized = d.mean(axis=0) / std_err
     individual_stats = {name: float(v) for name, v in zip(inputs.names, studentized)}
 

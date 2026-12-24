@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike
 
-from temporalcv._renamed import RenamedField
+from temporalcv._renamed import RENAMED_FIELDS
 
 
 def date_to_json(value: Any) -> Any:
@@ -102,18 +102,15 @@ def result_to_dict(obj: Any) -> dict[str, Any]:
     dataclass field — it is surfaced explicitly here.
 
     A field that ADR 0003 renamed is written under its old key as well, after the canon's, until
-    temporalcv 3.0.0 ("Result fields and stored keys" in decision 4). The old key is the name of
-    the class's ``RenamedField``.
+    temporalcv 3.0.0 ("Result fields and stored keys" in decision 4). The old keys are those the
+    class's ``renamed_fields`` recorded; the class's constructor takes such a mapping back.
     """
-    old_keys = {
-        attribute.new: attribute.old
-        for cls in reversed(type(obj).__mro__)
-        for attribute in vars(cls).values()
-        if isinstance(attribute, RenamedField)
-    }
+    old_keys = {new: old for old, new in getattr(type(obj), RENAMED_FIELDS, {}).items()}
     out: dict[str, Any] = {"schema_version": obj.SCHEMA_VERSION}
     for field in dataclasses.fields(obj):
-        out[field.name] = _jsonify(getattr(obj, field.name))
+        value = getattr(obj, field.name)
+        out[field.name] = _jsonify(value)
         if field.name in old_keys:
-            out[old_keys[field.name]] = out[field.name]
+            # A copy of its own: changing one key leaves the other as it was
+            out[old_keys[field.name]] = _jsonify(value)
     return out

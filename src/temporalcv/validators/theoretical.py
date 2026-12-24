@@ -439,7 +439,8 @@ def generate_ar1_series(
     n : int
         Number of observations to generate.
     rng : numpy.random.Generator, int or None, optional
-        Seed of the innovations.
+        Seed of the innovations: an int gives the same series at every call, a Generator
+        is drawn from and advances, and None draws a new series.
 
     Returns
     -------
@@ -502,7 +503,8 @@ def generate_ar2_series(
     n : int
         Number of observations to generate.
     rng : numpy.random.Generator, int or None, optional
-        Seed of the innovations.
+        Seed of the innovations: an int gives the same series at every call, a Generator
+        is drawn from and advances, and None draws a new series.
 
     Returns
     -------

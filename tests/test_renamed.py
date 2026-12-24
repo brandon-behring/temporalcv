@@ -6,9 +6,10 @@ The names ADR 0003 retires stay accepted until 3.0.0 (decisions 3 and 4): ``temp
 - ``RenamedField`` and ``RenamedAttribute`` keep an old attribute as a property that warns;
   ``renamed_fields`` keeps a result type's old field as that property and as a keyword of its
   constructor.
-- ``result_to_dict`` writes a renamed field under both keys.
+- ``result_to_dict`` writes a renamed field under both keys, and the constructor takes both back;
+  ``dataclasses.replace`` takes the old name; ``renamed_state`` loads an old pickle.
 - ``temporalcv._rng``: an int seed gives the stream it gave before; a ``RandomState`` warns where
-  it worked and names the fix where it did not.
+  it worked and names the fix where it did not; a bool is refused.
 
 The package's own sites are tested in ``test_naming_canon.py``.
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import math
 import sys
 import warnings
 from typing import Any, ClassVar
@@ -30,8 +32,16 @@ from temporalcv._renamed import (
     RenamedField,
     renamed_fields,
     renamed_keywords,
+    renamed_state,
 )
-from temporalcv._rng import generator, refuse_random_state, seed_sequence, warn_random_state
+from temporalcv._rng import (
+    check_seed,
+    generator,
+    next_stage_seed,
+    refuse_random_state,
+    seed_sequence,
+    warn_random_state,
+)
 from temporalcv._serialization import result_to_dict
 
 
@@ -54,6 +64,14 @@ class Result:
     SCHEMA_VERSION: ClassVar[str] = "1"
     statistic: float
     horizon: int
+
+
+@renamed_fields(p_value="pvalue", vals="values")
+@dataclasses.dataclass(frozen=True, slots=True)
+class Probability:
+    SCHEMA_VERSION: ClassVar[str] = "1"
+    pvalue: float
+    values: list[float]
 
 
 def caught(call: Any) -> tuple[Any, list[warnings.WarningMessage]]:
@@ -194,7 +212,7 @@ def test_a_result_built_with_the_old_keyword_warns_and_equals_the_new() -> None:
         "is named horizon: pass horizon=..."
     ]
     with pytest.raises(TypeError, match="Result got h and horizon"):
-        Result(statistic=1.5, h=4, horizon=4)  # type: ignore[call-arg]
+        Result(statistic=1.5, h=4, horizon=5)  # type: ignore[call-arg]
 
 
 def test_a_result_pickled_with_the_values_in_field_order_loads() -> None:
@@ -210,18 +228,28 @@ def test_a_result_pickled_with_the_values_in_field_order_loads() -> None:
     [
         ({"h": "nope"}, "Result2 has no field nope", ValueError),
         ({"horizon": "statistic"}, "Result2 still has a field horizon", ValueError),
+        ({"h": "horizon", "lag": "nope"}, "Result2 has no field nope", ValueError),
+        ({"nope_method": "horizon"}, "Result2 has an attribute nope_method already", ValueError),
+        ({"h": "horizon", "lag": "horizon"}, "maps two old names to horizon", ValueError),
     ],
 )
 def test_a_field_rename_the_class_does_not_allow_is_refused(
     renames: dict[str, str], error: str, kind: type[Exception]
 ) -> None:
-    @dataclasses.dataclass(frozen=True)
+    @dataclasses.dataclass(frozen=True, slots=True)
     class Result2:
         statistic: float
         horizon: int
 
+        def nope_method(self) -> None:
+            pass
+
+    init = Result2.__init__
+
     with pytest.raises(kind, match=error):
         renamed_fields(**renames)(Result2)
+    assert Result2.__init__ is init
+    assert not [v for v in vars(Result2).values() if isinstance(v, RenamedField)]
 
 
 def test_renamed_fields_goes_on_a_dataclass() -> None:
@@ -230,6 +258,71 @@ def test_renamed_fields_goes_on_a_dataclass() -> None:
 
     with pytest.raises(TypeError, match="Plain is no dataclass"):
         renamed_fields(h="horizon")(Plain)
+
+
+@pytest.mark.parametrize("options", [{"frozen": True}, {"slots": True}, {}])
+def test_renamed_fields_takes_a_frozen_dataclass_with_slots(options: dict[str, bool]) -> None:
+    """Any other kind pickles by name, and a pickle of 2.5.0 would not load into the new field."""
+
+    @dataclasses.dataclass(**options)
+    class Loose:
+        horizon: int
+
+    with pytest.raises(
+        TypeError, match="takes a frozen dataclass with slots, .*: Loose is not one"
+    ):
+        renamed_fields(h="horizon")(Loose)
+
+
+def test_replace_takes_the_old_name_and_warns_at_the_line_that_called_it() -> None:
+    original = Result(statistic=1.5, horizon=4)
+
+    replaced, found = caught(lambda: dataclasses.replace(original, h=6))  # type: ignore[misc]
+    kept, none_found = caught(lambda: dataclasses.replace(original, statistic=2.5))
+
+    assert replaced == Result(statistic=1.5, horizon=6)
+    assert [str(w.message) for w in found] == [
+        "Result(h=...) is deprecated and will be removed in temporalcv 3.0.0. The parameter "
+        "is named horizon: pass horizon=..."
+    ]
+    assert found[0].filename == __file__
+    assert kept == Result(statistic=2.5, horizon=4)
+    assert none_found == []
+
+
+def test_replace_with_both_names_and_two_values_raises() -> None:
+    with pytest.raises(TypeError, match="Result got h and horizon, two names of one parameter"):
+        dataclasses.replace(Result(statistic=1.5, horizon=4), h=6, horizon=7)  # type: ignore[misc]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 13), reason="copy.replace is new in Python 3.13")
+def test_copy_replace_takes_the_old_name_and_warns_at_the_line_that_called_it() -> None:
+    import copy
+
+    replaced, found = caught(lambda: copy.replace(Result(statistic=1.5, horizon=4), h=6))  # type: ignore[attr-defined]
+
+    assert replaced == Result(statistic=1.5, horizon=6)
+    assert [w.filename for w in found] == [__file__]
+
+
+def test_a_stored_result_builds_the_result_again_without_a_warning() -> None:
+    original = Probability(pvalue=math.nan, values=[1.0, 2.0])
+    payload = {k: v for k, v in result_to_dict(original).items() if k != "schema_version"}
+
+    rebuilt, found = caught(lambda: Probability(**payload))
+
+    assert math.isnan(rebuilt.pvalue) and rebuilt.values == [1.0, 2.0]
+    assert found == []
+    with pytest.raises(TypeError, match="Probability got p_value and pvalue"):
+        Probability(**{**payload, "pvalue": 0.5})
+
+
+def test_the_old_key_holds_a_copy_of_its_own() -> None:
+    stored = result_to_dict(Probability(pvalue=0.2, values=[1.0, 2.0]))
+
+    stored["values"].append(3.0)
+
+    assert stored["vals"] == [1.0, 2.0]
 
 
 def test_a_renamed_field_is_stored_under_both_keys_the_old_after_the_new() -> None:
@@ -258,6 +351,46 @@ def test_an_old_attribute_warns_and_reads_and_sets_the_new_one() -> None:
         "attribute is named rng: use rng"
     )
     assert [w.category for w in set_found] == [FutureWarning]
+
+
+def test_an_old_attribute_deletes_the_new_one() -> None:
+    model = Model(rng=1)
+
+    _, found = caught(lambda: delattr(model, "random_state"))
+
+    assert not hasattr(model, "rng")
+    assert [w.category for w in found] == [FutureWarning]
+
+
+def test_a_read_that_fails_raises_without_the_warning() -> None:
+    model = object.__new__(Model)  # no rng was ever set
+
+    with warnings.catch_warnings(record=True) as found:
+        warnings.simplefilter("always")
+        with pytest.raises(AttributeError, match="rng"):
+            model.random_state  # noqa: B018
+
+    assert found == []
+
+
+@pytest.mark.parametrize("kind", [RenamedField, RenamedAttribute])
+def test_a_name_renamed_to_itself_is_refused(kind: type[property]) -> None:
+    with pytest.raises(ValueError, match="gives one name twice"):
+        kind("horizon", "horizon")  # type: ignore[call-arg]
+
+
+def test_two_old_names_of_one_parameter_are_refused() -> None:
+    def function(*, rng: int | None = None) -> int | None:
+        return rng
+
+    with pytest.raises(ValueError, match="function maps two old names to rng"):
+        renamed_keywords(seed="rng", random_state="rng")(function)
+
+
+def test_a_state_pickled_before_the_rename_is_given_the_new_name() -> None:
+    assert renamed_state({"random_state": 3, "n": 5}, random_state="rng") == {"n": 5, "rng": 3}
+    assert renamed_state({"rng": 4}, random_state="rng") == {"rng": 4}
+    assert renamed_state({"random_state": 3, "rng": 4}, random_state="rng") == {"rng": 4}
 
 
 # ---------------------------------------------------------------------------------------
@@ -320,6 +453,54 @@ def test_anything_but_a_random_state_passes_the_checks_without_a_word() -> None:
 def test_an_int_seed_spawns_the_sequence_the_old_seed_spawned() -> None:
     assert seed_sequence(11).entropy == np.random.SeedSequence(11).entropy
     assert seed_sequence(np.int64(11)).entropy == 11
+
+
+def test_a_sequence_of_ints_spawns_the_sequence_the_old_seed_spawned() -> None:
+    """2.5.0 handed ``random_state`` to ``SeedSequence`` as it was."""
+    expected = np.random.SeedSequence([1, 2]).generate_state(4).tolist()
+
+    assert seed_sequence([1, 2]).generate_state(4).tolist() == expected  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("seed", [True, False, np.True_])
+def test_a_bool_seed_is_refused(seed: Any) -> None:
+    for function in (generator, seed_sequence, check_seed):
+        with pytest.raises(
+            TypeError, match="rng takes None, an int or a numpy.random.Generator, not a bool"
+        ):
+            function(seed)
+
+
+def test_a_seed_numpy_refuses_raises_numpy_error_under_the_parameter_name() -> None:
+    with pytest.raises(ValueError, match=r"^seed: "):
+        generator(-1, "seed")
+    with pytest.raises(TypeError, match=r"^rng: "):
+        generator(1.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=r"^rng: "):
+        seed_sequence(-1)
+
+
+def test_a_checked_seed_is_not_drawn_from() -> None:
+    stream = np.random.default_rng(3)
+    state = stream.bit_generator.state
+
+    check_seed(stream)
+    _, found = caught(lambda: check_seed(np.random.RandomState(1)))
+
+    assert stream.bit_generator.state == state
+    assert [w.category for w in found] == [FutureWarning]  # on every NumPy: nothing is converted
+    with pytest.raises(TypeError, match="^rng: "):
+        check_seed(1.5)
+
+
+def test_an_int_seeds_the_next_stage_afresh_and_a_generator_continues() -> None:
+    stream = np.random.default_rng(5)
+
+    assert next_stage_seed(5, stream) == 5
+    assert next_stage_seed(np.int64(5), stream) == 5
+    assert next_stage_seed(None, stream) is None
+    assert next_stage_seed(stream, stream) is stream
+    assert next_stage_seed(np.random.RandomState(5), stream) is stream
 
 
 def test_a_generator_supplies_the_entropy_of_the_sequence_and_advances() -> None:

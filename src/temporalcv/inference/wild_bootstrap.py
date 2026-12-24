@@ -219,7 +219,8 @@ def wild_cluster_bootstrap(
     alpha : float, default=0.05
         Significance level for confidence interval (1 - alpha CI)
     rng : numpy.random.Generator, int or None, optional
-        Seed of the bootstrap weights
+        Seed of the bootstrap weights: an int gives the same p-value at every call, a
+        Generator is drawn from and advances, and None draws new weights.
 
     Returns
     -------

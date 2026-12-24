@@ -327,7 +327,8 @@ def check_bootstrap_strategy(
     samples = strategy.generate_samples(X_arr, y_arr, n_bootstrap, np.random.default_rng(123))
     if not (len(samples) == n_bootstrap):
         raise AssertionError(
-            f"{name}.generate_samples returned {len(samples)} samples, expected n_bootstrap={n_bootstrap}."
+            f"{name}.generate_samples returned {len(samples)} samples, "
+            f"expected n_bootstrap={n_bootstrap}."
         )
     for k, pair in enumerate(samples):
         if not (isinstance(pair, tuple) and len(pair) == 2):

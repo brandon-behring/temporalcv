@@ -341,7 +341,47 @@ MISTAKES = [
         "dm_test(h=...) is deprecated: pass horizon=...",
         id="an inline call with a keyword that ADR 0003 renamed",
     ),
+    pytest.param(
+        python_block(
+            "from temporalcv.bagging import TimeSeriesBagger",
+            "bagger = TimeSeriesBagger(model, strategy=strategy)",
+            "bagger.random_state = 7",
+        ),
+        "renamed",
+        4,
+        "TimeSeriesBagger.random_state is deprecated: use rng (ADR 0003, decision 4)",
+        id="an attribute that ADR 0003 renamed, set",
+    ),
+    pytest.param(
+        "Call `dm_test(*errors, h=2)`.\n",
+        "renamed",
+        1,
+        "dm_test(h=...) is deprecated: pass horizon=...",
+        id="an inline call with a renamed keyword beside an unpacked argument",
+    ),
 ]
+
+
+def test_two_names_of_one_parameter_are_a_call_that_fails(
+    checker: ModuleType, tmp_path: Path
+) -> None:
+    """The old name is mapped onto the new one only after this check: the two would merge."""
+    text = (
+        python_block(
+            "from temporalcv import dm_test",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b, h=2, horizon=2)",
+        )
+        + "\nInline, `dm_test(errors_1=e1, errors_2=e2, h=2, horizon=3)`.\n"
+    )
+
+    report = scan_page(checker, tmp_path, text)
+
+    calls = [f for f in report.findings if f.kind == "call"]
+    assert sorted(f.kind for f in report.findings) == ["call", "call", "renamed", "renamed"]
+    assert [f.line for f in calls] == [3, 6]
+    assert all(
+        "h and horizon are two names of horizon: pass horizon only" in f.message for f in calls
+    )
 
 
 @pytest.mark.parametrize(("text", "kind", "line", "message"), MISTAKES)

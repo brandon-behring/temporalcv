@@ -85,7 +85,7 @@ import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
 from temporalcv._renamed import renamed_keywords
-from temporalcv._rng import generator
+from temporalcv._rng import generator, next_stage_seed
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -728,7 +728,7 @@ def _shuffled_target_test(
             n_bootstrap=n_bootstrap,
             block_length=bootstrap_block_length,
             alpha=bootstrap_alpha,
-            rng=random_state,
+            rng=next_stage_seed(random_state, rng),
         )
         details.update(
             {
@@ -1057,7 +1057,9 @@ def predictive_signal_test(
         Rows per block for ``permutation="block"``; ``"auto"`` is ``n ** (1/3)``,
         rounded.
     rng : numpy.random.Generator, int or None, optional
-        Seed of the shuffles.
+        Seed of the shuffles and, with ``bootstrap_ci``, of the bootstrap. An int seeds each
+        afresh, as ``random_state`` did; a Generator is drawn from by both in turn, and
+        advances; None draws new numbers.
     method : {"effect_size", "permutation"}, default="permutation"
         The rule for ``has_signal``: ``pvalue < alpha`` for ``"permutation"``,
         ``improvement_ratio > threshold`` for ``"effect_size"``.
@@ -1201,7 +1203,9 @@ def gate_synthetic_ar1(
     n_cv_splits : int, default=3
         Number of walk-forward CV splits for out-of-sample evaluation.
     rng : numpy.random.Generator, int or None, optional
-        Seed of the synthetic series and of the bootstrap
+        Seed of the synthetic series and, with ``bootstrap_ci``, of the bootstrap. An int
+        seeds each afresh, as ``random_state`` did; a Generator is drawn from by both in turn,
+        and advances; None draws new numbers.
     bootstrap_ci : bool, default=False
         If True, compute block bootstrap confidence interval for MAE.
         Results added to details dict as ci_lower, ci_upper, etc.
@@ -1265,14 +1269,14 @@ def gate_synthetic_ar1(
             f"Got n_samples={n_samples}, n_lags={n_lags}."
         )
 
-    rng = generator(rng)
+    stream = generator(rng)
 
     # Generate AR(1) process
     y_full = np.zeros(n_samples + n_lags)
-    y_full[0] = rng.normal(0, sigma / np.sqrt(1 - phi**2))  # Stationary initialization
+    y_full[0] = stream.normal(0, sigma / np.sqrt(1 - phi**2))  # Stationary initialization
 
     for t in range(1, len(y_full)):
-        y_full[t] = phi * y_full[t - 1] + sigma * rng.normal()
+        y_full[t] = phi * y_full[t - 1] + sigma * stream.normal()
 
     # Create lagged features (proper temporal alignment)
     y = y_full[n_lags:]  # Target: y_t
@@ -1312,7 +1316,7 @@ def gate_synthetic_ar1(
             n_bootstrap=n_bootstrap,
             block_length=bootstrap_block_length,
             alpha=bootstrap_alpha,
-            rng=rng,
+            rng=next_stage_seed(rng, stream),
         )
         details.update(
             {
@@ -2642,7 +2646,7 @@ def _mean_zero_test(
     Returns
     -------
     dict
-        ``statistic`` (the t statistic of the intercept), ``p_value`` (two-sided,
+        ``statistic`` (the t statistic of the intercept), ``pvalue`` (two-sided,
         Student's t), ``ar_order`` (the order chosen), ``degrees_of_freedom`` (rows
         less the rank of the design), ``method``, ``conclusive``, ``reason``,
         ``unit_root_statistic``, ``unit_root_critical_value``,
@@ -2659,7 +2663,7 @@ def _mean_zero_test(
     >>> for t in range(1, 400):
     ...     persistent[t] = 0.8 * persistent[t - 1] + shocks[t]
     >>> test = _mean_zero_test(persistent, max_order=10)
-    >>> test["ar_order"] >= 1, bool(test["p_value"] > 0.05), test["conclusive"]
+    >>> test["ar_order"] >= 1, bool(test["pvalue"] > 0.05), test["conclusive"]
     (True, True, True)
     >>> trend = _mean_zero_test(np.arange(50.0) - 24.5, max_order=5)
     >>> trend["conclusive"], trend["reason"][:38]
@@ -2670,7 +2674,7 @@ def _mean_zero_test(
     n = len(residuals)
     result: dict[str, Any] = {
         "statistic": 0.0,
-        "p_value": 1.0,
+        "pvalue": 1.0,
         "ar_order": 0,
         "degrees_of_freedom": n - 1,
         "method": "t test of the intercept of an autoregression, order by AIC",
@@ -2685,7 +2689,7 @@ def _mean_zero_test(
     if scale == 0.0:
         mean = float(residuals[0])
         if mean != 0:
-            result.update(statistic=math.copysign(math.inf, mean), p_value=0.0)
+            result.update(statistic=math.copysign(math.inf, mean), pvalue=0.0)
         return result
 
     order = _ar_order_by_aic(z, max_order)
@@ -2706,7 +2710,7 @@ def _mean_zero_test(
             return {
                 **result,
                 "statistic": math.nan,
-                "p_value": math.nan,
+                "pvalue": math.nan,
                 "conclusive": False,
                 "reason": (
                     f"the fitted autoregression has a unit root (its {order} coefficient(s) "
@@ -2715,7 +2719,7 @@ def _mean_zero_test(
                 ),
             }
         if abs(intercept) > _ZERO_INTERCEPT:
-            result.update(statistic=math.copysign(math.inf, intercept), p_value=0.0)
+            result.update(statistic=math.copysign(math.inf, intercept), pvalue=0.0)
         return result
 
     error_variance = float(fit.residuals @ fit.residuals) / dof
@@ -2724,7 +2728,7 @@ def _mean_zero_test(
         return {
             **result,
             "statistic": math.nan,
-            "p_value": math.nan,
+            "pvalue": math.nan,
             "conclusive": False,
             "reason": (
                 "the intercept of the autoregression is not identified: the lagged "
@@ -2732,7 +2736,7 @@ def _mean_zero_test(
             ),
         }
     statistic = intercept / math.sqrt(error_variance * weight)
-    result.update(statistic=float(statistic), p_value=float(2 * stats.t.sf(abs(statistic), dof)))
+    result.update(statistic=float(statistic), pvalue=float(2 * stats.t.sf(abs(statistic), dof)))
 
     reasons = []
     if order:
@@ -2979,7 +2983,7 @@ def gate_residual_diagnostics(
     lb_stat, lb_pval = _ljung_box_test(unit_free, ljung_box_lags)
     test_results["ljung_box"] = {
         "statistic": lb_stat,
-        "p_value": lb_pval,
+        "pvalue": lb_pval,
         "max_lag": ljung_box_lags,
         "significant": lb_pval < alpha,
     }
@@ -2990,7 +2994,7 @@ def gate_residual_diagnostics(
     jb_stat, jb_pval = stats.jarque_bera(unit_free)
     test_results["jarque_bera"] = {
         "statistic": float(jb_stat),
-        "p_value": float(jb_pval),
+        "pvalue": float(jb_pval),
         "skewness": float(stats.skew(unit_free)),
         "kurtosis": float(stats.kurtosis(unit_free)),
         "significant": jb_pval < alpha,
@@ -3004,7 +3008,7 @@ def gate_residual_diagnostics(
         max_order=mean_order,
         diagnostic_lags=_diagnostic_lags(max_lag, n - mean_order),
     )
-    rejects = bool(mean_test["conclusive"] and mean_test["p_value"] < alpha)
+    rejects = bool(mean_test["conclusive"] and mean_test["pvalue"] < alpha)
     test_results["mean_zero"] = {
         **mean_test,
         "mean": float(np.mean(residuals)),
@@ -3017,9 +3021,9 @@ def gate_residual_diagnostics(
         inconclusive_tests.append("mean_zero")
 
     # === Determine gate status ===
-    # The canon's keys beside the old ones, until 3.0.0 (ADR 0003, decision 4)
+    # The old key beside the canon's, until 3.0.0 (ADR 0003, decision 4)
     for check in test_results.values():
-        check["pvalue"] = check["p_value"]
+        check["p_value"] = check["pvalue"]
     details = {
         "n_samples": n,
         "alpha": alpha,

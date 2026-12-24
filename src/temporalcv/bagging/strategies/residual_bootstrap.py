@@ -284,7 +284,8 @@ def create_residual_bagger(
     aggregation : {'mean', 'median'}
         How to combine predictions.
     rng : numpy.random.Generator, int or None
-        Random seed for reproducibility.
+        Seed of the bagger: an int gives the same ensemble at every fit, a Generator is
+        drawn from at each fit and advances, and None gives a new ensemble.
 
     Returns
     -------

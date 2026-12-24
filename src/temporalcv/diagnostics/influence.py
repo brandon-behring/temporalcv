@@ -226,9 +226,9 @@ def _mean_in_two_parts(values: np.ndarray) -> tuple[float, float]:
     return mean, float(correction)
 
 
-@_underflow_ignored
 @renamed_keywords(errors1="errors_1", errors2="errors_2", h="horizon")
 @keyword_only_after(0)
+@_underflow_ignored
 def compute_dm_influence(
     errors_1: ArrayLike,
     errors_2: ArrayLike,
@@ -266,8 +266,8 @@ def compute_dm_influence(
         Forecast errors from model 2 (baseline)
     horizon : int, default=1
         Forecast horizon, a whole number. The autocovariances up to lag
-        ``h - 1`` enter the variance, as in ``dm_test``, and ``h`` is the block
-        size. A value below 1 counts as 1.
+        ``horizon - 1`` enter the variance, as in ``dm_test``, and ``horizon`` is the
+        block size. A value below 1 counts as 1.
     loss : {"squared", "absolute"}, default="squared"
         Loss function: "squared" for MSE comparison, "absolute" for MAE.
     influence_threshold : float, default=2.0

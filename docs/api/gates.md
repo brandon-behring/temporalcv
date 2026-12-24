@@ -150,7 +150,7 @@ def predictive_signal_test(
 | `n_cv_splits` | `int` | `3` | Number of CV splits for evaluation |
 | `permutation` | `str` | `"block"` | Shuffle type: "iid" (random) or "block" (preserves autocorrelation) |
 | `block_length` | `int\|"auto"` | `"auto"` | Length of the blocks of the block permutation; `block_size` before 2.6.0 |
-| `rng` | `int`, `numpy.random.Generator` or `None` | `None` | Seed; `random_state` before 2.6.0 |
+| `rng` | `int`, `numpy.random.Generator` or `None` | `None` | Seed of the shuffles and, with `bootstrap_ci`, of the bootstrap: an int seeds each afresh, a Generator is drawn from by both in turn; `random_state` before 2.6.0 |
 | `method` | `str` | `"permutation"` | Decision method: "permutation" (p-value) or "effect_size" (improvement ratio) |
 | `alpha` | `float` | `0.05` | Significance level for permutation mode (signal if p < alpha) |
 | `strict` | `bool` | `False` | In permutation mode, use at least 199 shuffles (smallest p-value 0.005) |
@@ -329,7 +329,7 @@ def gate_synthetic_ar1(
 | `n_lags` | `int` | `5` | Lag features to create |
 | `tolerance` | `float` | `1.5` | How much better model can be than theoretical |
 | `n_cv_splits` | `int` | `3` | Walk-forward splits for the out-of-sample MAE |
-| `rng` | `int`, `numpy.random.Generator` or `None` | `None` | Seed; `random_state` before 2.6.0 |
+| `rng` | `int`, `numpy.random.Generator` or `None` | `None` | Seed of the series and, with `bootstrap_ci`, of the bootstrap: an int seeds each afresh, a Generator is drawn from by both in turn; `random_state` before 2.6.0 |
 | `bootstrap_ci` | `bool` | `False` | Enable block bootstrap confidence intervals |
 | `n_bootstrap` | `int` | `100` | Number of bootstrap replications |
 | `bootstrap_alpha` | `float` | `0.05` | Significance level for CI (0.05 = 95% CI) |

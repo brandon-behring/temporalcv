@@ -524,6 +524,29 @@ def positional_names(signature: inspect.Signature) -> list[str]:
     return [name for name, p in signature.parameters.items() if p.kind in kinds]
 
 
+def repeated_parameters(keywords: list[ast.keyword], renamed: dict[str, str]) -> list[str]:
+    """
+    The keywords of a call that name one parameter twice: an old name beside its new one.
+
+    The call raises ``TypeError``. Mapping the old names onto the new would merge the two, so
+    this is checked first.
+    """
+    seen: dict[str, str] = {}
+    repeated: list[str] = []
+    for keyword in keywords:
+        if keyword.arg is None:
+            continue
+        parameter = renamed.get(keyword.arg, keyword.arg)
+        if parameter in seen:
+            repeated.append(
+                f"{seen[parameter]} and {keyword.arg} are two names of {parameter}: pass "
+                f"{parameter} only"
+            )
+        else:
+            seen[parameter] = keyword.arg
+    return repeated
+
+
 def leading_positional(args: list[ast.expr], *, until_ellipsis: bool = False) -> int:
     """How many arguments come by position before an unpacked one (or a ``...``)."""
     for n, arg in enumerate(args):
@@ -811,6 +834,12 @@ class BlockChecker:
                     f"{shown}({keyword.arg}=...) is deprecated: pass {new}=... "
                     "(ADR 0003, decision 4)",
                 )
+        repeated = repeated_parameters(node.keywords, renamed)
+        if repeated:
+            self.report.calls += 1
+            for message in repeated:
+                self.flag(node, "call", f"{shown}: {message}")
+            return
         explicit = leading_positional(node.args)
         if explicit == len(node.args) and all(k.arg is not None for k in node.keywords):
             self.report.calls += 1
@@ -878,7 +907,13 @@ class BlockChecker:
     def sets_attributes_dynamically(cls: type) -> bool:
         return hasattr(cls, "__getattr__")
 
-    def check_attribute(self, node: ast.Attribute) -> None:
+    def check_attribute(self, node: ast.Attribute, *, written: bool = False) -> None:
+        """
+        Check an attribute that is read, or with ``written``, set or deleted.
+
+        An old name is reported either way. Only a read is checked against the class: code may
+        set an attribute that the class does not define.
+        """
         owner = self.expression_class(node.value)
         if owner is None:
             return
@@ -890,6 +925,8 @@ class BlockChecker:
                 "renamed",
                 f"{owner.__name__}.{node.attr} is deprecated: use {new} (ADR 0003, decision 4)",
             )
+            return
+        if written:
             return
         known = has_attribute(owner, node.attr)
         if known is None:
@@ -937,8 +974,7 @@ class BlockChecker:
                 called.add(id(node.func))
         for node in nodes:
             if isinstance(node, ast.Attribute) and id(node) not in called:
-                if isinstance(node.ctx, ast.Load):
-                    self.check_attribute(node)
+                self.check_attribute(node, written=not isinstance(node.ctx, ast.Load))
         self.record_assignments(statement, nodes)
 
         if not bodies:
@@ -1253,21 +1289,21 @@ def check_inline_calls(
     for number, span, call in inline_calls(path):
         if not isinstance(call.func, ast.Name) or len(api.get(call.func.id, [])) != 1:
             continue
-        if any(isinstance(a, ast.Starred) for a in call.args) or any(
-            k.arg is None for k in call.keywords
-        ):
-            continue
         if not call.args and not call.keywords:
             continue  # ``name()`` only names the function
         signature = signature_of(api[call.func.id][0])
         if signature is None:
             continue
-        report.inline += 1
         # ``...`` abbreviates what follows it. A decision record quotes calls of either API, so
         # only its keywords are checked, and the old names it quotes are taken for the new.
-        concrete = leading_positional(call.args, until_ellipsis=True)
         record = rel.startswith(RECORDS)
         renamed = renamed_keywords_of(api[call.func.id][0])
+        # The keywords that are written out are checked even beside an unpacked argument
+        for message in repeated_parameters(call.keywords, renamed):
+            report.add(
+                Finding(rel, number, "call", f"`{span}`: {call.func.id}: {message}"),
+                Block(rel, number, span),
+            )
         for keyword in call.keywords:
             if keyword.arg in renamed and not record:
                 new = renamed[keyword.arg]
@@ -1281,6 +1317,13 @@ def check_inline_calls(
                     ),
                     Block(rel, number, span),
                 )
+        unpacked = any(isinstance(a, ast.Starred) for a in call.args) or any(
+            k.arg is None for k in call.keywords
+        )
+        if unpacked or repeated_parameters(call.keywords, renamed):
+            continue
+        report.inline += 1
+        concrete = leading_positional(call.args, until_ellipsis=True)
         keywords = {renamed.get(k.arg, k.arg): None for k in call.keywords if k.arg is not None}
         try:
             signature.bind_partial(*[None] * (0 if record else concrete), **keywords)

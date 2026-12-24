@@ -225,10 +225,11 @@ def kpss_test(
         Null hypothesis:
         - 'c': level stationarity (constant mean)
         - 'ct': trend stationarity (linear trend around stationary)
-    bandwidth : int | str | None
-        Number of lags for HAC variance estimation.
-        - 'auto' or None: uses sqrt(n) heuristic
-        - int: specific lag length
+    bandwidth : int, "auto", "legacy" or None, default="auto"
+        Lags of the long-run variance, which statsmodels calls ``nlags``.
+        - "auto" or None: the data-dependent choice of Hobijn et al. (1998)
+        - "legacy": ``ceil(12 * (n / 100) ** (1 / 4))``, at most ``n - 1``
+        - int: that many lags, from 0 to ``n - 1``
     alpha : float
         Significance level for is_stationary determination.
 
@@ -236,6 +237,12 @@ def kpss_test(
     -------
     StationarityTestResult
         Test results including statistic, p-value, and stationarity conclusion.
+
+    Raises
+    ------
+    ValueError
+        If the series has fewer than 20 values, or ``bandwidth`` is none of "auto", "legacy",
+        None and an integer from 0 to ``n - 1``
 
     Examples
     --------
@@ -261,9 +268,22 @@ def kpss_test(
     if len(arr) < 20:
         raise ValueError(f"Series too short for KPSS test: n={len(arr)}, need >= 20")
 
-    # The bandwidth, which statsmodels calls nlags
+    # The bandwidth, which statsmodels calls nlags: checked here, so that an error names
+    # bandwidth. statsmodels would also take a negative count for 0.
     nlags_param: int | str
-    nlags_param = "auto" if bandwidth == "auto" or bandwidth is None else bandwidth
+    if bandwidth is None or bandwidth in ("auto", "legacy"):
+        nlags_param = "auto" if bandwidth is None else bandwidth
+    elif (
+        isinstance(bandwidth, (int, np.integer))
+        and not isinstance(bandwidth, bool)
+        and 0 <= bandwidth < len(arr)
+    ):
+        nlags_param = int(bandwidth)
+    else:
+        raise ValueError(
+            "bandwidth must be 'auto', 'legacy', None or an integer from 0 to n - 1 "
+            f"({len(arr) - 1}), got {bandwidth!r}"
+        )
 
     # statsmodels kpss returns: (kpss_stat, pvalue, lags_used, critical_values)
     # It emits a warning about interpolated p-values, which we suppress

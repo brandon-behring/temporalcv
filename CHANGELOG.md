@@ -430,17 +430,27 @@ For the three tests delegated to arch, the scripts and their outputs are in
   with `FutureWarning` at the caller's line: "dm_test(h=...) is deprecated and will be removed in
   temporalcv 3.0.0. The parameter is named horizon: pass horizon=...". Both names in one call
   raise `TypeError`. The signatures, and so `help()`, show the new names only.
+  - Type checkers read the signatures, so they report an old keyword or field as an error while
+    it still runs with the warning. For the same reason `inspect.signature` refuses a
+    `functools.partial` that binds an old keyword; calling it works, with the warning.
   - Six result fields are renamed where they stand: `DMTestResult.h`, `CWTestResult.h` and
     `EncompassingTestResult.h` become `horizon`, `RealityCheckResult.block_size` and
     `SPATestResult.block_size` become `block_length`, and `WildBootstrapResult.p_value` becomes
-    `pvalue`. The old name reads the new field with a warning, and the constructor takes it with
-    a warning. `to_dict()` writes both keys, the old one right after the new, until 3.0.0. Each
-    field keeps its position, so a result pickled by 2.5.0 loads into it.
+    `pvalue`. The old name reads the new field with a warning, and the constructor and
+    `dataclasses.replace(result, h=3)` take it with a warning. `to_dict()` writes both keys, the
+    old one right after the new, until 3.0.0, and the constructor takes such a mapping back
+    without a warning when both keys hold one value. `dataclasses.asdict` and
+    `dataclasses.fields` give the new names only. Each field keeps its position, so a result
+    pickled by 2.5.0 loads into it.
   - In the `details` of `gate_residual_diagnostics` each test's p-value is under `"pvalue"` and
     the level under `"alpha"`; the keys of 2.5.0, `"p_value"` and `"significance"`, stay beside
     them until 3.0.0. The two shuffled-target gates report `"block_length"` beside
     `"block_size"`. The keys new in this release take the canon's names: `adequacy_pvalue` and
     `margin_pvalue`.
+  - `kpss_test` checks `bandwidth` itself: a value other than `"auto"`, `"legacy"`, `None` or an
+    integer from 0 to `n - 1` raises `ValueError` naming `bandwidth`. statsmodels' error named
+    `nlags`, and it took a negative count for 0. The docstring said that `"auto"` was `sqrt(n)`;
+    it is the data-dependent choice of Hobijn et al. (1998).
   - Kept on purpose: `BlockedTimeSeriesCV(block_size=)`, the size of a fold's block;
     `expected_block_length`, a mean; the scalar `actual` of the conformal predictors' `update`;
     and `block_size` and `random_state` of `gate_signal_verification`, which leaves in 3.0.0.
@@ -455,17 +465,26 @@ For the three tests delegated to arch, the scripts and their outputs are in
   `NestedWalkForwardCV`, the four bagger factories, `spa_test`, `reality_check_test`,
   `predictive_signal_test`, `gate_synthetic_ar1`, `wild_cluster_bootstrap`, the block bootstraps
   and the AR simulators, and `create_synthetic_dataset(seed=42)` becomes `rng=42`, the same
-  default. An integer gives the same numbers under either name. `TimeSeriesBagger` and
-  `NestedWalkForwardCV` store `rng` as given and build the generator when they fit; their
-  attribute `random_state` warns, and reads and sets `rng`.
+  default. An integer gives the same numbers under either name: where a callable draws in two
+  stages, as `gate_synthetic_ar1` and `predictive_signal_test` with `bootstrap_ci=True` do, the
+  integer seeds each stage as before, and a Generator is drawn from by both in turn. A sequence
+  of integers still seeds a bagger as in 2.5.0. `True` and `False` raise `TypeError`: NumPy
+  took them for the seeds 1 and 0. `TimeSeriesBagger` and `NestedWalkForwardCV` store `rng` as
+  given and build the generator when they fit; their attribute `random_state` warns, and reads,
+  sets and deletes `rng`. One pickled by 2.5.0 loads with its seed under `rng`.
   - **A `numpy.random.RandomState` warns, and 3.0.0 refuses it.** Where it worked, it works as in
     2.5.0 and warns "A numpy.random.RandomState seed is deprecated and will raise TypeError in
     temporalcv 3.0.0: pass the int seed, or numpy.random.default_rng(seed)". Where NumPy itself
     refused it, in `default_rng` of NumPy 1.22 and in every `fit` of `TimeSeriesBagger`, the
-    `TypeError` now names that fix.
+    `TypeError` now names that fix; `TimeSeriesBagger` also refuses it when it is built. Where a
+    callable draws in two stages, it warns once.
 
 ### Fixed
 
+- **`forecast_encompassing_test` checks `horizon` as `dm_test` does.** `True` ran as 1, and
+  `1.5` and `nan` failed inside the statistic with "'float' object cannot be interpreted as an
+  integer". `2.0` and NumPy integers become an `int`; `1.5` and `nan` raise `ValueError` and a
+  bool raises `TypeError`, each naming `horizon`.
 - **`AdaptiveConformalPredictor` moves its level, as Gibbs and Candès do, and its coverage no longer depends on the units of y** ([#55](https://github.com/brandon-behring/temporalcv/issues/55)).
   Each interval is now the prediction ± the ⌈(n+1)(1−α_t)⌉-th smallest of the latest n absolute
   errors, the cutoff of `SplitConformalPredictor`, and the level moves after each step by their

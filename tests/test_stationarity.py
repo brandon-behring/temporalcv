@@ -186,6 +186,28 @@ class TestKPSSTest:
         result = kpss_test(series, bandwidth=10)
         assert result.lags_used == 10
 
+    @pytest.mark.parametrize("bandwidth", ["bogus", -1, 100, 2.5, True])
+    def test_a_bandwidth_statsmodels_would_misname_or_misread_is_refused(
+        self, bandwidth: object
+    ) -> None:
+        """statsmodels named nlags in its errors, and took a negative count for 0."""
+        series = np.random.default_rng(444).normal(0, 1, 100)
+        expected = r"bandwidth must be 'auto', 'legacy', None or an integer from 0 to n - 1 \(99\)"
+
+        with pytest.raises(ValueError, match=expected):
+            kpss_test(series, bandwidth=bandwidth)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("bandwidth", ["auto", None, "legacy", 0, np.int64(3)])
+    def test_each_documented_bandwidth_runs(self, bandwidth: object) -> None:
+        series = np.random.default_rng(444).normal(0, 1, 100)
+
+        result = kpss_test(series, bandwidth=bandwidth)  # type: ignore[arg-type]
+
+        if not isinstance(bandwidth, str) and bandwidth is not None:
+            assert result.lags_used == bandwidth
+        if bandwidth == "legacy":
+            assert result.lags_used == 12  # ceil(12 * (100 / 100) ** (1 / 4))
+
     def test_kpss_short_series_raises(self) -> None:
         """KPSS should raise for series shorter than 20."""
         short = np.array([1.0, 2.0, 3.0, 4.0, 5.0])

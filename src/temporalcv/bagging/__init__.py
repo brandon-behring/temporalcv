@@ -87,7 +87,8 @@ def create_block_bagger(
     aggregation : {"mean", "median"}, default="mean"
         How to combine predictions
     rng : numpy.random.Generator, int or None, default=None
-        Random seed for reproducibility. None for non-deterministic.
+        Seed of the bagger: an int gives the same ensemble at every fit, a Generator is
+        drawn from at each fit and advances, and None gives a new ensemble.
 
     Returns
     -------
@@ -145,7 +146,8 @@ def create_stationary_bagger(
     aggregation : {"mean", "median"}, default="mean"
         How to combine predictions
     rng : numpy.random.Generator, int or None, default=None
-        Random seed for reproducibility. None for non-deterministic.
+        Seed of the bagger: an int gives the same ensemble at every fit, a Generator is
+        drawn from at each fit and advances, and None gives a new ensemble.
 
     Returns
     -------
@@ -197,7 +199,8 @@ def create_feature_bagger(
     aggregation : {"mean", "median"}, default="mean"
         How to combine predictions
     rng : numpy.random.Generator, int or None, default=None
-        Random seed for reproducibility. None for non-deterministic.
+        Seed of the bagger: an int gives the same ensemble at every fit, a Generator is
+        drawn from at each fit and advances, and None gives a new ensemble.
 
     Returns
     -------

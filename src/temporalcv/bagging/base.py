@@ -33,13 +33,13 @@ from __future__ import annotations
 
 import copy
 from abc import ABC, abstractmethod
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
-from temporalcv._renamed import RenamedAttribute, renamed_keywords
-from temporalcv._rng import seed_sequence
+from temporalcv._renamed import RenamedAttribute, renamed_keywords, renamed_state
+from temporalcv._rng import refuse_random_state, seed_sequence
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
 from temporalcv.protocols import SupportsBootstrap, SupportsFitPredict
@@ -271,6 +271,8 @@ class TimeSeriesBagger:
         if n_estimators < 1:
             raise ValueError(f"n_estimators must be >= 1, got {n_estimators}")
         check_option("aggregation", aggregation, ("mean", "median"))
+        # Refused here and again at fit, where numpy.random.SeedSequence refuses it
+        refuse_random_state(rng)
 
         self.base_model = base_model
         self.strategy = strategy
@@ -280,6 +282,10 @@ class TimeSeriesBagger:
         self.estimators_: list[SupportsFitPredict] = []
         self.strategy_: SupportsBootstrap | None = None
         self._fitted = False
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # A bagger pickled by 2.5.0 holds its seed under random_state
+        self.__dict__.update(renamed_state(state, random_state="rng"))
 
     @property
     def is_fitted(self) -> bool:

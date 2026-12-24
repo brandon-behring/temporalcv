@@ -136,6 +136,39 @@ class TestThePValuesAreThoseOfArch:
 
         assert result.pvalue == reference.pvalues["upper"]
 
+    @pytest.mark.parametrize("studentize", [True, False])
+    def test_a_generator_is_the_stream_arch_draws_from(self, studentize: bool) -> None:
+        """
+        A Generator given as rng reaches arch itself: the same p-values as arch with a twin of
+        it, and the stream advanced as far, so a second call draws on from there.
+        """
+        from arch.bootstrap import SPA
+
+        benchmark, models = e5_errors("D2")
+        test = spa_test if studentize else reality_check_test
+        stream, twin = np.random.default_rng(9), np.random.default_rng(9)
+        kind = "consistent" if studentize else "upper"
+
+        for _ in range(2):
+            reference = SPA(
+                *losses(benchmark, models),
+                block_size=10,
+                reps=500,
+                studentize=studentize,
+                seed=twin,
+            )
+            reference.compute()
+            result = test(
+                benchmark_errors=benchmark,
+                model_errors_dict=models,
+                block_length=10,
+                n_bootstrap=500,
+                rng=stream,
+            )
+
+            assert result.pvalue == reference.pvalues[kind]
+            assert stream.bit_generator.state == twin.bit_generator.state
+
     def test_absolute_loss_reaches_arch_as_absolute_errors(self) -> None:
         from arch.bootstrap import SPA
 
