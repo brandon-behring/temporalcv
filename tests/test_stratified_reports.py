@@ -9,6 +9,7 @@ Knowledge Tier: [T2] - Regime-conditional evaluation from myga-forecasting-v4
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from temporalcv.gates import (
     GateResult,
@@ -95,6 +96,69 @@ class TestRunGatesStratifiedBasic:
 
         assert "A" in report.by_regime or "A" in report.masked_regimes
         assert "B" in report.by_regime or "B" in report.masked_regimes
+
+
+class TestStratifiedMaxLag:
+    """A seasonal series needs the same lag option as the unstratified gate."""
+
+    @pytest.mark.parametrize("regimes", ["auto", np.full(400, "season")], ids=["auto", "explicit"])
+    def test_seasonal_forecast(self, regimes: str | np.ndarray) -> None:
+        errors = np.random.default_rng(0).standard_normal(800)
+        actuals = errors.copy()
+        for t in range(12, len(actuals)):
+            actuals[t] += 0.8 * actuals[t - 12]
+        # Discard the burn-in; the correct forecast is the seasonal AR(12) mean.
+        actuals, errors = actuals[400:], errors[400:]
+        predictions = actuals - errors
+
+        default = run_gates_stratified(
+            overall_gates=[], actuals=actuals, predictions=predictions, regimes=regimes
+        )
+        assert default.status == "WARN"
+        assert (
+            run_gates_stratified(
+                overall_gates=[],
+                actuals=actuals,
+                predictions=predictions,
+                regimes=regimes,
+                max_lag=10,
+            ).status
+            == default.status
+        )
+
+        seasonal = run_gates_stratified(
+            overall_gates=[],
+            actuals=actuals,
+            predictions=predictions,
+            regimes=regimes,
+            max_lag=np.int64(12),
+        )
+        assert seasonal.status == "PASS"
+        for report in seasonal.by_regime.values():
+            assert report.gates[0].details["max_lag"] == 12
+            assert report.gates[0].details["ar_order"] == 12
+
+        # Using the outcome must still HALT once the season is accounted for.
+        leak = run_gates_stratified(
+            overall_gates=[],
+            actuals=actuals,
+            predictions=actuals - 0.5 * errors,
+            regimes=regimes,
+            max_lag=12,
+        )
+        assert leak.status == "HALT"
+
+    @pytest.mark.parametrize("max_lag", [-1, 2.5, True, np.nan, np.inf])
+    def test_invalid_max_lag(self, max_lag: int | float) -> None:
+        actuals = np.arange(50.0)
+        with pytest.raises(ValueError, match="max_lag"):
+            run_gates_stratified(
+                overall_gates=[],
+                actuals=actuals,
+                predictions=actuals,
+                regimes="auto",
+                max_lag=max_lag,
+            )
 
 
 class TestRegimeCounts:
