@@ -39,6 +39,7 @@ from statsmodels.tsa.stattools import adfuller, kpss
 
 from temporalcv._keyword_only import keyword_only_after
 from temporalcv._optional import arch_scale, import_arch
+from temporalcv._renamed import renamed_keywords
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import as_vector, check_option, require_finite
@@ -120,10 +121,11 @@ class JointStationarityResult:
         return result_to_dict(self)
 
 
+@renamed_keywords(max_lags="max_lag")
 @keyword_only_after(1)
 def adf_test(
     series: ArrayLike,
-    max_lags: int | None = None,
+    max_lag: int | None = None,
     regression: Literal["c", "ct", "ctt", "n"] = "c",
     alpha: float = 0.05,
 ) -> StationarityTestResult:
@@ -136,7 +138,7 @@ def adf_test(
     ----------
     series : array-like
         Time series data (1D).
-    max_lags : int | None
+    max_lag : int | None
         Maximum number of lags to include. If None, uses AIC to select.
     regression : {'c', 'ct', 'ctt', 'n'}
         Constant and trend order to include:
@@ -179,8 +181,8 @@ def adf_test(
     # statsmodels adfuller returns:
     # With autolag: (adf_stat, pvalue, lags_used, nobs, critical_values, icbest)
     # Without autolag: (adf_stat, pvalue, lags_used, nobs, critical_values)
-    if max_lags is not None:
-        result = adfuller(arr, maxlag=max_lags, regression=regression, autolag=None)
+    if max_lag is not None:
+        result = adfuller(arr, maxlag=max_lag, regression=regression, autolag=None)
         adf_stat, pvalue, lags_used, nobs, crit_values = result
     else:
         result = adfuller(arr, regression=regression, autolag="AIC")
@@ -200,11 +202,12 @@ def adf_test(
     )
 
 
+@renamed_keywords(nlags="bandwidth")
 @keyword_only_after(1)
 def kpss_test(
     series: ArrayLike,
     regression: Literal["c", "ct"] = "c",
-    nlags: int | str | None = "auto",
+    bandwidth: int | str | None = "auto",
     alpha: float = 0.05,
 ) -> StationarityTestResult:
     """KPSS test for stationarity.
@@ -222,7 +225,7 @@ def kpss_test(
         Null hypothesis:
         - 'c': level stationarity (constant mean)
         - 'ct': trend stationarity (linear trend around stationary)
-    nlags : int | str | None
+    bandwidth : int | str | None
         Number of lags for HAC variance estimation.
         - 'auto' or None: uses sqrt(n) heuristic
         - int: specific lag length
@@ -258,9 +261,9 @@ def kpss_test(
     if len(arr) < 20:
         raise ValueError(f"Series too short for KPSS test: n={len(arr)}, need >= 20")
 
-    # Handle nlags parameter
+    # The bandwidth, which statsmodels calls nlags
     nlags_param: int | str
-    nlags_param = "auto" if nlags == "auto" or nlags is None else nlags
+    nlags_param = "auto" if bandwidth == "auto" or bandwidth is None else bandwidth
 
     # statsmodels kpss returns: (kpss_stat, pvalue, lags_used, critical_values)
     # It emits a warning about interpolated p-values, which we suppress

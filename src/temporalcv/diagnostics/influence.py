@@ -25,6 +25,7 @@ from typing import Any, ClassVar, Literal
 import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
@@ -226,11 +227,12 @@ def _mean_in_two_parts(values: np.ndarray) -> tuple[float, float]:
 
 
 @_underflow_ignored
+@renamed_keywords(errors1="errors_1", errors2="errors_2", h="horizon")
 @keyword_only_after(0)
 def compute_dm_influence(
-    errors1: ArrayLike,
-    errors2: ArrayLike,
-    h: int = 1,
+    errors_1: ArrayLike,
+    errors_2: ArrayLike,
+    horizon: int = 1,
     loss: Literal["squared", "absolute"] = "squared",
     influence_threshold: float = 2.0,
 ) -> InfluenceDiagnostic:
@@ -242,7 +244,7 @@ def compute_dm_influence(
     1. **Observation-level** (HAC-adjusted influence function):
        - Granular per-observation scores
        - Formula: ψ_i = (d_i - d̄) / √(n * V), where V is the variance of the mean
-         that ``dm_test`` uses at the same ``h``. Without the Harvey adjustment the
+         that ``dm_test`` uses at the same ``horizon``. Without the Harvey adjustment the
          DM statistic is d̄ / √V, so ψ_i = (d_i - d̄) * DM / (d̄ * √n).
        - Best for: Exploratory analysis, identifying specific outliers
 
@@ -258,11 +260,11 @@ def compute_dm_influence(
 
     Parameters
     ----------
-    errors1 : np.ndarray
+    errors_1 : np.ndarray
         Forecast errors from model 1 (actual - prediction)
-    errors2 : np.ndarray
+    errors_2 : np.ndarray
         Forecast errors from model 2 (baseline)
-    h : int, default=1
+    horizon : int, default=1
         Forecast horizon, a whole number. The autocovariances up to lag
         ``h - 1`` enter the variance, as in ``dm_test``, and ``h`` is the block
         size. A value below 1 counts as 1.
@@ -310,9 +312,9 @@ def compute_dm_influence(
     >>> rng = np.random.default_rng(0)
     >>> actuals = rng.standard_normal(40)
     >>> # model 1 is slightly better (smaller errors) than the baseline
-    >>> errors1 = 0.5 * rng.standard_normal(40)
-    >>> errors2 = 1.0 * rng.standard_normal(40)
-    >>> diag = compute_dm_influence(errors1=errors1, errors2=errors2, h=4)
+    >>> errors_1 = 0.5 * rng.standard_normal(40)
+    >>> errors_2 = 1.0 * rng.standard_normal(40)
+    >>> diag = compute_dm_influence(errors_1=errors_1, errors_2=errors_2, horizon=4)
     >>> diag.observation_influence.shape
     (40,)
     >>> bool(diag.n_high_influence_blocks >= 0)
@@ -324,23 +326,25 @@ def compute_dm_influence(
     gap_sensitivity_analysis : Complementary sensitivity diagnostic.
     """
     check_option("loss", loss, ("squared", "absolute"))
-    errors1 = np.asarray(errors1, dtype=np.float64)
-    errors2 = np.asarray(errors2, dtype=np.float64)
+    errors_1 = np.asarray(errors_1, dtype=np.float64)
+    errors_2 = np.asarray(errors_2, dtype=np.float64)
 
-    if len(errors1) != len(errors2):
-        raise ValueError(f"Error arrays must have same length: {len(errors1)} vs {len(errors2)}")
+    if len(errors_1) != len(errors_2):
+        raise ValueError(f"Error arrays must have same length: {len(errors_1)} vs {len(errors_2)}")
 
-    n = len(errors1)
+    n = len(errors_1)
     if n < 10:
         raise ValueError(f"Need at least 10 observations for influence analysis, got {n}")
 
-    h = _whole_number(h, "h")
-    if h >= n:
-        raise ValueError(f"h must be below the number of observations. Got h={h} with n={n}.")
+    horizon = _whole_number(horizon, "horizon")
+    if horizon >= n:
+        raise ValueError(
+            f"horizon must be below the number of observations. Got horizon={horizon} with n={n}."
+        )
 
     # The loss differential divided by a power of two, which is exact. Every score is
     # computed in that unit; the block scores are returned in the unit of the losses.
-    differential = _scaled_loss_differential(errors1, errors2, loss, ("errors1", "errors2"))
+    differential = _scaled_loss_differential(errors_1, errors_2, loss, ("errors_1", "errors_2"))
     scaled = differential.values
 
     # ==========================================================================
@@ -351,7 +355,7 @@ def compute_dm_influence(
     centring = _centred(scaled)
     centred = centring.values
     # The variance of the mean that dm_test uses at this horizon
-    var_of_mean, _ = _dm_variance_of_mean(scaled, max(h, 1), differential, centring)
+    var_of_mean, _ = _dm_variance_of_mean(scaled, max(horizon, 1), differential, centring)
 
     # Influence function: ψ_i = (d_i - d̄) / √(n * V)
     # This measures how much each observation "pulls" the mean
@@ -373,7 +377,7 @@ def compute_dm_influence(
     # ==========================================================================
     # Block-level influence (block jackknife)
     # ==========================================================================
-    block_size = max(h, 1)
+    block_size = max(horizon, 1)
 
     if n // block_size < 2:
         # Not enough for block jackknife, use single-observation blocks

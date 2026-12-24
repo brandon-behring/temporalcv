@@ -9,7 +9,7 @@ Example
 >>> from temporalcv.compare import run_benchmark_suite, NaiveAdapter
 >>> from temporalcv.benchmarks import create_synthetic_dataset
 >>>
->>> datasets = [create_synthetic_dataset(seed=i) for i in range(2)]
+>>> datasets = [create_synthetic_dataset(rng=i) for i in range(2)]
 >>> report = run_benchmark_suite(datasets, [NaiveAdapter()])
 >>> markdown = generate_benchmark_docs(report)
 >>> markdown.startswith("# temporalcv Benchmark Results")

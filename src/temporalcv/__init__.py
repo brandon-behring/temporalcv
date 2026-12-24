@@ -32,7 +32,7 @@ Example
 >>> y = X @ np.array([1.0, -0.5, 0.25]) + 0.1 * rng.standard_normal(120)
 >>>
 >>> # Does the model have predictive power? Signal is expected, honest or leaked
->>> predictive_signal_test(Ridge(), X, y, random_state=42).has_signal
+>>> predictive_signal_test(Ridge(), X, y, rng=42).has_signal
 True
 >>>
 >>> # The report to stop on: is the gain over the baseline plausible?

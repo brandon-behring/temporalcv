@@ -46,7 +46,7 @@ Example
 >>> model = Ridge()
 >>>
 >>> # Does the model have signal? A model that works has it: read the finding by itself
->>> predictive_signal_test(model, X, y, random_state=0).has_signal
+>>> predictive_signal_test(model, X, y, rng=0).has_signal
 True
 >>>
 >>> # The report to stop on: is the gain over persistence plausible, and the gap long enough?
@@ -84,6 +84,8 @@ from typing import Any, ClassVar, Literal, cast
 import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
+from temporalcv._rng import generator
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -530,7 +532,7 @@ def _shuffled_target_test(
     n_cv_splits: int,
     permutation: str,
     block_size: int | str,
-    random_state: int | None,
+    random_state: np.random.Generator | int | None,
     method: str,
     alpha: float,
     strict: bool,
@@ -538,8 +540,15 @@ def _shuffled_target_test(
     n_bootstrap: int,
     bootstrap_alpha: float,
     bootstrap_block_length: int | Literal["auto", "politis_white"],
+    block_name: str,
+    seed_name: str,
 ) -> SignalTestResult:
-    """Run the shuffled-target test of the two public functions that call it."""
+    """
+    Run the shuffled-target test of the two public functions that call it.
+
+    ``block_name`` and ``seed_name`` are the caller's names of ``block_size`` and
+    ``random_state``, which the messages show.
+    """
     X = np.asarray(X)
     y = np.asarray(y)
 
@@ -561,7 +570,7 @@ def _shuffled_target_test(
         )
 
     check_option("permutation", permutation, ("iid", "block"))
-    check_option_or("block_size", block_size, ("auto",), "an integer", _INTEGER)
+    check_option_or(block_name, block_size, ("auto",), "an integer", _INTEGER)
     check_option_or(
         "bootstrap_block_length",
         bootstrap_block_length,
@@ -596,7 +605,7 @@ def _shuffled_target_test(
         )
 
     n = len(y)
-    rng = np.random.default_rng(random_state)
+    rng = generator(random_state, seed_name)
 
     # Compute block size for block permutation
     if permutation == "block":
@@ -606,7 +615,7 @@ def _shuffled_target_test(
         else:
             computed_block_size = int(block_size)
             if computed_block_size < 1:
-                raise ValueError(f"block_size must be >= 1, got {block_size}")
+                raise ValueError(f"{block_name} must be >= 1, got {block_size}")
     else:
         computed_block_size = 1  # Not used for IID
 
@@ -705,6 +714,8 @@ def _shuffled_target_test(
         "n_cv_splits": n_cv_splits,
         "evaluation_method": "walk_forward_cv",
         "permutation": permutation,
+        "block_length": computed_block_size if permutation == "block" else None,
+        # The old key beside the canon's, until 3.0.0 (ADR 0003, decision 4)
         "block_size": computed_block_size if permutation == "block" else None,
     }
 
@@ -717,7 +728,7 @@ def _shuffled_target_test(
             n_bootstrap=n_bootstrap,
             block_length=bootstrap_block_length,
             alpha=bootstrap_alpha,
-            random_state=random_state,
+            rng=random_state,
         )
         details.update(
             {
@@ -941,7 +952,7 @@ def gate_signal_verification(
     ...     old = gate_signal_verification(model, X, y, n_shuffles=99, random_state=0)
     >>> [w.category.__name__ for w in caught]
     ['FutureWarning']
-    >>> new = predictive_signal_test(model, X, y, n_shuffles=99, random_state=0)
+    >>> new = predictive_signal_test(model, X, y, n_shuffles=99, rng=0)
     >>> new.to_gate(on_signal="halt").to_dict() == old.to_dict()
     True
     >>> old.status.name, new.to_gate().status.name
@@ -981,9 +992,12 @@ def gate_signal_verification(
         n_bootstrap=n_bootstrap,
         bootstrap_alpha=bootstrap_alpha,
         bootstrap_block_length=bootstrap_block_length,
+        block_name="block_size",
+        seed_name="random_state",
     ).to_gate(on_signal="halt")
 
 
+@renamed_keywords(block_size="block_length", random_state="rng")
 def predictive_signal_test(
     model: SupportsFitPredict,
     X: ArrayLike,
@@ -993,8 +1007,8 @@ def predictive_signal_test(
     threshold: float = 0.05,
     n_cv_splits: int = 3,
     permutation: Literal["iid", "block"] = "block",
-    block_size: int | Literal["auto"] = "auto",
-    random_state: int | None = None,
+    block_length: int | Literal["auto"] = "auto",
+    rng: np.random.Generator | int | None = None,
     method: Literal["effect_size", "permutation"] = "permutation",
     alpha: float = 0.05,
     strict: bool = False,
@@ -1039,10 +1053,10 @@ def predictive_signal_test(
         How the target is shuffled. ``"block"`` permutes blocks of consecutive rows,
         which keeps the dependence inside a block (Künsch 1989). ``"iid"`` permutes
         single rows.
-    block_size : int or "auto", default="auto"
+    block_length : int or "auto", default="auto"
         Rows per block for ``permutation="block"``; ``"auto"`` is ``n ** (1/3)``,
         rounded.
-    random_state : int, optional
+    rng : numpy.random.Generator, int or None, optional
         Seed of the shuffles.
     method : {"effect_size", "permutation"}, default="permutation"
         The rule for ``has_signal``: ``pvalue < alpha`` for ``"permutation"``,
@@ -1106,7 +1120,7 @@ def predictive_signal_test(
     >>> for t in range(1, 300):
     ...     series[t] = 0.7 * series[t - 1] + rng.standard_normal()
     >>> X, y = series[:-1].reshape(-1, 1), series[1:]
-    >>> result = predictive_signal_test(Ridge(), X, y, n_shuffles=99, random_state=0)
+    >>> result = predictive_signal_test(Ridge(), X, y, n_shuffles=99, rng=0)
     >>> result.has_signal
     True
     >>> result.pvalue
@@ -1127,8 +1141,8 @@ def predictive_signal_test(
         threshold=threshold,
         n_cv_splits=n_cv_splits,
         permutation=permutation,
-        block_size=block_size,
-        random_state=random_state,
+        block_size=block_length,
+        random_state=rng,
         method=method,
         alpha=alpha,
         strict=strict,
@@ -1136,9 +1150,12 @@ def predictive_signal_test(
         n_bootstrap=n_bootstrap,
         bootstrap_alpha=bootstrap_alpha,
         bootstrap_block_length=bootstrap_block_length,
+        block_name="block_length",
+        seed_name="rng",
     )
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def gate_synthetic_ar1(
     model: SupportsFitPredict,
@@ -1148,7 +1165,7 @@ def gate_synthetic_ar1(
     n_lags: int = 5,
     tolerance: float = 1.5,
     n_cv_splits: int = 3,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
     *,
     bootstrap_ci: bool = False,
     n_bootstrap: int = 100,
@@ -1183,8 +1200,8 @@ def gate_synthetic_ar1(
         ratio < 1/tolerance triggers HALT.
     n_cv_splits : int, default=3
         Number of walk-forward CV splits for out-of-sample evaluation.
-    random_state : int, optional
-        Random seed for reproducibility
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the synthetic series and of the bootstrap
     bootstrap_ci : bool, default=False
         If True, compute block bootstrap confidence interval for MAE.
         Results added to details dict as ci_lower, ci_upper, etc.
@@ -1248,7 +1265,7 @@ def gate_synthetic_ar1(
             f"Got n_samples={n_samples}, n_lags={n_lags}."
         )
 
-    rng = np.random.default_rng(random_state)
+    rng = generator(rng)
 
     # Generate AR(1) process
     y_full = np.zeros(n_samples + n_lags)
@@ -1295,7 +1312,7 @@ def gate_synthetic_ar1(
             n_bootstrap=n_bootstrap,
             block_length=bootstrap_block_length,
             alpha=bootstrap_alpha,
-            random_state=random_state,
+            rng=rng,
         )
         details.update(
             {
@@ -1502,7 +1519,7 @@ def _reference_details(reference: _OwnPastReference, ratio: float) -> dict[str, 
         "n_actuals": reference.n_actuals,
         "horizon": reference.horizon,
         "autoregression_adequate": reference.adequacy["adequate"],
-        "adequacy_p_value": reference.adequacy["p_value"],
+        "adequacy_pvalue": reference.adequacy["p_value"],
         "adequacy_lags": reference.adequacy["lags"],
     }
 
@@ -1587,7 +1604,7 @@ def gate_suspicious_improvement(
         persistence error), ``halt_above`` and ``warn_above`` (the two levels,
         as improvements over the baseline), ``improvement_beyond_expected``,
         ``ar_order``, ``max_lag``, ``lag_autocorrelation``, ``horizon``,
-        ``n_actuals``, ``autoregression_adequate``, ``adequacy_p_value`` and
+        ``n_actuals``, ``autoregression_adequate``, ``adequacy_pvalue`` and
         ``adequacy_lags``.
 
     Raises
@@ -1642,7 +1659,7 @@ def gate_suspicious_improvement(
     dependence and ``E`` is too low. The one-step autoregression is therefore
     tested for the lags it leaves out: an F test that lags ``p + 1`` to
     ``min(max_lag + 10, m // 4)`` add nothing to an autoregression of order
-    ``p`` with ``m`` residuals, at the 1% level (``adequacy_p_value``,
+    ``p`` with ``m`` residuals, at the 1% level (``adequacy_pvalue``,
     ``adequacy_lags``). When it rejects, or cannot be run, the gate gives WARN
     where it would give HALT and names the remedy. Measured on
     ``y[t] = 0.8 * y[t - 12] + e[t]`` with 400 rows, 4,000 series: with the
@@ -2629,7 +2646,7 @@ def _mean_zero_test(
         Student's t), ``ar_order`` (the order chosen), ``degrees_of_freedom`` (rows
         less the rank of the design), ``method``, ``conclusive``, ``reason``,
         ``unit_root_statistic``, ``unit_root_critical_value``,
-        ``adequacy_p_value`` and ``adequacy_lags``. Constant residuals have no
+        ``adequacy_pvalue`` and ``adequacy_lags``. Constant residuals have no
         spread to test against: the p-value is 1 when they are all zero and 0
         otherwise. So it is for residuals that the autoregression fits exactly,
         where the intercept is compared with ``_ZERO_INTERCEPT``.
@@ -2661,7 +2678,7 @@ def _mean_zero_test(
         "reason": None,
         "unit_root_statistic": None,
         "unit_root_critical_value": None,
-        "adequacy_p_value": None,
+        "adequacy_pvalue": None,
         "adequacy_lags": None,
     }
     z, scale = _standardise(residuals, centre=True)
@@ -2736,7 +2753,7 @@ def _mean_zero_test(
             )
     lags = _diagnostic_lags(max_order, rows) if diagnostic_lags is None else diagnostic_lags
     check = _adequacy(z, order, lags, level)
-    result.update(adequacy_p_value=check["p_value"], adequacy_lags=check["lags"])
+    result.update(adequacy_pvalue=check["p_value"], adequacy_lags=check["lags"])
     if not check["adequate"]:
         reasons.append(
             f"lags {order + 1} to {lags} add to the AR({order}) fit (F test "
@@ -2750,11 +2767,12 @@ def _mean_zero_test(
     return result
 
 
+@renamed_keywords(significance="alpha")
 @keyword_only_after(1)
 def gate_residual_diagnostics(
     residuals: ArrayLike,
     max_lag: int = 10,
-    significance: float = 0.05,
+    alpha: float = 0.05,
     halt_on_autocorr: bool = False,
     halt_on_normality: bool = False,
     *,
@@ -2798,7 +2816,7 @@ def gate_residual_diagnostics(
         length of the season or more when the residuals may be seasonal.**
         With 0 the test of the mean is the one-sample t test (the Ljung-Box
         test then uses one lag).
-    significance : float, default=0.05
+    alpha : float, default=0.05
         Significance level of each of the three tests [T3]
     halt_on_autocorr : bool, default=False
         If True, HALT on significant autocorrelation; otherwise WARN
@@ -2819,14 +2837,16 @@ def gate_residual_diagnostics(
         - HALT: Tests fail and configured to HALT
         - SKIP: Insufficient data (n < 30)
 
-        ``details["tests"]["mean_zero"]`` holds ``statistic``, ``p_value``,
+        ``details["tests"]["mean_zero"]`` holds ``statistic``, ``pvalue``,
         ``mean``, ``std``, ``ar_order`` (the number of lags AIC chose),
         ``degrees_of_freedom``, ``method``, ``conclusive``, ``reason`` (why
         it is not), ``unit_root_statistic``, ``unit_root_critical_value``,
-        ``adequacy_p_value``, ``adequacy_lags`` and ``significant`` (a
-        conclusive test that rejects). ``details["failing_tests"]`` names
-        the tests that reject and ``details["inconclusive_tests"]`` those
-        that could not conclude.
+        ``adequacy_pvalue``, ``adequacy_lags`` and ``significant`` (a
+        conclusive test that rejects). Each test also holds its p-value under
+        ``p_value``, the key of 2.5.0, until 3.0.0. ``details["alpha"]`` is
+        the level, also under ``significance`` until 3.0.0.
+        ``details["failing_tests"]`` names the tests that reject and
+        ``details["inconclusive_tests"]`` those that could not conclude.
 
     Raises
     ------
@@ -2837,8 +2857,8 @@ def gate_residual_diagnostics(
     Notes
     -----
     **The three tests are not corrected for one another.** Each runs at
-    ``significance``, so the chance that at least one rejects on residuals that
-    are fine is larger than ``significance``: about three times it when each
+    ``alpha``, so the chance that at least one rejects on residuals that
+    are fine is larger than ``alpha``: about three times it when each
     test holds its level, and more in a short sample, where they do not.
     Gaussian white noise was WARN or HALT in 14.5% of 20,000 series of 200
     rows and in 17.2% of series of 50 rows (HALT: 5.5% and 6.6%).
@@ -2895,7 +2915,7 @@ def gate_residual_diagnostics(
     [T1] Ljung-Box: Ljung & Box (1978). Biometrika 65(2), 297-303.
     [T1] Jarque-Bera: Jarque & Bera (1987). International Statistical Review 55(2).
     [T1] t-test: Standard hypothesis testing
-    [T3] significance=0.05 default is conventional but arbitrary
+    [T3] alpha=0.05 default is conventional but arbitrary
 
     Example
     -------
@@ -2961,9 +2981,9 @@ def gate_residual_diagnostics(
         "statistic": lb_stat,
         "p_value": lb_pval,
         "max_lag": ljung_box_lags,
-        "significant": lb_pval < significance,
+        "significant": lb_pval < alpha,
     }
-    if lb_pval < significance:
+    if lb_pval < alpha:
         failing_tests.append("ljung_box")
 
     # 2. Jarque-Bera test for normality
@@ -2973,9 +2993,9 @@ def gate_residual_diagnostics(
         "p_value": float(jb_pval),
         "skewness": float(stats.skew(unit_free)),
         "kurtosis": float(stats.kurtosis(unit_free)),
-        "significant": jb_pval < significance,
+        "significant": jb_pval < alpha,
     }
-    if jb_pval < significance:
+    if jb_pval < alpha:
         failing_tests.append("jarque_bera")
 
     # 3. Mean-zero t-test, with the residuals' own lags as regressors
@@ -2984,7 +3004,7 @@ def gate_residual_diagnostics(
         max_order=mean_order,
         diagnostic_lags=_diagnostic_lags(max_lag, n - mean_order),
     )
-    rejects = bool(mean_test["conclusive"] and mean_test["p_value"] < significance)
+    rejects = bool(mean_test["conclusive"] and mean_test["p_value"] < alpha)
     test_results["mean_zero"] = {
         **mean_test,
         "mean": float(np.mean(residuals)),
@@ -2997,9 +3017,13 @@ def gate_residual_diagnostics(
         inconclusive_tests.append("mean_zero")
 
     # === Determine gate status ===
+    # The canon's keys beside the old ones, until 3.0.0 (ADR 0003, decision 4)
+    for check in test_results.values():
+        check["pvalue"] = check["p_value"]
     details = {
         "n_samples": n,
-        "significance": significance,
+        "alpha": alpha,
+        "significance": alpha,
         "tests": test_results,
         "failing_tests": failing_tests,
         "inconclusive_tests": inconclusive_tests,
@@ -3016,7 +3040,7 @@ def gate_residual_diagnostics(
             status=GateStatus.PASS,
             message="All residual diagnostics passed",
             metric_value=0.0,
-            threshold=significance,
+            threshold=alpha,
             details=details,
         )
 
@@ -3035,7 +3059,7 @@ def gate_residual_diagnostics(
             status=GateStatus.HALT,
             message=f"Residual diagnostics failed: {', '.join(halt_reasons)}",
             metric_value=float(len(failing_tests)),
-            threshold=significance,
+            threshold=alpha,
             details=details,
             recommendation=(
                 "Investigate model specification. "
@@ -3076,7 +3100,7 @@ def gate_residual_diagnostics(
         status=GateStatus.WARN,
         message=f"Residual diagnostics: {'; '.join(parts)}",
         metric_value=float(len(failing_tests)),
-        threshold=significance,
+        threshold=alpha,
         details=details,
         recommendation=(review + inconclusive_note + remedy).strip(),
     )
@@ -3286,9 +3310,9 @@ def gate_theoretical_bounds(
         ``phi_estimate`` (the lag-1 autocorrelation of ``y_train``),
         ``n_samples``, ``ar1_assumption_warning`` (True when the autoregression
         leaves lags out or could not be tested for it; the key keeps its name
-        from the AR(1) of earlier releases), ``adequacy_p_value``,
+        from the AR(1) of earlier releases), ``adequacy_pvalue``,
         ``adequacy_lags``, ``margin_assumption_warning`` (True when the absolute
-        residuals are autocorrelated), ``margin_p_value`` and
+        residuals are autocorrelated), ``margin_pvalue`` and
         ``few_forecasts_warning`` (True when ``n_test`` is below 30).
 
     Raises
@@ -3339,7 +3363,7 @@ def gate_theoretical_bounds(
 
     - *The lags describe the series*: an F test that lags ``p + 1`` to
       ``min(max_lag + 10, m // 4)`` add nothing to the autoregression, at the
-      1% level (``adequacy_p_value``, ``adequacy_lags``). A season longer than
+      1% level (``adequacy_pvalue``, ``adequacy_lags``). A season longer than
       ``max_lag`` fails it. On ``y[t] = 0.8 * y[t - 12] + e[t]`` with 150
       training and 100 test rows and the default ``max_lag=10``, the best
       forecast was HALT in 0.0% and WARN in 67.7% (release 2.5.0: HALT in
@@ -3350,7 +3374,7 @@ def gate_theoretical_bounds(
       was HALT in 1.6% and WARN in 27.7%.
     - *The absolute errors are independent*: the Ljung-Box test of the
       absolute residuals at the same number of lags, at the 1% level
-      (``margin_p_value``). Volatility that clusters fails it, and the margin
+      (``margin_pvalue``). Volatility that clusters fails it, and the margin
       is then too small. On noise whose standard deviation switches between 1
       and 3, and on an AR(1) with GARCH(1,1) innovations (500 + 500 rows), the
       best forecast was HALT in 0.5% and 0.1% and WARN in 16.6% and 10.5%. The
@@ -3515,10 +3539,10 @@ def gate_theoretical_bounds(
         "n_residuals": n_residuals,
         "n_samples": n,
         "ar1_assumption_warning": lags_fail,
-        "adequacy_p_value": fit.adequacy["p_value"],
+        "adequacy_pvalue": fit.adequacy["p_value"],
         "adequacy_lags": fit.adequacy["lags"],
         "margin_assumption_warning": margin_fails,
-        "margin_p_value": margin_p_value,
+        "margin_pvalue": margin_p_value,
         "few_forecasts_warning": few_forecasts,
     }
     if lags_fail:

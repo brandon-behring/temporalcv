@@ -292,7 +292,7 @@ def _run_dm_tests(
             dm_result = dm_test(
                 errors_1=test_flat[:min_len] - best_flat[:min_len],
                 errors_2=test_flat[:min_len] - other_flat[:min_len],
-                h=horizon,
+                horizon=horizon,
                 loss="absolute",
             )
             dm_results[result.model_name] = {
@@ -394,8 +394,8 @@ def _checkpoint_key(
     >>> from temporalcv.benchmarks import create_synthetic_dataset
     >>> from temporalcv.compare.base import NaiveAdapter
     >>> settings = dict(primary_metric="mae", include_dm_test=True, aggregation_mode="flatten")
-    >>> one = _checkpoint_key(create_synthetic_dataset(seed=0), [NaiveAdapter()], **settings)
-    >>> two = _checkpoint_key(create_synthetic_dataset(seed=1), [NaiveAdapter()], **settings)
+    >>> one = _checkpoint_key(create_synthetic_dataset(rng=0), [NaiveAdapter()], **settings)
+    >>> two = _checkpoint_key(create_synthetic_dataset(rng=1), [NaiveAdapter()], **settings)
     >>> len(one), one == two
     (64, False)
     """
@@ -488,7 +488,7 @@ def run_benchmark_suite(
     --------
     >>> from temporalcv.compare.adapters import NaiveAdapter
     >>> from temporalcv.benchmarks import create_synthetic_dataset
-    >>> datasets = [create_synthetic_dataset(seed=i) for i in range(3)]
+    >>> datasets = [create_synthetic_dataset(rng=i) for i in range(3)]
     >>> report = run_benchmark_suite(datasets, [NaiveAdapter()])
     >>> report.summary["n_datasets"]
     3

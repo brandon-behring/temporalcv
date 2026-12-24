@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike
 
+from temporalcv._renamed import renamed_keywords
 from temporalcv.protocols import CrossFitter, Splitter, SupportsBootstrap, SupportsForecast
 from temporalcv.tags import TemporalTags
 
@@ -273,13 +274,14 @@ def check_temporal_estimator(
         raise AssertionError(f"{name} produced non-finite OOF predictions on covered rows.")
 
 
+@renamed_keywords(n_boot="n_bootstrap")
 def check_bootstrap_strategy(
     strategy: SupportsBootstrap,
     *,
     X: ArrayLike | None = None,
     y: ArrayLike | None = None,
     n_samples: int = 40,
-    n_boot: int = 5,
+    n_bootstrap: int = 5,
 ) -> None:
     """Assert ``strategy`` satisfies the bootstrap-strategy contract for
     :class:`~temporalcv.bagging.TimeSeriesBagger`.
@@ -288,7 +290,7 @@ def check_bootstrap_strategy(
 
     1. **Structural** — satisfies the :class:`~temporalcv.protocols.SupportsBootstrap` Protocol
        (``generate_samples`` + ``transform_for_predict`` present).
-    2. **Sample shape** — ``generate_samples`` returns exactly ``n_boot`` ``(X_boot, y_boot)``
+    2. **Sample shape** — ``generate_samples`` returns exactly ``n_bootstrap`` ``(X_boot, y_boot)``
        pairs; within each pair ``len(X_boot) == len(y_boot)`` and ``X_boot`` is 2-D with at
        least one feature (feature-subsetting strategies may *reduce* the feature count).
     3. **Determinism** — two calls under freshly-seeded *identical* generators produce identical
@@ -305,7 +307,7 @@ def check_bootstrap_strategy(
         Data to resample; deterministic defaults are generated when omitted.
     n_samples : int, default=40
         Number of rows when ``X`` is generated.
-    n_boot : int, default=5
+    n_bootstrap : int, default=5
         Number of bootstrap samples requested from ``generate_samples``.
     """
     name = type(strategy).__name__
@@ -322,10 +324,10 @@ def check_bootstrap_strategy(
     else:
         y_arr = np.asarray(y, dtype=float)
 
-    samples = strategy.generate_samples(X_arr, y_arr, n_boot, np.random.default_rng(123))
-    if not (len(samples) == n_boot):
+    samples = strategy.generate_samples(X_arr, y_arr, n_bootstrap, np.random.default_rng(123))
+    if not (len(samples) == n_bootstrap):
         raise AssertionError(
-            f"{name}.generate_samples returned {len(samples)} samples, expected n_boot={n_boot}."
+            f"{name}.generate_samples returned {len(samples)} samples, expected n_bootstrap={n_bootstrap}."
         )
     for k, pair in enumerate(samples):
         if not (isinstance(pair, tuple) and len(pair) == 2):
@@ -345,7 +347,7 @@ def check_bootstrap_strategy(
             )
 
     # Determinism: identical seed must reproduce the samples exactly.
-    samples2 = strategy.generate_samples(X_arr, y_arr, n_boot, np.random.default_rng(123))
+    samples2 = strategy.generate_samples(X_arr, y_arr, n_bootstrap, np.random.default_rng(123))
     for k, ((x1, y1), (x2, y2)) in enumerate(zip(samples, samples2, strict=True)):
         if not (
             np.array_equal(np.asarray(x1), np.asarray(x2))
@@ -359,7 +361,7 @@ def check_bootstrap_strategy(
     # state. Two DIFFERENT generators must yield at least one differing sample — otherwise the
     # strategy ignores its rng and would silently defeat TimeSeriesBagger's per-estimator seeding
     # (every estimator trained on the same resample -> ~zero ensemble variance).
-    other = strategy.generate_samples(X_arr, y_arr, n_boot, np.random.default_rng(999))
+    other = strategy.generate_samples(X_arr, y_arr, n_bootstrap, np.random.default_rng(999))
     all_identical = all(
         np.array_equal(np.asarray(a[0]), np.asarray(b[0]))
         and np.array_equal(np.asarray(a[1]), np.asarray(b[1]))

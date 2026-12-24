@@ -15,7 +15,7 @@ Examples
 >>> X = rng.standard_normal((60, 3))
 >>> y = rng.standard_normal(60)
 >>> result = predictive_signal_test(
-...     LinearRegression(), X, y, method="effect_size", n_shuffles=5, random_state=0
+...     LinearRegression(), X, y, method="effect_size", n_shuffles=5, rng=0
 ... ).to_gate()
 >>> ax = plot_gate_result(result)
 """
@@ -73,7 +73,7 @@ def plot_gate_result(
     >>> X = rng.standard_normal((60, 3))
     >>> y = rng.standard_normal(60)
     >>> result = predictive_signal_test(
-    ...     LinearRegression(), X, y, method="effect_size", n_shuffles=5, random_state=0
+    ...     LinearRegression(), X, y, method="effect_size", n_shuffles=5, rng=0
     ... ).to_gate()
     >>> ax = plot_gate_result(result)
 
@@ -134,7 +134,7 @@ def plot_gate_comparison(
     >>> y = rng.standard_normal(60)
     >>> gates = [
     ...     predictive_signal_test(
-    ...         LinearRegression(), X, y, method="effect_size", n_shuffles=5, random_state=0
+    ...         LinearRegression(), X, y, method="effect_size", n_shuffles=5, rng=0
     ...     ).to_gate(),
     ...     gate_suspicious_improvement(model_metric=0.12, baseline_metric=0.20, actuals=y),
     ... ]

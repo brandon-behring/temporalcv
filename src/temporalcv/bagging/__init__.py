@@ -29,7 +29,7 @@ Example
 >>> X_test = rng.standard_normal((10, 3))
 >>>
 >>> # Create and fit a bagged Ridge model
->>> bagged_ridge = create_block_bagger(Ridge(), n_estimators=20, random_state=42)
+>>> bagged_ridge = create_block_bagger(Ridge(), n_estimators=20, rng=42)
 >>> _ = bagged_ridge.fit(X_train, y_train)
 >>> predictions = bagged_ridge.predict(X_test)
 >>> predictions.shape
@@ -46,7 +46,10 @@ References
 - Bergmeir, Hyndman & Benitez (2016). "Bagging Exponential Smoothing"
 """
 
+import numpy as np
+
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
 from temporalcv.bagging.base import (
     BootstrapStrategy,
     SupportsFitPredict,
@@ -61,13 +64,14 @@ from temporalcv.bagging.strategies import (
 )
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def create_block_bagger(
     base_model: SupportsFitPredict,
     n_estimators: int = 20,
     block_length: int | None = None,
     aggregation: str = "mean",
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> TimeSeriesBagger:
     """
     Create bagged model with Moving Block Bootstrap.
@@ -82,7 +86,7 @@ def create_block_bagger(
         Block length. If None, auto-compute as n^(1/3)
     aggregation : {"mean", "median"}, default="mean"
         How to combine predictions
-    random_state : int or None, default=None
+    rng : numpy.random.Generator, int or None, default=None
         Random seed for reproducibility. None for non-deterministic.
 
     Returns
@@ -97,7 +101,7 @@ def create_block_bagger(
     >>> rng = np.random.default_rng(0)
     >>> X_train = rng.standard_normal((80, 3))
     >>> y_train = X_train[:, 0] + 0.1 * rng.standard_normal(80)
-    >>> bagger = create_block_bagger(Ridge(), n_estimators=50, random_state=42)
+    >>> bagger = create_block_bagger(Ridge(), n_estimators=50, rng=42)
     >>> _ = bagger.fit(X_train, y_train)
     >>> bagger.is_fitted
     True
@@ -114,17 +118,18 @@ def create_block_bagger(
         strategy=strategy,
         n_estimators=n_estimators,
         aggregation=aggregation,  # type: ignore[arg-type]
-        random_state=random_state,
+        rng=rng,
     )
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def create_stationary_bagger(
     base_model: SupportsFitPredict,
     n_estimators: int = 20,
     expected_block_length: float | None = None,
     aggregation: str = "mean",
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> TimeSeriesBagger:
     """
     Create bagged model with Stationary Bootstrap.
@@ -139,7 +144,7 @@ def create_stationary_bagger(
         Expected block length. If None, auto-compute as n^(1/3)
     aggregation : {"mean", "median"}, default="mean"
         How to combine predictions
-    random_state : int or None, default=None
+    rng : numpy.random.Generator, int or None, default=None
         Random seed for reproducibility. None for non-deterministic.
 
     Returns
@@ -165,17 +170,18 @@ def create_stationary_bagger(
         strategy=strategy,
         n_estimators=n_estimators,
         aggregation=aggregation,  # type: ignore[arg-type]
-        random_state=random_state,
+        rng=rng,
     )
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def create_feature_bagger(
     base_model: SupportsFitPredict,
     n_estimators: int = 20,
     max_features: float = 0.7,
     aggregation: str = "mean",
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> TimeSeriesBagger:
     """
     Create bagged model with Feature Bagging (Random Subspace).
@@ -190,7 +196,7 @@ def create_feature_bagger(
         Fraction of features per estimator (0.0-1.0)
     aggregation : {"mean", "median"}, default="mean"
         How to combine predictions
-    random_state : int or None, default=None
+    rng : numpy.random.Generator, int or None, default=None
         Random seed for reproducibility. None for non-deterministic.
 
     Returns
@@ -216,7 +222,7 @@ def create_feature_bagger(
         strategy=strategy,
         n_estimators=n_estimators,
         aggregation=aggregation,  # type: ignore[arg-type]
-        random_state=random_state,
+        rng=rng,
     )
 
 

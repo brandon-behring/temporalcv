@@ -30,6 +30,7 @@ import numpy as np
 
 from temporalcv._integer import floor_cuberoot
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
 from temporalcv._stacklevel import find_stack_level
 from temporalcv.bagging.base import BootstrapStrategy
 
@@ -83,7 +84,7 @@ class ResidualBootstrap(BootstrapStrategy):
     ...     [np.sin(2 * np.pi * t / 52), np.cos(2 * np.pi * t / 52), t / 156.0]
     ... )
     >>> strategy = ResidualBootstrap(seasonal_period=52, block_length=8)
-    >>> bagger = TimeSeriesBagger(Ridge(), strategy=strategy, n_estimators=20, random_state=42)
+    >>> bagger = TimeSeriesBagger(Ridge(), strategy=strategy, n_estimators=20, rng=42)
     >>> _ = bagger.fit(X_train, y_train)
     >>> bagger.is_fitted
     True
@@ -251,6 +252,7 @@ class ResidualBootstrap(BootstrapStrategy):
         )
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def create_residual_bagger(
     base_model: Any,
@@ -259,7 +261,7 @@ def create_residual_bagger(
     robust: bool = True,
     n_estimators: int = 50,
     aggregation: str = "mean",
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> Any:
     """Create a TimeSeriesBagger with ResidualBootstrap strategy.
 
@@ -281,7 +283,7 @@ def create_residual_bagger(
         Number of bootstrap samples/estimators.
     aggregation : {'mean', 'median'}
         How to combine predictions.
-    random_state : int | None
+    rng : numpy.random.Generator, int or None
         Random seed for reproducibility.
 
     Returns
@@ -307,7 +309,7 @@ def create_residual_bagger(
     ...     Ridge(),
     ...     seasonal_period=52,
     ...     n_estimators=100,
-    ...     random_state=42,
+    ...     rng=42,
     ... )
     >>> _ = bagger.fit(X_train, y_train)
     >>> predictions = bagger.predict(X_test)
@@ -327,7 +329,7 @@ def create_residual_bagger(
         strategy=strategy,
         n_estimators=n_estimators,
         aggregation=aggregation,  # type: ignore[arg-type]
-        random_state=random_state,
+        rng=rng,
     )
 
 

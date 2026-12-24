@@ -17,6 +17,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike
 
+from temporalcv._renamed import RenamedField
+
 
 def date_to_json(value: Any) -> Any:
     """Serialize an optional datetime-like field to an ISO string (else pass through).
@@ -98,8 +100,20 @@ def result_to_dict(obj: Any) -> dict[str, Any]:
     → list). Result objects that need renamed keys or derived fields hand-write ``to_dict()``
     instead (e.g. the ``cv.py`` results). ``SCHEMA_VERSION`` is a ``ClassVar`` and so is not a
     dataclass field — it is surfaced explicitly here.
+
+    A field that ADR 0003 renamed is written under its old key as well, after the canon's, until
+    temporalcv 3.0.0 ("Result fields and stored keys" in decision 4). The old key is the name of
+    the class's ``RenamedField``.
     """
+    old_keys = {
+        attribute.new: attribute.old
+        for cls in reversed(type(obj).__mro__)
+        for attribute in vars(cls).values()
+        if isinstance(attribute, RenamedField)
+    }
     out: dict[str, Any] = {"schema_version": obj.SCHEMA_VERSION}
     for field in dataclasses.fields(obj):
         out[field.name] = _jsonify(getattr(obj, field.name))
+        if field.name in old_keys:
+            out[old_keys[field.name]] = out[field.name]
     return out

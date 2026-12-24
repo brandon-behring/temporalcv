@@ -31,6 +31,8 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
+from temporalcv._rng import generator
 
 
 class DatasetNotFoundError(FileNotFoundError):
@@ -327,6 +329,7 @@ def validate_dataset(dataset: Dataset) -> None:
         raise ValueError("Horizon must be >= 1")
 
 
+@renamed_keywords(seed="rng")
 @keyword_only_after(0)
 def create_synthetic_dataset(
     n_obs: int = 200,
@@ -336,7 +339,7 @@ def create_synthetic_dataset(
     train_fraction: float = 0.8,
     ar_coef: float = 0.9,
     noise_std: float = 0.1,
-    seed: int = 42,
+    rng: np.random.Generator | int | None = 42,
 ) -> TimeSeriesDataset:
     """
     Create synthetic AR(1) dataset for testing.
@@ -357,8 +360,9 @@ def create_synthetic_dataset(
         AR(1) coefficient (persistence)
     noise_std : float, default=0.1
         Noise standard deviation
-    seed : int, default=42
-        Random seed
+    rng : numpy.random.Generator, int or None, default=42
+        Seed of the series. The default gives the same dataset at every call; None
+        gives a new one.
 
     Returns
     -------
@@ -371,7 +375,7 @@ def create_synthetic_dataset(
     >>> dataset.values.shape
     (100,)
     """
-    rng = np.random.default_rng(seed)
+    rng = generator(rng)
 
     values: np.ndarray
     if n_series == 1:
