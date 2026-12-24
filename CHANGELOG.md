@@ -13,6 +13,10 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Added
 
+- **`run_gates_stratified(max_lag=...)`** (#176) sets the largest lag searched for the shared
+  reference forecast, like `gate_suspicious_improvement`. The default remains 10. On a seasonal
+  AR(12) series with coefficient 0.8, the correct conditional mean changed from WARN to PASS
+  with `max_lag=12`, and a forecast using half the outcome changed from WARN to HALT.
 - **CI tests what the package claims to support, and a page says what that is**
   ([#155](https://github.com/brandon-behring/temporalcv/issues/155); audit of 2026-12-08, 07 CI-04,
   CI-05 and CI-08). The test matrix ran Python 3.10 to 3.12 on Linux and Windows, while the README

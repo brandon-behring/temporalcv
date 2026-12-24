@@ -781,6 +781,8 @@ def run_gates_stratified(
     volatility_window: int = 13,
     improvement_threshold: float = 0.20,
     warning_threshold: float = 0.10,
+    *,
+    max_lag: int = 10,
 ) -> StratifiedValidationReport
 ```
 
@@ -798,9 +800,10 @@ scored rows) or `"thresholds"` (a series of 31 rows or fewer is judged against t
 directly), and `details["expectation_rows"]` how many rows it rests on.
 
 A regime with fewer than `min_n_per_regime` rows is listed in `masked_regimes` and not judged. The
-report's `status` is the worst of the overall report and the regimes. The function has no `max_lag`:
-the autoregression has at most 10 lags, and a regime of a series with a longer season gets WARN
-where it would get HALT.
+report's `status` is the worst of the overall report and the regimes. The reference forecast tries
+orders up to `min(max_lag, len(actuals) // 10)`, with a default of 10. For a longer season, set
+`max_lag` to the length of the season or more to avoid a WARN due to an inadequate autoregression.
+`max_lag` must be a non-negative integer.
 
 | `regimes` | Labels |
 |-----------|--------|

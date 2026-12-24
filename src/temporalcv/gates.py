@@ -3796,6 +3796,8 @@ def run_gates_stratified(
     volatility_window: int = 13,
     improvement_threshold: float = 0.20,
     warning_threshold: float = 0.10,
+    *,
+    max_lag: int = 10,
 ) -> StratifiedValidationReport:
     """
     Run validation gates overall + stratified by regime.
@@ -3834,11 +3836,20 @@ def run_gates_stratified(
         ``threshold`` of the per-regime ``gate_suspicious_improvement`` (HALT)
     warning_threshold : float, default=0.10
         ``warn_threshold`` of the per-regime ``gate_suspicious_improvement`` (WARN)
+    max_lag : int, default=10
+        Largest autoregression order to try for the shared reference forecast.
+        Set it to the length of the season or more for seasonal series.
+        The order is also capped at ``len(actuals) // 10``.
 
     Returns
     -------
     StratifiedValidationReport
         Overall + per-regime gate results
+
+    Raises
+    ------
+    ValueError
+        If ``max_lag`` is not a non-negative integer.
 
     Notes
     -----
@@ -3848,7 +3859,7 @@ def run_gates_stratified(
     - Per-regime sample sizes affect reliability
 
     **What a regime is judged against.** An autoregression (order by AIC, at
-    most 10 lags) is fitted once to the whole of ``actuals``, and each regime's
+    most ``max_lag`` lags) is fitted once to the whole of ``actuals``, and each regime's
     improvement is compared with what that forecast from the series' own past
     gains over persistence *on the rows of that regime*, by the rule of
     ``gate_suspicious_improvement``. One expectation for the whole series
@@ -3869,15 +3880,17 @@ def run_gates_stratified(
     noise of 5,000 rows, regimes by the size of the previous value) the
     forecast 0 was HALT in 0.0%, and a leak in one regime only in 99.7%.
 
-    The function has no ``max_lag``. On a series with a season longer than 10
-    rows a regime gets WARN where it would get HALT. A series too short for
-    its season is not always seen: of weekly series of 62 rows, which leave 6
-    lags, the best forecast was HALT in 15.1% and WARN in 81.4%.
+    With the default ``max_lag=10``, a series with a longer season can get WARN
+    because the autoregression misses that season. Increase ``max_lag`` to
+    include it. A series too short for its season is not always seen: of
+    weekly series of 62 rows, which leave 6 lags, the best forecast was HALT
+    in 15.1% and WARN in 81.4%.
 
     .. versionchanged:: 2.6.0
        Each regime is judged against what the series' own past predicts on its
        rows, and the per-regime ``details`` gain ``expectation_from`` and
-       ``expectation_rows``. In 2.5.0 each regime's improvement was compared
+       ``expectation_rows``. The keyword-only ``max_lag`` controls the largest
+       order tried by the shared reference forecast. In 2.5.0 each regime's improvement was compared
        with 20% directly: the report was HALT for the conditional mean above
        in 100.0% of series at coefficient 0, in 85.2% to 86.6% at coefficient
        0.3, and in 100.0% of the white-noise series with regimes by the
@@ -3917,6 +3930,9 @@ def run_gates_stratified(
     )
 
     check_option_or("regimes", regimes, ("auto",), "an array with one label per row (or None)")
+    max_lag = _require_integer("max_lag", max_lag)
+    if max_lag < 0:
+        raise ValueError(f"max_lag must be >= 0, got {max_lag}")
     actuals = np.asarray(actuals)
     predictions = np.asarray(predictions)
 
@@ -3970,7 +3986,7 @@ def run_gates_stratified(
     # What the series' own past predicts, fitted once to the consecutive series. A
     # series too short for it is judged against the two thresholds.
     reference = (
-        _own_past_reference(_real_series("actuals", actuals), 1, "MAE", 10)
+        _own_past_reference(_real_series("actuals", actuals), 1, "MAE", max_lag)
         if len(actuals) > _MIN_ORIGINS
         else None
     )
