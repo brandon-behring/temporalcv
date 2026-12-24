@@ -59,25 +59,25 @@ class TestCoreMetricBenchmarks:
     def test_mae_small(self, benchmark, small_arrays: tuple[np.ndarray, np.ndarray]) -> None:
         """MAE with n=500."""
         predictions, actuals = small_arrays
-        result = benchmark(lambda: compute_mae(predictions, actuals))
+        result = benchmark(lambda: compute_mae(predictions=predictions, actuals=actuals))
         assert result >= 0
 
     def test_mae_large(self, benchmark, large_arrays: tuple[np.ndarray, np.ndarray]) -> None:
         """MAE with n=50000."""
         predictions, actuals = large_arrays
-        result = benchmark(lambda: compute_mae(predictions, actuals))
+        result = benchmark(lambda: compute_mae(predictions=predictions, actuals=actuals))
         assert result >= 0
 
     def test_mse_large(self, benchmark, large_arrays: tuple[np.ndarray, np.ndarray]) -> None:
         """MSE with n=50000."""
         predictions, actuals = large_arrays
-        result = benchmark(lambda: compute_mse(predictions, actuals))
+        result = benchmark(lambda: compute_mse(predictions=predictions, actuals=actuals))
         assert result >= 0
 
     def test_rmse_large(self, benchmark, large_arrays: tuple[np.ndarray, np.ndarray]) -> None:
         """RMSE with n=50000."""
         predictions, actuals = large_arrays
-        result = benchmark(lambda: compute_rmse(predictions, actuals))
+        result = benchmark(lambda: compute_rmse(predictions=predictions, actuals=actuals))
         assert result >= 0
 
     def test_mape_medium(self, benchmark, medium_arrays: tuple[np.ndarray, np.ndarray]) -> None:
@@ -86,7 +86,7 @@ class TestCoreMetricBenchmarks:
         # Add offset to avoid division by zero
         actuals_safe = actuals + 10
         predictions_safe = predictions + 10
-        result = benchmark(lambda: compute_mape(predictions_safe, actuals_safe))
+        result = benchmark(lambda: compute_mape(predictions=predictions_safe, actuals=actuals_safe))
         assert result >= 0
 
     def test_smape_medium(self, benchmark, medium_arrays: tuple[np.ndarray, np.ndarray]) -> None:
@@ -95,7 +95,9 @@ class TestCoreMetricBenchmarks:
         # Add offset to avoid division by zero
         actuals_safe = actuals + 10
         predictions_safe = predictions + 10
-        result = benchmark(lambda: compute_smape(predictions_safe, actuals_safe))
+        result = benchmark(
+            lambda: compute_smape(predictions=predictions_safe, actuals=actuals_safe)
+        )
         assert result >= 0
 
 
@@ -120,7 +122,9 @@ class TestScaledMetricBenchmarks:
         predictions, actuals, _ = time_series_data
         # Precompute naive MAE (random walk: use lag-1 naive)
         naive_mae = float(np.mean(np.abs(np.diff(actuals))))
-        result = benchmark(lambda: compute_mase(predictions, actuals, naive_mae))
+        result = benchmark(
+            lambda: compute_mase(predictions=predictions, actuals=actuals, naive_mae=naive_mae)
+        )
         assert result >= 0
 
     def test_mrae(
@@ -128,7 +132,9 @@ class TestScaledMetricBenchmarks:
     ) -> None:
         """MRAE with n=2000."""
         predictions, actuals, naive = time_series_data
-        result = benchmark(lambda: compute_mrae(predictions, actuals, naive))
+        result = benchmark(
+            lambda: compute_mrae(predictions=predictions, actuals=actuals, naive_predictions=naive)
+        )
         assert result >= 0
 
     def test_theils_u(
@@ -136,7 +142,11 @@ class TestScaledMetricBenchmarks:
     ) -> None:
         """Theil's U with n=2000."""
         predictions, actuals, naive = time_series_data
-        result = benchmark(lambda: compute_theils_u(predictions, actuals, naive))
+        result = benchmark(
+            lambda: compute_theils_u(
+                predictions=predictions, actuals=actuals, naive_predictions=naive
+            )
+        )
         assert result >= 0
 
 
@@ -177,7 +187,9 @@ class TestQuantileMetricBenchmarks:
     def test_pinball_loss(self, benchmark, quantile_data: tuple[np.ndarray, np.ndarray]) -> None:
         """Pinball loss with n=2000."""
         predictions, actuals = quantile_data
-        result = benchmark(lambda: compute_pinball_loss(actuals, predictions, tau=0.5))
+        result = benchmark(
+            lambda: compute_pinball_loss(actuals=actuals, quantile_preds=predictions, tau=0.5)
+        )
         assert result >= 0
 
     def test_interval_score(
@@ -185,13 +197,15 @@ class TestQuantileMetricBenchmarks:
     ) -> None:
         """Interval score with n=2000."""
         lower, upper, actuals = interval_data
-        result = benchmark(lambda: compute_interval_score(actuals, lower, upper, alpha=0.05))
+        result = benchmark(
+            lambda: compute_interval_score(actuals=actuals, lower=lower, upper=upper, alpha=0.05)
+        )
         assert result >= 0
 
     def test_crps_ensemble(self, benchmark, ensemble_data: tuple[np.ndarray, np.ndarray]) -> None:
         """CRPS with n=500, 100 ensemble members."""
         ensemble, actuals = ensemble_data
-        result = benchmark(lambda: compute_crps(actuals, ensemble))
+        result = benchmark(lambda: compute_crps(actuals=actuals, forecast_samples=ensemble))
         assert result >= 0
 
 
@@ -214,7 +228,7 @@ class TestFinancialMetricBenchmarks:
         """Max drawdown with 5 years of daily returns."""
         # Convert returns to prices
         prices = 100 * np.cumprod(1 + returns_data)
-        result = benchmark(lambda: compute_max_drawdown(prices))
+        result = benchmark(lambda: compute_max_drawdown(cumulative_returns=prices))
         assert 0 <= result <= 1
 
 
@@ -233,13 +247,17 @@ class TestAsymmetricLossBenchmarks:
     def test_linex_loss(self, benchmark, prediction_data: tuple[np.ndarray, np.ndarray]) -> None:
         """LinEx loss with n=5000."""
         predictions, actuals = prediction_data
-        result = benchmark(lambda: compute_linex_loss(predictions, actuals, a=0.5))
+        result = benchmark(
+            lambda: compute_linex_loss(predictions=predictions, actuals=actuals, a=0.5)
+        )
         assert result >= 0
 
     def test_huber_loss(self, benchmark, prediction_data: tuple[np.ndarray, np.ndarray]) -> None:
         """Huber loss with n=5000."""
         predictions, actuals = prediction_data
-        result = benchmark(lambda: compute_huber_loss(predictions, actuals, delta=1.0))
+        result = benchmark(
+            lambda: compute_huber_loss(predictions=predictions, actuals=actuals, delta=1.0)
+        )
         assert result >= 0
 
 
@@ -271,6 +289,8 @@ class TestMoveConditionalBenchmarks:
         predictions, actuals = high_persistence_data
         threshold = compute_move_threshold(actuals)
         result = benchmark(
-            lambda: compute_move_conditional_metrics(predictions, actuals, threshold)
+            lambda: compute_move_conditional_metrics(
+                predictions=predictions, actuals=actuals, threshold=threshold
+            )
         )
         assert result is not None
