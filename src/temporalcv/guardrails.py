@@ -51,6 +51,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import require_finite, require_not_nan
@@ -122,6 +123,7 @@ class GuardrailResult:
         return "\n".join(lines)
 
 
+@keyword_only_after(0)
 def check_suspicious_improvement(
     model_metric: float,
     baseline_metric: float,
@@ -214,6 +216,7 @@ def check_suspicious_improvement(
     return GuardrailResult(passed=True, details=details)
 
 
+@keyword_only_after(0)
 def check_minimum_sample_size(
     n: int,
     min_n: int = 50,
@@ -274,6 +277,7 @@ def check_minimum_sample_size(
     return GuardrailResult(passed=True, details=details)
 
 
+@keyword_only_after(0)
 def check_stratified_sample_size(
     n_up: int,
     n_down: int,
@@ -353,6 +357,7 @@ def check_stratified_sample_size(
     return GuardrailResult(passed=True, details=details)
 
 
+@keyword_only_after(0)
 def check_forecast_horizon_consistency(
     horizons: list[float],
     horizon_labels: list[str] | None = None,
@@ -434,6 +439,7 @@ def check_forecast_horizon_consistency(
     return GuardrailResult(passed=True, details=details)
 
 
+@keyword_only_after(1)
 def check_residual_autocorrelation(
     residuals: ArrayLike,
     max_lag: int = 5,
@@ -510,6 +516,7 @@ def check_residual_autocorrelation(
     return GuardrailResult(passed=True, details=details)
 
 
+@keyword_only_after(0)
 def run_all_guardrails(
     model_metric: float,
     baseline_metric: float,

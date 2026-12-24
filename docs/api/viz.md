@@ -141,10 +141,10 @@ from temporalcv.conformal import SplitConformalPredictor
 from temporalcv.viz import PredictionIntervalDisplay
 
 conformal = SplitConformalPredictor(alpha=0.10)
-conformal.calibrate(cal_preds, cal_actuals)
+conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
 intervals = conformal.predict_interval(test_preds)
 
-display = PredictionIntervalDisplay.from_conformal(intervals, test_actuals)
+display = PredictionIntervalDisplay.from_conformal(intervals, actuals=test_actuals)
 display.plot(show_coverage=True)
 display.plot_width()  # Show interval width variation
 ```

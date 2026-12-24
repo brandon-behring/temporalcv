@@ -48,11 +48,14 @@ class TestHitRateCountsOnlyMatchingSigns:
 
     def test_all_zero_predictor_scores_zero(self, actual: np.ndarray) -> None:
         """The audit's case: 1.000 in 2.4.1."""
-        assert compute_hit_rate(np.zeros(1000), actual) == 0.0
+        assert compute_hit_rate(predicted_changes=np.zeros(1000), actual_changes=actual) == 0.0
 
     def test_three_zero_predictions_by_hand(self) -> None:
         """None of 0, 0, 0 has the sign of 1, -1, 2: 0 of 3 (1.0 in 2.4.1)."""
-        assert compute_hit_rate([0.0, 0.0, 0.0], [1.0, -1.0, 2.0]) == 0.0
+        assert (
+            compute_hit_rate(predicted_changes=[0.0, 0.0, 0.0], actual_changes=[1.0, -1.0, 2.0])
+            == 0.0
+        )
 
     def test_zeros_do_not_raise_a_coin_flip(self, actual: np.ndarray) -> None:
         """A coin flip with 30% of its calls withheld: 0.632 in 2.4.1, 0.325 by the formula."""
@@ -61,7 +64,7 @@ class TestHitRateCountsOnlyMatchingSigns:
         coin = rng.choice([-1.0, 1.0], size=1000)
         coin[rng.random(1000) < 0.30] = 0.0
 
-        hit_rate = compute_hit_rate(coin, actual)
+        hit_rate = compute_hit_rate(predicted_changes=coin, actual_changes=actual)
 
         assert hit_rate == float(np.mean(np.sign(coin) == np.sign(actual)))
         assert hit_rate == pytest.approx(0.325, abs=5e-4)
@@ -71,7 +74,9 @@ class TestHitRateCountsOnlyMatchingSigns:
         predicted = [0.3, 0.0, 0.2, 0.0, -0.1]
         actual = [0.1, 0.4, 0.0, 0.0, 0.2]
 
-        assert compute_hit_rate(predicted, actual) == pytest.approx(0.4)
+        assert compute_hit_rate(
+            predicted_changes=predicted, actual_changes=actual
+        ) == pytest.approx(0.4)
 
 
 # =============================================================================
@@ -160,7 +165,7 @@ class TestPrAucWithTies:
         """The audit's case: 0.875 and 0.291667 in 2.4.1, 0.5 from scikit-learn."""
         probs = np.full(4, 0.5)
 
-        result = compute_pr_auc(probs, np.array(labels))
+        result = compute_pr_auc(pred_probs=probs, actual_binary=np.array(labels))
 
         assert average_precision_score(labels, probs) == pytest.approx(0.5)
         assert result.pr_auc == pytest.approx(0.5, abs=1e-12)
@@ -175,7 +180,9 @@ class TestPrAucWithTies:
         at precision 2/3. Average precision: 1/2 + 1/3 = 5/6. 2.5.0's trapezoid gave 19/24,
         and 2.4.1 gave 0.875 or 0.6667 depending on which row came first.
         """
-        result = compute_pr_auc(np.array([0.9, 0.5, 0.5, 0.1]), np.array(labels))
+        result = compute_pr_auc(
+            pred_probs=np.array([0.9, 0.5, 0.5, 0.1]), actual_binary=np.array(labels)
+        )
 
         assert result.pr_auc == pytest.approx(5 / 6, abs=1e-12)
 
@@ -189,7 +196,9 @@ class TestPrAucWithTies:
         points in the run carry half a false positive and one: (0.5, 1/1.5) and (1, 2/3).
         2.4.1 gave 0.875, 0.6667 or 0.4167 for the three orders.
         """
-        result = compute_pr_auc(np.array([0.8, 0.8, 0.8, 0.2]), np.array(labels))
+        result = compute_pr_auc(
+            pred_probs=np.array([0.8, 0.8, 0.8, 0.2]), actual_binary=np.array(labels)
+        )
 
         assert result.pr_auc == pytest.approx(2 / 3, abs=1e-12)
         assert result.precision_at_50_recall == pytest.approx(2 / 3, abs=1e-12)
@@ -207,7 +216,7 @@ class TestPrAucWithTies:
         results = []
         for _ in range(500):
             perm = rng.permutation(40)
-            results.append(compute_pr_auc(probs[perm], labels[perm]))
+            results.append(compute_pr_auc(pred_probs=probs[perm], actual_binary=labels[perm]))
 
         assert {r.pr_auc for r in results} == {results[0].pr_auc}
         assert {r.precision_at_50_recall for r in results} == {results[0].precision_at_50_recall}
@@ -222,8 +231,12 @@ class TestPrAucWithTies:
         (2.5.0's trapezoid from (0, 0.3): 0.88333).
         """
         labels = np.array([1, 1, 1] + [0] * 7)
-        untied = compute_pr_auc(np.array([0.9, 0.8, 0.7] + [0.1] * 7), labels)
-        tied = compute_pr_auc(np.array([0.9, 0.9, 0.9] + [0.1] * 7), labels)
+        untied = compute_pr_auc(
+            pred_probs=np.array([0.9, 0.8, 0.7] + [0.1] * 7), actual_binary=labels
+        )
+        tied = compute_pr_auc(
+            pred_probs=np.array([0.9, 0.9, 0.9] + [0.1] * 7), actual_binary=labels
+        )
 
         assert untied.pr_auc == pytest.approx(1.0, abs=1e-12)
         assert tied.pr_auc == untied.pr_auc
@@ -239,7 +252,7 @@ class TestPrAucWithTies:
             labels = (rng.random(n) < rng.uniform(0.1, 0.9)).astype(float)
             if labels.sum() in (0, n):
                 continue
-            assert compute_pr_auc(probs, labels).pr_auc == pytest.approx(
+            assert compute_pr_auc(pred_probs=probs, actual_binary=labels).pr_auc == pytest.approx(
                 average_precision_score(labels, probs), abs=1e-12
             )
             checked += 1
@@ -247,7 +260,7 @@ class TestPrAucWithTies:
 
     def test_labels_must_be_binary(self) -> None:
         with pytest.raises(ValueError, match="actual_binary must contain only 0 and 1"):
-            compute_pr_auc(np.array([0.2, 0.8, 0.5]), np.array([0, 2, 1]))
+            compute_pr_auc(pred_probs=np.array([0.2, 0.8, 0.5]), actual_binary=np.array([0, 2, 1]))
 
 
 # =============================================================================
@@ -334,8 +347,8 @@ class TestDirectionAccuracyRanksHigherIsBetter:
         out = compare_to_baseline(
             data,
             _Fixed("good", preds["good"]),
-            _Fixed("noisy", preds["noisy"]),
-            "direction_accuracy",
+            baseline_adapter=_Fixed("noisy", preds["noisy"]),
+            primary_metric="direction_accuracy",
         )
 
         assert out["model_direction_accuracy"] == pytest.approx(57 / 59)
@@ -350,10 +363,16 @@ class TestDirectionAccuracyRanksHigherIsBetter:
         data, preds = random_walk
 
         out = compare_to_baseline(
-            data, _Fixed("good", preds["good"]), _Fixed("bad", preds["bad"]), "direction_accuracy"
+            data,
+            _Fixed("good", preds["good"]),
+            baseline_adapter=_Fixed("bad", preds["bad"]),
+            primary_metric="direction_accuracy",
         )
         reverse = compare_to_baseline(
-            data, _Fixed("bad", preds["bad"]), _Fixed("good", preds["good"]), "direction_accuracy"
+            data,
+            _Fixed("bad", preds["bad"]),
+            baseline_adapter=_Fixed("good", preds["good"]),
+            primary_metric="direction_accuracy",
         )
 
         assert out["improvement_pct"] == float("inf")

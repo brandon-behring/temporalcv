@@ -135,6 +135,10 @@ testpaths = ["tests"]
 addopts = "-v --cov=temporalcv --cov-report=term-missing"
 filterwarnings = [
     "ignore::DeprecationWarning",
+    # A call or an import that temporalcv 3.0.0 refuses fails the run (ADR 0003, decisions 1
+    # and 2). A test of those warnings records them itself.
+    'error:Passing .+ by position is deprecated and will raise TypeError in temporalcv:FutureWarning',
+    'error:Importing \w+ from temporalcv is deprecated:FutureWarning',
 ]
 
 [tool.mypy]

@@ -61,7 +61,11 @@ print(predictive_signal_test(model, X, y, random_state=42).to_gate())
 print("\n--- Validation Gates ---")
 # actuals=y lets the gate estimate what a forecast from the series' own past achieves
 report = run_gates(
-    [gate_suspicious_improvement(model_mae, baseline_mae, threshold=0.20, actuals=y)]
+    [
+        gate_suspicious_improvement(
+            model_metric=model_mae, baseline_metric=baseline_mae, threshold=0.20, actuals=y
+        )
+    ]
 )
 print(report.summary())
 

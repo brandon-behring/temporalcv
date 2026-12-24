@@ -68,7 +68,12 @@ def pvalues() -> dict[int, np.ndarray]:
         for _ in range(N_SAMPLES):
             actual, unrestricted = one_sample(rng, h)
             result = cw_test(
-                actual - unrestricted, actual, unrestricted, zeros, h=h, alternative="less"
+                errors_unrestricted=actual - unrestricted,
+                errors_restricted=actual,
+                predictions_unrestricted=unrestricted,
+                predictions_restricted=zeros,
+                h=h,
+                alternative="less",
             )
             # A nan compares false with the level and would pass for a non-rejection.
             assert np.isfinite(result.statistic) and np.isfinite(result.pvalue)

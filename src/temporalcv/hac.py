@@ -101,9 +101,8 @@ from __future__ import annotations
 
 import math
 import numbers
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, Protocol
 
 import numpy as np
 from scipy import stats
@@ -111,6 +110,7 @@ from scipy.fft import dct
 from scipy.linalg import solve_triangular
 
 from temporalcv._integer import floor_cuberoot
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option, check_option_or
@@ -217,6 +217,7 @@ class HACResult:
         """Return a JSON-serializable mapping of this HAC result."""
         return result_to_dict(self)
 
+    @keyword_only_after(0)
     def fixed_b_critical_value(
         self, alpha: float = 0.05, alternative: Alternative = "two-sided"
     ) -> float:
@@ -263,7 +264,7 @@ class HACResult:
         Examples
         --------
         >>> rng = np.random.default_rng(0)
-        >>> result = newey_west_se(rng.standard_normal(200), bandwidth="llsw")
+        >>> result = newey_west_se(residuals=rng.standard_normal(200), bandwidth="llsw")
         >>> result.bandwidth, round(result.fixed_b_critical_value(), 4)
         (18, 2.221)
         """
@@ -841,6 +842,7 @@ def _llsw_cosines(n: int) -> int:
 # ---------------------------------------------------------------------------
 
 
+@keyword_only_after(0)
 def bartlett_kernel(lag: int, bandwidth: int) -> float:
     """
     Bartlett (triangular) kernel weight: ``1 - |lag|/(bandwidth+1)``.
@@ -858,6 +860,7 @@ def bartlett_kernel(lag: int, bandwidth: int) -> float:
     return 0.0
 
 
+@keyword_only_after(0)
 def parzen_kernel(lag: int, bandwidth: int) -> float:
     """
     Parzen kernel weight (flatter top than Bartlett; also PSD-guaranteeing).
@@ -872,6 +875,7 @@ def parzen_kernel(lag: int, bandwidth: int) -> float:
     return 0.0
 
 
+@keyword_only_after(0)
 def quadratic_spectral_kernel(lag: int, bandwidth: int) -> float:
     """
     Quadratic spectral (QS) kernel weight, ``QS(lag / (bandwidth + 1))``.
@@ -958,7 +962,10 @@ def _quadratic_spectral_sum(u: np.ndarray, bandwidth: int) -> np.ndarray:
 
     >>> import numpy as np
     >>> u = np.array([[1.0], [-2.0], [0.5]])
-    >>> w1, w2 = quadratic_spectral_kernel(1, 1), quadratic_spectral_kernel(2, 1)
+    >>> w1, w2 = (
+    ...     quadratic_spectral_kernel(lag=1, bandwidth=1),
+    ...     quadratic_spectral_kernel(lag=2, bandwidth=1),
+    ... )
     >>> direct = 5.25 + 2 * w1 * (-2.0 - 1.0) + 2 * w2 * 0.5
     >>> bool(np.isclose(_quadratic_spectral_sum(u, 1)[0, 0], direct, rtol=1e-14, atol=0))
     True
@@ -974,7 +981,13 @@ def _quadratic_spectral_sum(u: np.ndarray, bandwidth: int) -> np.ndarray:
     return np.asarray(0.5 * total + 0.5 * total.T)  # halves first: no overflow near the largest
 
 
-_KERNELS: dict[str, Callable[[int, int], float]] = {
+class _Kernel(Protocol):
+    """A kernel of the package, called by keyword as its signature becomes in 3.0.0."""
+
+    def __call__(self, *, lag: int, bandwidth: int) -> float: ...
+
+
+_KERNELS: dict[str, _Kernel] = {
     "bartlett": bartlett_kernel,
     "parzen": parzen_kernel,
     "quadratic_spectral": quadratic_spectral_kernel,
@@ -984,7 +997,7 @@ _KERNELS: dict[str, Callable[[int, int], float]] = {
 _BANDWIDTH_METHODS = ("auto", "newey_west", "andrews", "llsw")
 
 
-def _get_kernel(kernel: str) -> Callable[[int, int], float]:
+def _get_kernel(kernel: str) -> _Kernel:
     check_option("kernel", kernel, tuple(_KERNELS))
     return _KERNELS[kernel]
 
@@ -1301,7 +1314,7 @@ def long_run_covariance(
             if j >= n:
                 break
             gamma_j = (u[j:].T @ u[:-j]) / n
-            weight = kernel_func(j, bw)
+            weight = kernel_func(lag=j, bandwidth=bw)
             omega = omega + weight * (gamma_j + gamma_j.T)
     out = np.asarray((omega + omega.T) / 2.0, dtype=np.float64)
     if not np.all(np.isfinite(out)):
@@ -1333,7 +1346,7 @@ def _scalar_long_run_variance(residuals: np.ndarray, bandwidth: int, kernel: str
             if j >= n:
                 break
             gamma_j = float(np.sum(e[j:] * e[:-j]) / n)
-            omega += 2 * kernel_func(j, bandwidth) * gamma_j
+            omega += 2 * kernel_func(lag=j, bandwidth=bandwidth) * gamma_j
     if not np.isfinite(omega):
         raise ValueError(
             "long-run variance is non-finite — residual magnitudes likely overflowed float64"
@@ -1378,6 +1391,7 @@ def _prewhiten(residuals: np.ndarray) -> tuple[np.ndarray, float]:
 # ---------------------------------------------------------------------------
 
 
+@keyword_only_after(0)
 def newey_west_se(
     residuals: ArrayLike,
     X: ArrayLike | None = None,
@@ -1438,7 +1452,7 @@ def newey_west_se(
     --------
     >>> rng = np.random.default_rng(0)
     >>> e = rng.standard_normal(200)
-    >>> result = newey_west_se(e, bandwidth=4)
+    >>> result = newey_west_se(residuals=e, bandwidth=4)
     >>> bool(result.se > 0)
     True
     >>> round(result.variance * result.n_samples, 12) == round(
@@ -1452,7 +1466,9 @@ def newey_west_se(
         raise ValueError(f"Need at least 2 observations, got {n}")
 
     if X is not None:
-        return newey_west_covariance(e, X, bandwidth=bandwidth, kernel=kernel, prewhiten=prewhiten)
+        return newey_west_covariance(
+            residuals=e, X=X, bandwidth=bandwidth, kernel=kernel, prewhiten=prewhiten
+        )
 
     _get_kernel(kernel)  # an unknown kernel raises before any work
     _refuse_llsw_with_prewhitening(bandwidth, prewhiten)
@@ -1482,6 +1498,7 @@ def newey_west_se(
     )
 
 
+@keyword_only_after(0)
 def newey_west_covariance(
     residuals: ArrayLike,
     X: ArrayLike,
@@ -1583,7 +1600,7 @@ def newey_west_covariance(
         for j in range(1, bw + 1):
             if j >= n:
                 break
-            weight = kernel_func(j, bw)
+            weight = kernel_func(lag=j, bandwidth=bw)
             gamma_j = u[j:].T @ u[:-j]
             omega += weight * (gamma_j + gamma_j.T)
 
@@ -1728,6 +1745,7 @@ class EWCResult:
         """Return a JSON-serializable mapping of this EWC result."""
         return result_to_dict(self)
 
+    @keyword_only_after(0)
     def critical_value(self, alpha: float = 0.05, alternative: Alternative = "two-sided") -> float:
         """
         Critical value of the t-statistic: a quantile of Student's t with ``nu`` degrees of freedom.
@@ -1778,6 +1796,7 @@ class EWCResult:
             )
         return critical
 
+    @keyword_only_after(1)
     def p_value(self, statistic: float, alternative: Alternative = "two-sided") -> float:
         """
         P-value of a t-statistic built on this standard error, from Student's t with ``nu`` degrees of freedom.
@@ -1935,6 +1954,7 @@ def _cosine_projections(scores: np.ndarray, count: int) -> np.ndarray:
     return np.asarray(dct(scores, type=2, axis=0)[1 : count + 1] / math.sqrt(2 * n))
 
 
+@keyword_only_after(1)
 def ewc_se(
     residuals: ArrayLike,
     X: ArrayLike | None = None,

@@ -16,6 +16,7 @@ from typing import Any, ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option, fresh_copy
@@ -77,6 +78,7 @@ class GapSensitivityResult:
         return result_to_dict(self)
 
 
+@keyword_only_after(3)
 def gap_sensitivity_analysis(
     model: Any,  # sklearn-compatible with fit/predict
     X: ArrayLike,

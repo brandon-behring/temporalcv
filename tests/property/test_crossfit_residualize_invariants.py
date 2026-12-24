@@ -35,7 +35,9 @@ def test_shared_mask_covered_and_parity(params: tuple[int, int, int]) -> None:
     B = X[:, 1] + rng.standard_normal(n_samples) * 0.1
     cv = CrossFitCV(n_splits=n_splits)
 
-    a_res, b_res = cross_fit_residualize(LinearRegression(), LinearRegression(), X, A, B, cv)
+    a_res, b_res = cross_fit_residualize(
+        model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=A, B=B, cv=cv
+    )
 
     # 1. Identical NaN mask.
     assert np.array_equal(np.isnan(a_res), np.isnan(b_res))

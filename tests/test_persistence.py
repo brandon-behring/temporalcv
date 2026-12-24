@@ -117,7 +117,7 @@ class TestClassifyMoves:
         values = np.array([0.1, -0.1, 0.02, -0.02, 0.0])
         threshold = 0.05
 
-        moves = classify_moves(values, threshold)
+        moves = classify_moves(values, threshold=threshold)
 
         assert moves[0] == MoveDirection.UP  # 0.1 > 0.05
         assert moves[1] == MoveDirection.DOWN  # -0.1 < -0.05
@@ -130,7 +130,7 @@ class TestClassifyMoves:
         threshold = 0.05
         values = np.array([0.05, -0.05])
 
-        moves = classify_moves(values, threshold)
+        moves = classify_moves(values, threshold=threshold)
 
         assert moves[0] == MoveDirection.FLAT
         assert moves[1] == MoveDirection.FLAT
@@ -162,7 +162,9 @@ class TestMoveConditionalMetrics:
         predictions = np.array([0.08, 0.18, -0.12, -0.22, 0.0, 0.01])
         threshold = 0.05
 
-        mc = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
+        mc = compute_move_conditional_metrics(
+            predictions=predictions, actuals=actuals, threshold=threshold
+        )
 
         # UP: errors are 0.02, 0.02 -> MAE = 0.02
         assert mc.mae_up == pytest.approx(0.02, abs=0.001)
@@ -180,7 +182,9 @@ class TestMoveConditionalMetrics:
         predictions = np.array([0.05, -0.05, 0.0])  # Half the actual
         threshold = 0.05
 
-        mc = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
+        mc = compute_move_conditional_metrics(
+            predictions=predictions, actuals=actuals, threshold=threshold
+        )
 
         # Model MAE on moves: (|0.1-0.05| + |-0.1-(-0.05)|) / 2 = 0.05
         model_mae_moves = 0.05
@@ -197,7 +201,7 @@ class TestMoveConditionalMetrics:
         """Persistence baseline should get MC-SS = 0."""
         threshold = compute_move_threshold(sample_actuals)
         mc = compute_move_conditional_metrics(
-            persistence_predictions, sample_actuals, threshold=threshold
+            predictions=persistence_predictions, actuals=sample_actuals, threshold=threshold
         )
 
         # Persistence MAE = mean(|actuals|), model MAE = same
@@ -210,7 +214,7 @@ class TestMoveConditionalMetrics:
         """Perfect model should get MC-SS = 1."""
         threshold = compute_move_threshold(sample_actuals)
         mc = compute_move_conditional_metrics(
-            perfect_predictions, sample_actuals, threshold=threshold
+            predictions=perfect_predictions, actuals=sample_actuals, threshold=threshold
         )
 
         # Perfect predictions have MAE = 0, so skill = 1 - 0 = 1
@@ -221,7 +225,7 @@ class TestMoveConditionalMetrics:
         predictions = np.zeros_like(sample_actuals)
 
         with pytest.warns(FutureWarning, match="threshold will be required"):
-            mc = compute_move_conditional_metrics(predictions, sample_actuals)
+            mc = compute_move_conditional_metrics(predictions=predictions, actuals=sample_actuals)
 
         # Should have computed a threshold
         assert mc.move_threshold > 0
@@ -231,31 +235,37 @@ class TestMoveConditionalMetrics:
         # Reliable case
         actuals = np.concatenate([np.ones(15) * 0.1, np.ones(15) * -0.1])
         predictions = np.zeros(30)
-        mc = compute_move_conditional_metrics(predictions, actuals, threshold=0.05)
+        mc = compute_move_conditional_metrics(
+            predictions=predictions, actuals=actuals, threshold=0.05
+        )
         assert mc.is_reliable is True
 
         # Unreliable case (not enough DOWN)
         actuals_few_down = np.concatenate([np.ones(15) * 0.1, np.ones(5) * -0.1])
         predictions_few = np.zeros(20)
-        mc_few = compute_move_conditional_metrics(predictions_few, actuals_few_down, threshold=0.05)
+        mc_few = compute_move_conditional_metrics(
+            predictions=predictions_few, actuals=actuals_few_down, threshold=0.05
+        )
         assert mc_few.is_reliable is False
 
     def test_empty_arrays(self) -> None:
         """Should refuse empty arrays (a NaN result object in 2.4.1)."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_move_conditional_metrics(np.array([]), np.array([]))
+            compute_move_conditional_metrics(predictions=np.array([]), actuals=np.array([]))
 
     def test_length_mismatch_raises(self) -> None:
         """Should raise if arrays have different lengths."""
         with pytest.raises(ValueError, match="same length"):
-            compute_move_conditional_metrics(np.array([1, 2]), np.array([1]))
+            compute_move_conditional_metrics(predictions=np.array([1, 2]), actuals=np.array([1]))
 
     def test_to_dict(self, sample_actuals: np.ndarray) -> None:
         """Should convert to dictionary."""
         predictions = np.zeros_like(sample_actuals)
         threshold = compute_move_threshold(sample_actuals)
 
-        mc = compute_move_conditional_metrics(predictions, sample_actuals, threshold=threshold)
+        mc = compute_move_conditional_metrics(
+            predictions=predictions, actuals=sample_actuals, threshold=threshold
+        )
         d = mc.to_dict()
 
         assert "mae_up" in d
@@ -272,9 +282,9 @@ def _skill(result: object) -> float:
 
 _MC_SS_CALLS = {
     "compute_move_conditional_metrics": lambda p, a, **kw: compute_move_conditional_metrics(
-        p, a, **kw
+        predictions=p, actuals=a, **kw
     ),
-    "mc_skill_score": lambda p, a, **kw: mc_skill_score(a, p, **kw),
+    "mc_skill_score": lambda p, a, **kw: mc_skill_score(actuals=a, predictions=p, **kw),
 }
 
 
@@ -331,7 +341,9 @@ class TestThresholdFromTheScoredActuals:
         message = str(caught[0].message)
         assert "percentile 50 of their absolute values" in message
         assert "threshold=compute_move_threshold(train_actuals, percentile=50)" in message
-        expected = call(predictions, actuals, threshold=compute_move_threshold(actuals, 50))
+        expected = call(
+            predictions, actuals, threshold=compute_move_threshold(actuals, percentile=50)
+        )
         assert _skill(result) == _skill(expected)
 
     def test_a_percentile_passed_by_position_warns_as_well(
@@ -339,10 +351,14 @@ class TestThresholdFromTheScoredActuals:
     ) -> None:
         predictions, actuals = data
         with pytest.warns(FutureWarning, match="percentile 50.0 of their"):
-            result = compute_move_conditional_metrics(predictions, actuals, None, 50.0)
-        assert result.move_threshold == compute_move_threshold(actuals, 50.0)
+            result = compute_move_conditional_metrics(
+                predictions=predictions, actuals=actuals, threshold=None, threshold_percentile=50.0
+            )
+        assert result.move_threshold == compute_move_threshold(actuals, percentile=50.0)
         with pytest.warns(FutureWarning, match="has no effect when threshold is given"):
-            compute_move_conditional_metrics(predictions, actuals, 0.5, 70.0)
+            compute_move_conditional_metrics(
+                predictions=predictions, actuals=actuals, threshold=0.5, threshold_percentile=70.0
+            )
 
     @pytest.mark.parametrize("name", list(_MC_SS_CALLS))
     def test_a_percentile_beside_a_threshold_warns_that_it_has_no_effect(
@@ -390,7 +406,7 @@ class TestDirectionAccuracy:
         predictions = np.array([0.1, -0.1, 0.1, -0.1])
         actuals = np.array([0.2, -0.2, -0.2, 0.2])  # First 2 match, last 2 don't
 
-        acc = compute_direction_accuracy(predictions, actuals)
+        acc = compute_direction_accuracy(predictions=predictions, actuals=actuals)
 
         assert acc == pytest.approx(0.5)  # 2/4 correct
 
@@ -400,7 +416,9 @@ class TestDirectionAccuracy:
         actuals = np.array([0.01, 0.1, 0.1, -0.1])  # FLAT, UP, UP, DOWN
         threshold = 0.05
 
-        acc = compute_direction_accuracy(predictions, actuals, move_threshold=threshold)
+        acc = compute_direction_accuracy(
+            predictions=predictions, actuals=actuals, move_threshold=threshold
+        )
 
         # FLAT==FLAT (correct), FLAT!=UP (wrong), UP==UP (correct), DOWN==DOWN (correct)
         assert acc == pytest.approx(0.75)  # 3/4 correct
@@ -419,7 +437,9 @@ class TestDirectionAccuracy:
         )
         threshold = 0.05
 
-        acc = compute_direction_accuracy(predictions, actuals, move_threshold=threshold)
+        acc = compute_direction_accuracy(
+            predictions=predictions, actuals=actuals, move_threshold=threshold
+        )
 
         # Persistence should get ~70% (correct on FLAT, wrong on UP/DOWN)
         assert acc == pytest.approx(0.70, abs=0.05)
@@ -429,7 +449,7 @@ class TestDirectionAccuracy:
         predictions = np.zeros(100)
         actuals = np.random.randn(100)  # Non-zero actuals
 
-        acc = compute_direction_accuracy(predictions, actuals)
+        acc = compute_direction_accuracy(predictions=predictions, actuals=actuals)
 
         # Sign(0) = 0, sign of non-zero != 0
         # But we exclude zeros from actuals, so all predictions of 0
@@ -442,7 +462,7 @@ class TestDirectionAccuracy:
         predictions = np.array([0.1, 0.1, 0.1])
         actuals = np.array([0.1, 0.0, -0.1])  # Middle is zero
 
-        acc = compute_direction_accuracy(predictions, actuals)
+        acc = compute_direction_accuracy(predictions=predictions, actuals=actuals)
 
         # Only compare index 0 (match) and 2 (no match)
         assert acc == pytest.approx(0.5)  # 1/2
@@ -450,12 +470,12 @@ class TestDirectionAccuracy:
     def test_empty_arrays(self) -> None:
         """Should refuse empty arrays (0.0 in 2.4.1, which reads as "always wrong")."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_direction_accuracy(np.array([]), np.array([]))
+            compute_direction_accuracy(predictions=np.array([]), actuals=np.array([]))
 
     def test_length_mismatch_raises(self) -> None:
         """Should raise if arrays differ in length."""
         with pytest.raises(ValueError, match="same length"):
-            compute_direction_accuracy(np.array([1, 2]), np.array([1]))
+            compute_direction_accuracy(predictions=np.array([1, 2]), actuals=np.array([1]))
 
 
 # =============================================================================
@@ -472,7 +492,9 @@ class TestMoveOnlyMAE:
         predictions = np.array([0.08, -0.12, 0.01])
         threshold = 0.05
 
-        mae, n = compute_move_only_mae(predictions, actuals, threshold)
+        mae, n = compute_move_only_mae(
+            predictions=predictions, actuals=actuals, threshold=threshold
+        )
 
         # Only UP and DOWN: errors are 0.02, 0.02
         assert mae == pytest.approx(0.02, abs=0.001)
@@ -484,7 +506,9 @@ class TestMoveOnlyMAE:
         predictions = np.zeros(3)
         threshold = 0.05
 
-        mae, n = compute_move_only_mae(predictions, actuals, threshold)
+        mae, n = compute_move_only_mae(
+            predictions=predictions, actuals=actuals, threshold=threshold
+        )
 
         assert np.isnan(mae)
         assert n == 0
@@ -492,7 +516,7 @@ class TestMoveOnlyMAE:
     def test_negative_threshold_raises(self) -> None:
         """Should raise for negative threshold."""
         with pytest.raises(ValueError, match="non-negative"):
-            compute_move_only_mae(np.array([1]), np.array([1]), threshold=-0.05)
+            compute_move_only_mae(predictions=np.array([1]), actuals=np.array([1]), threshold=-0.05)
 
 
 # =============================================================================
@@ -587,7 +611,9 @@ class TestPersistenceIntegration:
         test_predictions = test_actuals * 0.3  # Captures some signal
 
         # Compute metrics
-        mc = compute_move_conditional_metrics(test_predictions, test_actuals, threshold=threshold)
+        mc = compute_move_conditional_metrics(
+            predictions=test_predictions, actuals=test_actuals, threshold=threshold
+        )
 
         # Verify reasonable results
         assert -1 < mc.skill_score < 1  # Bounded
@@ -609,7 +635,9 @@ class TestPersistenceIntegration:
         ]
 
         for name, predictions in scenarios:
-            mc = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
+            mc = compute_move_conditional_metrics(
+                predictions=predictions, actuals=actuals, threshold=threshold
+            )
             # Skill should be bounded (can be negative for bad models)
             assert mc.skill_score <= 1.0, f"{name} exceeded upper bound"
             # Very bad models can go negative but not infinitely
@@ -636,14 +664,16 @@ def _with_threshold(name: str, threshold: Any, zeros: bool = False) -> object:
         actuals[1::10] = -0.0
         predictions[::7] = 0.0
     calls = {
-        "classify_moves": lambda: classify_moves(actuals, threshold),
+        "classify_moves": lambda: classify_moves(actuals, threshold=threshold),
         "compute_move_conditional_metrics": lambda: compute_move_conditional_metrics(
-            predictions, actuals, threshold=threshold
+            predictions=predictions, actuals=actuals, threshold=threshold
         ),
         "compute_direction_accuracy": lambda: compute_direction_accuracy(
-            predictions, actuals, move_threshold=threshold
+            predictions=predictions, actuals=actuals, move_threshold=threshold
         ),
-        "compute_move_only_mae": lambda: compute_move_only_mae(predictions, actuals, threshold),
+        "compute_move_only_mae": lambda: compute_move_only_mae(
+            predictions=predictions, actuals=actuals, threshold=threshold
+        ),
         "compute_persistence_mae": lambda: compute_persistence_mae(actuals, threshold=threshold),
     }
     return calls[name]()
@@ -783,7 +813,7 @@ class TestThresholdIsChecked:
         expected = [MoveDirection.FLAT, MoveDirection.FLAT, MoveDirection.UP, MoveDirection.DOWN]
 
         for threshold in (0.0, -0.0, 0, Fraction(0)):
-            assert classify_moves(values, threshold).tolist() == expected
+            assert classify_moves(values, threshold=threshold).tolist() == expected
 
     @pytest.mark.parametrize("name", FUNCTIONS)
     @pytest.mark.parametrize(

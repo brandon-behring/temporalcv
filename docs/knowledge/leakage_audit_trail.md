@@ -44,7 +44,7 @@ train_idx = range(0, split_point - gap)
 test_idx = range(split_point, n)
 ```
 
-**Prevention**: `gate_temporal_boundary(train_end_idx, test_start_idx, horizon=h)` checks `test_start_idx - train_end_idx - 1 >= horizon`.
+**Prevention**: `gate_temporal_boundary(train_end_idx=train_end, test_start_idx=test_start, horizon=h)` checks `test_start_idx - train_end_idx - 1 >= horizon`.
 
 ---
 
@@ -249,8 +249,8 @@ print(predictive_signal_test(model, X, y).to_gate())
 # 2. Is something wrong? Both errors come from the same walk-forward test rows
 report = run_gates([
     gate_synthetic_ar1(model),
-    gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),
-    *(gate_temporal_boundary(train[-1], test[0], horizon=h) for train, test in cv.split(X)),
+    gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y),
+    *(gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=h) for train, test in cv.split(X)),
 ])
 if report.status != "PASS":
     print(report.summary())

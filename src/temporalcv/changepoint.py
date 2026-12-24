@@ -39,6 +39,7 @@ from typing import Any, ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option, check_option_or
@@ -118,6 +119,7 @@ class ChangepointResult:
         return result_to_dict(self)
 
 
+@keyword_only_after(1)
 def detect_changepoints_variance(
     series: ArrayLike,
     penalty: float = 3.0,
@@ -268,6 +270,7 @@ def _noise_scale(arr: np.ndarray) -> float:
     return scale / float(np.sqrt(2.0))
 
 
+@keyword_only_after(1)
 def detect_changepoints_pelt(
     series: ArrayLike,
     penalty: Literal["bic", "aic"] | float = "bic",
@@ -451,6 +454,7 @@ def detect_changepoints_pelt(
     )
 
 
+@keyword_only_after(1)
 def detect_changepoints(
     series: ArrayLike,
     method: Literal["variance", "pelt", "auto"] = "auto",
@@ -557,6 +561,7 @@ def _check_train_size(train_size: object, n: int, indices: list[int]) -> int:
     return int(train_size)
 
 
+@keyword_only_after(1)
 def classify_regimes_from_changepoints(
     series: ArrayLike,
     changepoints: list[Changepoint] | ChangepointResult,
@@ -610,7 +615,7 @@ def classify_regimes_from_changepoints(
     >>> series = np.concatenate([np.ones(30) * 1, np.ones(30) * 5])
     >>> series = series + rng.normal(0, 0.1, 60)
     >>> result = detect_changepoints_variance(series, penalty=2.0)
-    >>> regimes = classify_regimes_from_changepoints(series, result, method='level')
+    >>> regimes = classify_regimes_from_changepoints(series, changepoints=result, method='level')
     >>> regimes[0]  # First segment is the low-level regime
     'LOW'
 
@@ -620,8 +625,12 @@ def classify_regimes_from_changepoints(
     >>> later = series.copy()
     >>> later[45:] = 100.0
     >>> found = detect_changepoints_variance(series[:45], penalty=2.0)
-    >>> a = classify_regimes_from_changepoints(series, found, method='level', train_size=45)
-    >>> b = classify_regimes_from_changepoints(later, found, method='level', train_size=45)
+    >>> a = classify_regimes_from_changepoints(
+    ...     series, changepoints=found, method="level", train_size=45
+    ... )
+    >>> b = classify_regimes_from_changepoints(
+    ...     later, changepoints=found, method="level", train_size=45
+    ... )
     >>> bool((a == b).all()), str(a[-1])
     (True, 'HIGH')
     """
@@ -637,7 +646,9 @@ def classify_regimes_from_changepoints(
 
     if train_size is not None:
         known = _check_train_size(train_size, n, [cp.index for cp in cp_list])
-        labels = classify_regimes_from_changepoints(arr[:known], cp_list, method, thresholds)
+        labels = classify_regimes_from_changepoints(
+            arr[:known], changepoints=cp_list, method=method, thresholds=thresholds
+        )
         return np.concatenate([labels, np.full(n - known, labels[-1], dtype=object)])
 
     # Get segment boundaries
@@ -691,6 +702,7 @@ def classify_regimes_from_changepoints(
     return result
 
 
+@keyword_only_after(1)
 def create_regime_indicators(
     series: ArrayLike,
     changepoints: list[Changepoint] | ChangepointResult,
@@ -734,7 +746,7 @@ def create_regime_indicators(
     >>> import numpy as np
     >>> series = np.concatenate([np.ones(30), np.ones(30) * 5])
     >>> result = detect_changepoints_variance(series)
-    >>> indicators = create_regime_indicators(series, result)
+    >>> indicators = create_regime_indicators(series, changepoints=result)
     >>> 'is_regime_change' in indicators
     True
     >>> 'regime_labels' in indicators
@@ -745,7 +757,7 @@ def create_regime_indicators(
     >>> rng = np.random.default_rng(42)
     >>> noisy = series + rng.normal(0, 0.1, 60)
     >>> found = detect_changepoints_variance(noisy[:45])
-    >>> features = create_regime_indicators(noisy, found, train_size=45)
+    >>> features = create_regime_indicators(noisy, changepoints=found, train_size=45)
     >>> [cp.index for cp in found.changepoints], int(features["periods_since_change"][59])
     ([30], 29)
 
@@ -793,7 +805,9 @@ def create_regime_indicators(
     is_recent = after_a_change & (periods_since <= recent_window) & (periods_since > 0)
 
     # Regime labels: from the training rows alone where train_size is given
-    regime_labels = classify_regimes_from_changepoints(arr, cp_list, train_size=train_size)
+    regime_labels = classify_regimes_from_changepoints(
+        arr, changepoints=cp_list, train_size=train_size
+    )
 
     # One-hot encoding
     regime_low = (regime_labels == "LOW").astype(int)
@@ -810,6 +824,7 @@ def create_regime_indicators(
     }
 
 
+@keyword_only_after(0)
 def get_segment_boundaries(
     n: int,
     changepoints: list[Changepoint] | ChangepointResult,
@@ -831,7 +846,7 @@ def get_segment_boundaries(
     Examples
     --------
     >>> cps = [Changepoint(index=30, cost_reduction=1.0)]
-    >>> get_segment_boundaries(60, cps)
+    >>> get_segment_boundaries(n=60, changepoints=cps)
     [(0, 30), (30, 60)]
     """
     if isinstance(changepoints, ChangepointResult):

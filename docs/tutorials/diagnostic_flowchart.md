@@ -49,7 +49,7 @@ zeros makes almost any model look suspicious.
 ```python
 from temporalcv.gates import gate_suspicious_improvement
 
-result = gate_suspicious_improvement(model_mae, persistence_mae, actuals=y)
+result = gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y)
 
 if result.status == "HALT":
     print("More than 20% better than persistence: go to A1a")
@@ -341,18 +341,18 @@ def full_validation_check(model, X, y, horizon=1):
         predicted = clone(model).fit(X[train], y[train]).predict(X[test])
         model_errors.extend(y[test] - predicted)
         naive_errors.extend(y[test] - y[test - horizon])
-        boundaries.append(gate_temporal_boundary(train[-1], test[0], horizon=horizon))
+        boundaries.append(gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=horizon))
     model_errors, naive_errors = np.array(model_errors), np.array(naive_errors)
 
     # 3. Stop on the gates whose HALT means that something is wrong
     improvement = gate_suspicious_improvement(
-        np.mean(np.abs(model_errors)), np.mean(np.abs(naive_errors)), actuals=y, horizon=horizon
+        model_metric=np.mean(np.abs(model_errors)), baseline_metric=np.mean(np.abs(naive_errors)), actuals=y, horizon=horizon
     )
     report = run_gates([improvement, *boundaries])
     print(report.summary())
 
     # 4. Is the model better than persistence?
-    print(dm_test(model_errors, naive_errors, h=horizon, loss="absolute"))
+    print(dm_test(errors_1=model_errors, errors_2=naive_errors, h=horizon, loss="absolute"))
     return report
 
 

@@ -66,6 +66,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from temporalcv._integer import floor_cuberoot
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._validation import InvalidOptionError, check_option_or
@@ -381,6 +382,7 @@ def _create_block_indices(
     return np.array(indices[:n], dtype=np.intp)
 
 
+@keyword_only_after(2)
 def moving_block_bootstrap(
     data: NDArray[np.floating],
     statistic_fn: Callable[[NDArray[np.floating]], float],
@@ -639,6 +641,7 @@ def moving_block_bootstrap(
 # =============================================================================
 
 
+@keyword_only_after(1)
 def bootstrap_ci_mean(
     data: NDArray[np.floating],
     n_bootstrap: int = 100,
@@ -679,6 +682,7 @@ def bootstrap_ci_mean(
     )
 
 
+@keyword_only_after(1)
 def bootstrap_ci_mae(
     errors: NDArray[np.floating],
     n_bootstrap: int = 100,

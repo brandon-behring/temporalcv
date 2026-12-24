@@ -244,7 +244,7 @@ persistence_mae = float(np.mean([np.abs(y[s : s + 50] - y[s - 1 : s + 49]).mean(
 
 for name, X in (("clean", lags), ("leaking", np.column_stack([lags, centred_mean]))):
     signal = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
-    improvement = gate_suspicious_improvement(walk_forward_mae(X), persistence_mae, actuals=y)
+    improvement = gate_suspicious_improvement(model_metric=walk_forward_mae(X), baseline_metric=persistence_mae, actuals=y)
     report = run_gates([signal.to_gate(), improvement])
     print(f"{name:8s} has_signal={signal.has_signal}  p={signal.pvalue:.2f}  report={report.status}")
 ```
@@ -425,9 +425,9 @@ persistence_mae = float(np.mean(np.abs(y[1:] - y[:-1])))
 
 with warnings.catch_warnings():                     # the call of 2.5.0 warns from 2.6.0
     warnings.simplefilter("ignore", FutureWarning)
-    print(gate_suspicious_improvement(model_mae, persistence_mae).message)
+    print(gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae).message)
 # Model 29.8% better than baseline (max: 20%)
-print(gate_suspicious_improvement(model_mae, persistence_mae, actuals=y).message)
+print(gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y).message)
 # Improvement 29.8% is reasonable (a forecast from the series' own past is expected to be
 # 29.9% better than persistence)
 ```
@@ -565,7 +565,7 @@ y_train, y_test = y[:300], y[300:]
 
 predictions = 0.7 * y[299:399]                 # the best one-step forecast
 model_mae = float(np.mean(np.abs(y_test - predictions)))
-result = gate_theoretical_bounds(model_mae, y_train, n_test=len(y_test))
+result = gate_theoretical_bounds(model_mae=model_mae, y_train=y_train, n_test=len(y_test))
 print(result.status.name)                      # PASS
 ```
 
@@ -752,8 +752,8 @@ from temporalcv.gates import (
 
 # Gates whose HALT means that something is wrong
 results = [
-    gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),
-    gate_temporal_boundary(train[-1], test[0], horizon=1),
+    gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y),
+    gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=1),
 ]
 
 report = run_gates(results)
@@ -819,7 +819,7 @@ for t in range(1, 601):
     y[t] = 0.5 * y[t - 1] + rng.normal()
 actuals, predictions = y[1:], 0.5 * y[:-1]  # the conditional mean: the best forecast there is
 
-report = run_gates_stratified([], actuals, predictions, regimes="auto")
+report = run_gates_stratified(overall_gates=[], actuals=actuals, predictions=predictions, regimes="auto")
 print(report.status)  # PASS
 for regime, regime_report in report.by_regime.items():
     gate = regime_report.gates[0]

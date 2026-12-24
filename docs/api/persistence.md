@@ -349,8 +349,8 @@ threshold = compute_move_threshold(changes[train])  # from the training half
 print(f"persistence: MAE {np.mean(np.abs(changes[test])):.3f}")
 for scale in (1.0, 1.5, 2.0, 3.0):
     forecast = scale * 0.5 * signal[test]
-    mae = compute_mae(forecast, changes[test])
-    mc_ss = mc_skill_score(changes[test], forecast, threshold=threshold)
+    mae = compute_mae(predictions=forecast, actuals=changes[test])
+    mc_ss = mc_skill_score(actuals=changes[test], predictions=forecast, threshold=threshold)
     print(f"scale {scale}: MAE {mae:.3f}, MC-SS {mc_ss:.3f}")
 ```
 

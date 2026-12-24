@@ -38,7 +38,9 @@ Example
 >>> threshold = compute_move_threshold(train_actuals, percentile=70.0)
 >>>
 >>> # Evaluate on test data
->>> mc = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
+>>> mc = compute_move_conditional_metrics(
+...     predictions=predictions, actuals=actuals, threshold=threshold
+... )
 >>> bool(mc.skill_score > 0)  # model beats persistence on moves
 True
 >>> mc.is_reliable
@@ -66,6 +68,7 @@ from typing import ClassVar, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import DEPRECATED, as_vector, check_option, checked_threshold
@@ -171,6 +174,7 @@ class MoveConditionalResult:
         }
 
 
+@keyword_only_after(1)
 def compute_move_threshold(
     actuals: ArrayLike,
     percentile: float = 70.0,
@@ -247,6 +251,7 @@ def compute_move_threshold(
     return float(np.percentile(np.abs(actuals), percentile))
 
 
+@keyword_only_after(1)
 def classify_moves(
     values: ArrayLike,
     threshold: float,
@@ -389,7 +394,7 @@ def _threshold_of_call(
             )
         return checked_threshold(threshold, "threshold")
     percentile = threshold_percentile if given_percentile else 70.0
-    value = compute_move_threshold(actuals, percentile)
+    value = compute_move_threshold(actuals, percentile=percentile)
     how = f"compute_move_threshold(train_actuals, percentile={percentile!r})"
     if not given_percentile:
         how = "compute_move_threshold(train_actuals)"
@@ -405,6 +410,7 @@ def _threshold_of_call(
     return value
 
 
+@keyword_only_after(0)
 def compute_move_conditional_metrics(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -507,7 +513,9 @@ def compute_move_conditional_metrics(
     >>>
     >>> # Compute threshold from training, then evaluate on test
     >>> threshold = compute_move_threshold(train_actuals)
-    >>> mc = compute_move_conditional_metrics(preds, actuals, threshold=threshold)
+    >>> mc = compute_move_conditional_metrics(
+    ...     predictions=preds, actuals=actuals, threshold=threshold
+    ... )
     >>> bool(mc.skill_score > 0)
     True
     >>> mc.n_moves == mc.n_up + mc.n_down
@@ -535,7 +543,7 @@ def compute_move_conditional_metrics(
     )
 
     # Classify moves based on ACTUALS
-    classifications = classify_moves(actuals, threshold)
+    classifications = classify_moves(actuals, threshold=threshold)
 
     # Create masks
     up_mask = np.array([c == MoveDirection.UP for c in classifications])
@@ -631,6 +639,7 @@ def compute_move_conditional_metrics(
     )
 
 
+@keyword_only_after(0)
 def compute_direction_accuracy(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -690,13 +699,15 @@ def compute_direction_accuracy(
     >>> preds = actuals * 0.5 + rng.standard_normal(100) * 0.01
     >>>
     >>> # 2-class (sign-based)
-    >>> acc = compute_direction_accuracy(preds, actuals)
+    >>> acc = compute_direction_accuracy(predictions=preds, actuals=actuals)
     >>> bool(0.0 <= acc <= 1.0)
     True
     >>>
     >>> # 3-class (with threshold)
     >>> threshold = compute_move_threshold(train_actuals)
-    >>> acc3 = compute_direction_accuracy(preds, actuals, move_threshold=threshold)
+    >>> acc3 = compute_direction_accuracy(
+    ...     predictions=preds, actuals=actuals, move_threshold=threshold
+    ... )
     >>> bool(0.0 <= acc3 <= 1.0)
     True
 
@@ -717,8 +728,8 @@ def compute_direction_accuracy(
     if move_threshold is not None:
         # 3-class comparison
         move_threshold = checked_threshold(move_threshold, "move_threshold")
-        pred_dirs = classify_moves(predictions, move_threshold)
-        actual_dirs = classify_moves(actuals, move_threshold)
+        pred_dirs = classify_moves(predictions, threshold=move_threshold)
+        actual_dirs = classify_moves(actuals, threshold=move_threshold)
 
         correct = np.array([p == a for p, a in zip(pred_dirs, actual_dirs)])
         return float(np.mean(correct))
@@ -737,6 +748,7 @@ def compute_direction_accuracy(
     return float(np.mean(pred_signs == actual_signs))
 
 
+@keyword_only_after(0)
 def compute_move_only_mae(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -780,7 +792,7 @@ def compute_move_only_mae(
     >>> rng = np.random.default_rng(0)
     >>> actuals = rng.standard_normal(100) * 0.1
     >>> preds = actuals * 0.5 + rng.standard_normal(100) * 0.02
-    >>> mae, n = compute_move_only_mae(preds, actuals, threshold=0.05)
+    >>> mae, n = compute_move_only_mae(predictions=preds, actuals=actuals, threshold=0.05)
     >>> n
     64
     >>> bool(mae > 0)
@@ -807,6 +819,7 @@ def compute_move_only_mae(
     return mae, n_moves
 
 
+@keyword_only_after(1)
 def compute_persistence_mae(
     actuals: ArrayLike,
     threshold: float | None = None,

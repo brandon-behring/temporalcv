@@ -52,7 +52,12 @@ def rejection_rate(scales: np.ndarray, n: int, data_sets: int, first_seed: int) 
     rejections = 0
     for i in range(data_sets):
         benchmark, models = correlated_ar1_errors(scales, n, first_seed + i)
-        result = spa_test(benchmark, models, n_bootstrap=199, random_state=first_seed + i)
+        result = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            n_bootstrap=199,
+            random_state=first_seed + i,
+        )
         rejections += result.pvalue <= 0.05
     return rejections / data_sets
 

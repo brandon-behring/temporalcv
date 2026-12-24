@@ -264,7 +264,7 @@ high_vol = df['volatility'] > df['volatility'].expanding().quantile(0.8).shift(1
 
 ```python
 # WRONG - DM test for AR(1) vs AR(1)+X
-dm_result = dm_test(errors_ar1, errors_ar1_x)  # Biased!
+dm_result = dm_test(errors_1=errors_ar1, errors_2=errors_ar1_x)  # Biased!
 
 # CORRECT - Clark-West test for nested models: errors and predictions of both
 cw_result = cw_test(

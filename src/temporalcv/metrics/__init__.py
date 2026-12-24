@@ -23,17 +23,17 @@ Example
 >>> train_values = np.array([97.0, 98.0, 99.0, 100.0])
 >>>
 >>> # Basic metrics
->>> rmse = compute_rmse(predictions, actuals)
->>> mape = compute_mape(predictions, actuals)
+>>> rmse = compute_rmse(predictions=predictions, actuals=actuals)
+>>> mape = compute_mape(predictions=predictions, actuals=actuals)
 >>>
 >>> # Scale-invariant (compare across series)
 >>> naive_mae = compute_naive_error(train_values)
->>> mase = compute_mase(predictions, actuals, naive_mae)
+>>> mase = compute_mase(predictions=predictions, actuals=actuals, naive_mae=naive_mae)
 >>>
 >>> # Direction prediction
 >>> pred_probs = np.array([0.8, 0.2, 0.6, 0.9])
 >>> actual_directions = np.array([1, 0, 1, 1])
->>> result = compute_direction_brier(pred_probs, actual_directions)
+>>> result = compute_direction_brier(pred_probs=pred_probs, actual_directions=actual_directions)
 >>> print(f"Brier: {result.brier_score:.4f}")
 Brier: 0.0625
 
@@ -48,6 +48,7 @@ from __future__ import annotations
 
 from numpy.typing import ArrayLike
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import DEPRECATED
 from temporalcv.metrics.asymmetric import (
     compute_asymmetric_mape,
@@ -113,6 +114,7 @@ from temporalcv.metrics.volatility_weighted import (
 mase = compute_mase
 
 
+@keyword_only_after(0)
 def mc_skill_score(
     actuals: ArrayLike,
     predictions: ArrayLike,
@@ -165,7 +167,8 @@ def mc_skill_score(
     >>> actual = np.array([1.0, -1.0, 2.0, -2.0, 1.5, -1.5, 1.0, -1.0])
     >>> predicted = np.array([0.9, -0.8, 1.8, -1.9, 1.4, -1.3, 0.9, -0.9])
     >>> threshold = 1.5  # from the training changes: compute_move_threshold(train)
-    >>> print(f"MC-SS: {mc_skill_score(actual, predicted, threshold=threshold):.3f}")
+    >>> score = mc_skill_score(actuals=actual, predictions=predicted, threshold=threshold)
+    >>> print(f"MC-SS: {score:.3f}")
     MC-SS: 0.925
     """
     import numpy as np

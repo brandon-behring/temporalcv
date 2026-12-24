@@ -68,7 +68,9 @@ class TestStratifiedGatesDoNotHaltTheOracle:
         halted = 0
         for seed in range(50):
             x = _ar1_as_the_audit_draws_it(seed, n=600)
-            report = run_gates_stratified([], x[1:], 0.5 * x[:-1], regimes="auto")
+            report = run_gates_stratified(
+                overall_gates=[], actuals=x[1:], predictions=0.5 * x[:-1], regimes="auto"
+            )
             halted += report.status == "HALT"
 
         assert halted < 0.05 * 50  # the acceptance line; 32 on 2.4.1
@@ -79,7 +81,9 @@ class TestStratifiedGatesDoNotHaltTheOracle:
             x = _ar1_as_the_audit_draws_it(seed, n=600)
             actual = x[1:]
             leaky = 0.5 * (0.5 * x[:-1]) + 0.5 * actual
-            report = run_gates_stratified([], actual, leaky, regimes="auto")
+            report = run_gates_stratified(
+                overall_gates=[], actuals=actual, predictions=leaky, regimes="auto"
+            )
             assert report.status == "HALT", f"seed {seed}"
 
     def test_the_persistence_error_of_a_regime_is_computed_on_its_own_rows(self) -> None:
@@ -101,7 +105,13 @@ class TestStratifiedGatesDoNotHaltTheOracle:
             model_error[labels[t]].append(abs(actuals[t] - predictions[t]))
             persistence_error[labels[t]].append(abs(actuals[t] - actuals[t - 1]))
 
-        report = run_gates_stratified([], actuals, predictions, regimes=labels, min_n_per_regime=5)
+        report = run_gates_stratified(
+            overall_gates=[],
+            actuals=actuals,
+            predictions=predictions,
+            regimes=labels,
+            min_n_per_regime=5,
+        )
 
         assert set(report.by_regime) == {"A", "B"}
         for regime in ("A", "B"):
@@ -122,8 +132,12 @@ class TestStratifiedGatesDoNotHaltTheOracle:
         same_row = classify_volatility_regime(actual, window=13, basis="changes")
         row_before = np.concatenate((["MED"], same_row[:-1]))
 
-        auto = run_gates_stratified([], actual, predicted, regimes="auto")
-        explicit = run_gates_stratified([], actual, predicted, regimes=row_before)
+        auto = run_gates_stratified(
+            overall_gates=[], actuals=actual, predictions=predicted, regimes="auto"
+        )
+        explicit = run_gates_stratified(
+            overall_gates=[], actuals=actual, predictions=predicted, regimes=row_before
+        )
 
         assert auto.regime_counts == explicit.regime_counts
         for regime, regime_report in explicit.by_regime.items():
@@ -132,7 +146,9 @@ class TestStratifiedGatesDoNotHaltTheOracle:
     def test_only_the_improvement_gate_runs_per_regime(self) -> None:
         """``gate_theoretical_bounds`` fitted an AR(1) to the scattered rows of a regime."""
         x = _ar1_as_the_audit_draws_it(0, n=600)
-        report = run_gates_stratified([], x[1:], 0.5 * x[:-1], regimes="auto")
+        report = run_gates_stratified(
+            overall_gates=[], actuals=x[1:], predictions=0.5 * x[:-1], regimes="auto"
+        )
 
         names = {gate.name for regime in report.by_regime.values() for gate in regime.gates}
         assert names == {"suspicious_improvement"}
@@ -149,7 +165,9 @@ class TestStratifiedGatesDoNotHaltTheOracle:
         """Through 2.4.1 a string other than "auto" became a 0-d array of one label."""
         x = _ar1_as_the_audit_draws_it(0, n=100)
         with pytest.raises(ValueError, match=message):
-            run_gates_stratified([], x[1:], 0.5 * x[:-1], regimes=regimes)
+            run_gates_stratified(
+                overall_gates=[], actuals=x[1:], predictions=0.5 * x[:-1], regimes=regimes
+            )
 
 
 # ---------------------------------------------------------------------------------------
@@ -261,7 +279,7 @@ class TestBlockInfluenceCoversTheLastRows:
         errors1, errors2 = self._errors()
         errors1[spike_row] += 30.0
 
-        result = compute_dm_influence(errors1, errors2, h=4)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=4)
 
         flagged = [result.block_indices[i] for i in np.flatnonzero(result.block_high_mask)]
         assert flagged == [its_block]
@@ -279,7 +297,7 @@ class TestBlockInfluenceCoversTheLastRows:
         self, n: int, h: int, expected: list[tuple[int, int]]
     ) -> None:
         rng = np.random.default_rng(1)
-        result = compute_dm_influence(rng.normal(size=n), rng.normal(size=n), h=h)
+        result = compute_dm_influence(errors1=rng.normal(size=n), errors2=rng.normal(size=n), h=h)
 
         assert result.block_indices == expected
         assert len(result.block_influence) == len(expected)
@@ -295,7 +313,7 @@ class TestBlockInfluenceCoversTheLastRows:
         block) * sqrt(11).
         """
         errors1 = np.array([0.0] * 10 + [100.0])
-        result = compute_dm_influence(errors1, np.zeros(11), h=3)
+        result = compute_dm_influence(errors1=errors1, errors2=np.zeros(11), h=3)
 
         full_mean = 10_000 / 11
         a_full_block = (full_mean - 10_000 / 8) * np.sqrt(11)
@@ -313,7 +331,7 @@ class TestBlockInfluenceCoversTheLastRows:
 class TestRegimeIndicators:
     def test_no_changepoint_flags_no_row(self) -> None:
         """Codex's case. On 2.4.1 rows 1 and 2 were flagged: distance from the start."""
-        indicators = create_regime_indicators(np.arange(10.0), [], recent_window=2)
+        indicators = create_regime_indicators(np.arange(10.0), changepoints=[], recent_window=2)
 
         assert indicators["is_regime_change"].tolist() == [0] * 10
 
@@ -323,13 +341,15 @@ class TestRegimeIndicators:
         found = detect_changepoints_variance(series)
         assert found.changepoints == ()  # the premise
 
-        indicators = create_regime_indicators(series, found)
+        indicators = create_regime_indicators(series, changepoints=found)
 
         assert np.flatnonzero(indicators["is_regime_change"]).tolist() == []  # [1, 2, 3, 4]
 
     def test_rows_before_the_first_changepoint_are_not_flagged(self) -> None:
         changepoints = [Changepoint(index=20, cost_reduction=1.0)]
-        indicators = create_regime_indicators(np.zeros(40), changepoints, recent_window=3)
+        indicators = create_regime_indicators(
+            np.zeros(40), changepoints=changepoints, recent_window=3
+        )
 
         flagged = np.flatnonzero(indicators["is_regime_change"]).tolist()
         assert flagged  # the control: a changepoint does flag rows
@@ -341,21 +361,21 @@ class TestDirectionOfAMissingValue:
     def test_nan_raises_and_is_not_labelled_down(self) -> None:
         """``nan > threshold`` and ``nan < -threshold`` are both false: it was "DOWN"."""
         with pytest.raises(ValueError, match=r"1 NaN \(first at index 0\)"):
-            classify_direction_regime(np.array([np.nan, 0.1, -0.1, 0.0]), 0.05)
+            classify_direction_regime(np.array([np.nan, 0.1, -0.1, 0.0]), threshold=0.05)
 
     def test_a_nan_threshold_raises(self) -> None:
         with pytest.raises(ValueError, match="threshold"):
-            classify_direction_regime(np.array([0.1, -0.1]), float("nan"))
+            classify_direction_regime(np.array([0.1, -0.1]), threshold=float("nan"))
 
     def test_finite_values_keep_their_labels(self) -> None:
         """A control: unchanged from 2.4.1."""
-        labels = classify_direction_regime(np.array([0.1, -0.1, 0.0, 0.05]), 0.05)
+        labels = classify_direction_regime(np.array([0.1, -0.1, 0.0, 0.05]), threshold=0.05)
         assert labels.tolist() == ["UP", "DOWN", "FLAT", "FLAT"]
 
 
 def _segment_labels(series: np.ndarray, breaks: list[int], method: str) -> list[str]:
     changepoints = [Changepoint(index=i, cost_reduction=0.0) for i in breaks]
-    labels = classify_regimes_from_changepoints(series, changepoints, method=method)  # type: ignore[arg-type]
+    labels = classify_regimes_from_changepoints(series, changepoints=changepoints, method=method)  # type: ignore[arg-type]
     return [str(labels[start]) for start in [0, *breaks]]
 
 
@@ -627,8 +647,13 @@ class TestAr1BoundsPassTheOracle:
             phi_hat = float(np.dot(train[1:], train[:-1]) / np.dot(train[:-1], train[:-1]))
             variance_hat = float(np.var(train[1:] - phi_hat * train[:-1], ddof=1))
             for label, status in (
-                ("true", check_against_ar1_bounds(mse, 0.9, 1.0).status),
-                ("estimated", check_against_ar1_bounds(mse, phi_hat, variance_hat).status),
+                ("true", check_against_ar1_bounds(model_mse=mse, phi=0.9, sigma_sq=1.0).status),
+                (
+                    "estimated",
+                    check_against_ar1_bounds(
+                        model_mse=mse, phi=phi_hat, sigma_sq=variance_hat
+                    ).status,
+                ),
             ):
                 if status in counts[label]:
                     counts[label][str(status.value)] += 1

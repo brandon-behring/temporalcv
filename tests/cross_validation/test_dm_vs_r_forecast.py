@@ -80,8 +80,8 @@ def _row_id(row: dict[str, str]) -> str:
 def _run(row: dict[str, str]) -> Any:
     e1, e2 = ERRORS[row["case"]]
     return dm_test(
-        e1,
-        e2,
+        errors_1=e1,
+        errors_2=e2,
         h=int(row["h"]),
         loss=LOSS[row["power"]],
         alternative=ALTERNATIVE[row["alternative"]],
@@ -168,7 +168,7 @@ class TestEqualToRWhereItsVarianceIsPositive:
         for (case, h, loss, alternative), statistic in recorded.items():
             e1, e2 = ERRORS[case]
 
-            result = dm_test(e1, e2, h=h, loss=loss, alternative=alternative)
+            result = dm_test(errors_1=e1, errors_2=e2, h=h, loss=loss, alternative=alternative)
 
             assert result.statistic == pytest.approx(statistic, abs=5e-7)
 

@@ -34,19 +34,19 @@ def _close(a: Any, b: Any) -> bool:
 def test_core_metrics_accept_list_tuple_array() -> None:
     preds = [1.0, 2.0, 3.0, 4.0, 5.0]
     acts = [1.1, 1.9, 3.2, 3.8, 5.1]
-    arr_mae = compute_mae(np.array(preds), np.array(acts))
-    arr_rmse = compute_rmse(np.array(preds), np.array(acts))
-    assert _close(compute_mae(preds, acts), arr_mae)
-    assert _close(compute_mae(tuple(preds), tuple(acts)), arr_mae)
-    assert _close(compute_rmse(preds, acts), arr_rmse)
+    arr_mae = compute_mae(predictions=np.array(preds), actuals=np.array(acts))
+    arr_rmse = compute_rmse(predictions=np.array(preds), actuals=np.array(acts))
+    assert _close(compute_mae(predictions=preds, actuals=acts), arr_mae)
+    assert _close(compute_mae(predictions=tuple(preds), actuals=tuple(acts)), arr_mae)
+    assert _close(compute_rmse(predictions=preds, actuals=acts), arr_rmse)
 
 
 def test_dm_test_accepts_list_like() -> None:
     rng = np.random.default_rng(0)
     e1 = rng.standard_normal(60)
     e2 = e1 + rng.standard_normal(60) * 0.5
-    r_list = dm_test(e1.tolist(), e2.tolist())
-    r_arr = dm_test(e1, e2)
+    r_list = dm_test(errors_1=e1.tolist(), errors_2=e2.tolist())
+    r_arr = dm_test(errors_1=e1, errors_2=e2)
     assert _close(r_list.statistic, r_arr.statistic)
     assert _close(r_list.pvalue, r_arr.pvalue)
 
@@ -69,10 +69,10 @@ def test_split_conformal_accepts_list_like() -> None:
     preds = rng.standard_normal(50)
     acts = preds + rng.standard_normal(50) * 0.1
     c_list = SplitConformalPredictor(alpha=0.1)
-    c_list.calibrate(preds.tolist(), acts.tolist())
+    c_list.calibrate(predictions=preds.tolist(), actuals=acts.tolist())
     iv_list = c_list.predict_interval(preds.tolist())
     c_arr = SplitConformalPredictor(alpha=0.1)
-    c_arr.calibrate(preds, acts)
+    c_arr.calibrate(predictions=preds, actuals=acts)
     iv_arr = c_arr.predict_interval(preds)
     assert _close(iv_list.lower, iv_arr.lower)
     assert _close(iv_list.upper, iv_arr.upper)
@@ -100,8 +100,11 @@ def test_metrics_container_agnostic(container: type) -> None:
     rng = np.random.default_rng(4)
     preds = rng.standard_normal(40)
     acts = preds + rng.standard_normal(40) * 0.2
-    expected = compute_mae(preds, acts)
-    assert _close(compute_mae(container(preds.tolist()), container(acts.tolist())), expected)
+    expected = compute_mae(predictions=preds, actuals=acts)
+    assert _close(
+        compute_mae(predictions=container(preds.tolist()), actuals=container(acts.tolist())),
+        expected,
+    )
 
 
 # =============================================================================
@@ -117,7 +120,8 @@ def test_pt_test_accepts_list_like(container: type) -> None:
     a = rng.standard_normal(50)
     p = a + rng.standard_normal(50) * 0.4
     assert _close(
-        pt_test(container(a.tolist()), container(p.tolist())).statistic, pt_test(a, p).statistic
+        pt_test(actual=container(a.tolist()), predicted=container(p.tolist())).statistic,
+        pt_test(actual=a, predicted=p).statistic,
     )
 
 
@@ -126,8 +130,10 @@ def test_compute_move_conditional_metrics_accepts_list_like() -> None:
     rng = np.random.default_rng(6)
     p = rng.standard_normal(80)
     a = p + rng.standard_normal(80) * 0.3
-    r_list = compute_move_conditional_metrics(p.tolist(), a.tolist(), threshold=0.5)
-    r_arr = compute_move_conditional_metrics(p, a, threshold=0.5)
+    r_list = compute_move_conditional_metrics(
+        predictions=p.tolist(), actuals=a.tolist(), threshold=0.5
+    )
+    r_arr = compute_move_conditional_metrics(predictions=p, actuals=a, threshold=0.5)
     assert _close(r_list.mae_up, r_arr.mae_up)
     assert r_list.n_up == r_arr.n_up
 
@@ -138,7 +144,8 @@ def test_compute_pr_auc_accepts_list_like() -> None:
     pr = rng.random(60)
     binary = (rng.random(60) > 0.5).astype(int)
     assert _close(
-        compute_pr_auc(pr.tolist(), binary.tolist()).pr_auc, compute_pr_auc(pr, binary).pr_auc
+        compute_pr_auc(pred_probs=pr.tolist(), actual_binary=binary.tolist()).pr_auc,
+        compute_pr_auc(pred_probs=pr, actual_binary=binary).pr_auc,
     )
 
 
@@ -155,8 +162,8 @@ def test_compute_dm_influence_accepts_list_like() -> None:
     rng = np.random.default_rng(9)
     e1 = rng.standard_normal(60)
     e2 = e1 + rng.standard_normal(60) * 0.5
-    r_list = compute_dm_influence(e1.tolist(), e2.tolist())
-    r_arr = compute_dm_influence(e1, e2)
+    r_list = compute_dm_influence(errors1=e1.tolist(), errors2=e2.tolist())
+    r_arr = compute_dm_influence(errors1=e1, errors2=e2)
     assert np.array_equal(
         np.asarray(r_list.observation_influence), np.asarray(r_arr.observation_influence)
     )
@@ -177,5 +184,5 @@ def test_prediction_interval_display_accepts_list_x() -> None:
     rng = np.random.default_rng(11)
     preds = rng.standard_normal(20)
     x = list(range(20))
-    disp = PredictionIntervalDisplay(preds, preds - 1.0, preds + 1.0, x=x)
+    disp = PredictionIntervalDisplay(predictions=preds, lower=preds - 1.0, upper=preds + 1.0, x=x)
     assert np.array_equal(np.asarray(disp.x), np.asarray(x))

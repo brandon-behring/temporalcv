@@ -55,7 +55,7 @@ print(f"Move threshold: {threshold:.4f}")
 
 # Step 2: Classify test observations
 test_changes = changes[150:]
-moves = classify_moves(test_changes, threshold)
+moves = classify_moves(test_changes, threshold=threshold)
 print(f"Moves: {np.unique(moves, return_counts=True)}")
 ```
 
@@ -113,11 +113,11 @@ from temporalcv.persistence import compute_direction_accuracy
 # pred_changes and actual_changes from np.diff() conversions above
 
 # 2-class (sign-based)
-acc_2class = compute_direction_accuracy(pred_changes, actual_changes)
+acc_2class = compute_direction_accuracy(predictions=pred_changes, actuals=actual_changes)
 print(f"Direction accuracy (2-class): {acc_2class:.1%}")
 
 # 3-class (with move threshold)
-acc_3class = compute_direction_accuracy(pred_changes, actual_changes, move_threshold=threshold)
+acc_3class = compute_direction_accuracy(predictions=pred_changes, actuals=actual_changes, move_threshold=threshold)
 print(f"Direction accuracy (3-class): {acc_3class:.1%}")
 ```
 
@@ -166,10 +166,10 @@ vol_regimes = classify_volatility_regime(
 )
 
 # Classify direction
-dir_regimes = classify_direction_regime(actuals, threshold)
+dir_regimes = classify_direction_regime(actuals, threshold=threshold)
 
 # Combine
-combined = get_combined_regimes(vol_regimes[-len(actuals):], dir_regimes)
+combined = get_combined_regimes(vol_regimes=vol_regimes[-len(actuals):], dir_regimes=dir_regimes)
 
 # Evaluate per regime
 for regime in np.unique(combined):

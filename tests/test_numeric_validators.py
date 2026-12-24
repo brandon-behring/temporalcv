@@ -198,54 +198,54 @@ class TestPSD:
 
 class TestCIOrdered:
     def test_ordered_passes_through(self) -> None:
-        lo, hi = ci_ordered([-1.0, 0.0], [1.0, 2.0])
+        lo, hi = ci_ordered(lower=[-1.0, 0.0], upper=[1.0, 2.0])
         np.testing.assert_array_equal(lo, [-1.0, 0.0])
         np.testing.assert_array_equal(hi, [1.0, 2.0])
 
     def test_scalar_bounds(self) -> None:
-        lo, hi = ci_ordered(-1.96, 1.96)
+        lo, hi = ci_ordered(lower=-1.96, upper=1.96)
         assert float(lo) == -1.96
         assert float(hi) == 1.96
 
     def test_degenerate_equal_bounds_pass(self) -> None:
-        ci_ordered(1.0, 1.0)
+        ci_ordered(lower=1.0, upper=1.0)
 
     def test_one_sided_infinite_bounds_pass(self) -> None:
-        ci_ordered(-np.inf, 1.96)
-        ci_ordered(0.0, np.inf)
+        ci_ordered(lower=-np.inf, upper=1.96)
+        ci_ordered(lower=0.0, upper=np.inf)
 
     def test_inverted_raises_with_location(self) -> None:
         with pytest.raises(ValueError, match="inverted.*index 1"):
-            ci_ordered([0.0, 5.0], [1.0, 2.0])
+            ci_ordered(lower=[0.0, 5.0], upper=[1.0, 2.0])
 
     def test_inverted_2d_reports_correct_flat_index_and_values(self) -> None:
         # Review finding: np.nonzero(...)[0][0] on a 2-D mask returned the
         # ROW index (1) and read the wrong elements; the true violation here
         # is at flat index 3 (lower=5 > upper=2).
         with pytest.raises(ValueError, match=r"flat index 3: lower = 5 > upper = 2"):
-            ci_ordered([[0.0, 0.0], [0.0, 5.0]], [[1.0, 1.0], [1.0, 2.0]])
+            ci_ordered(lower=[[0.0, 0.0], [0.0, 5.0]], upper=[[1.0, 1.0], [1.0, 2.0]])
 
     def test_name_in_message(self) -> None:
         with pytest.raises(ValueError, match="theta_ci"):
-            ci_ordered(2.0, 1.0, name="theta_ci")
+            ci_ordered(lower=2.0, upper=1.0, name="theta_ci")
 
     def test_inverted_scalar_raises(self) -> None:
         with pytest.raises(ValueError, match="inverted"):
-            ci_ordered(2.0, 1.0)
+            ci_ordered(lower=2.0, upper=1.0)
 
     def test_nan_bound_raises(self) -> None:
         with pytest.raises(ValueError, match="NaN"):
-            ci_ordered([0.0, np.nan], [1.0, 2.0])
+            ci_ordered(lower=[0.0, np.nan], upper=[1.0, 2.0])
         with pytest.raises(ValueError, match="NaN"):
-            ci_ordered([0.0], [np.nan])
+            ci_ordered(lower=[0.0], upper=[np.nan])
 
     def test_shape_mismatch_raises(self) -> None:
         with pytest.raises(ValueError, match="mismatched shapes"):
-            ci_ordered([0.0, 1.0], [1.0])
+            ci_ordered(lower=[0.0, 1.0], upper=[1.0])
 
     def test_empty_raises(self) -> None:
         with pytest.raises(ValueError, match="empty"):
-            ci_ordered([], [])
+            ci_ordered(lower=[], upper=[])
 
 
 # ---------------------------------------------------------------------------
@@ -313,9 +313,9 @@ class TestComplexAndNoneRejection:
 
     def test_ci_ordered_complex_raises_either_bound(self) -> None:
         with pytest.raises(ValueError, match="complex"):
-            ci_ordered(np.array([1 + 5j]), np.array([2.0]))
+            ci_ordered(lower=np.array([1 + 5j]), upper=np.array([2.0]))
         with pytest.raises(ValueError, match="complex"):
-            ci_ordered(np.array([1.0]), np.array([2 - 3j]))
+            ci_ordered(lower=np.array([1.0]), upper=np.array([2 - 3j]))
 
     def test_coverage_in_unit_complex_raises(self) -> None:
         with pytest.raises(ValueError, match="complex"):
@@ -330,4 +330,4 @@ class TestComplexAndNoneRejection:
         with pytest.raises(ValueError, match="None"):
             psd(None)  # type: ignore[arg-type]
         with pytest.raises(ValueError, match="None"):
-            ci_ordered(None, [1.0])  # type: ignore[arg-type]
+            ci_ordered(lower=None, upper=[1.0])  # type: ignore[arg-type]

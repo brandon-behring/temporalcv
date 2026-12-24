@@ -40,7 +40,7 @@ class TestDMTestCoverageNull:
             errors1 = rng.randn(100)
             errors2 = rng.randn(100)
 
-            result = dm_test(errors1, errors2, h=1, harvey_correction=True)
+            result = dm_test(errors_1=errors1, errors_2=errors2, h=1, harvey_correction=True)
 
             # Fail to reject if p >= 0.05
             if result.pvalue >= 0.05:
@@ -66,7 +66,7 @@ class TestDMTestCoverageNull:
             errors1 = rng.randn(100)
             errors2 = rng.randn(100)
 
-            result = dm_test(errors1, errors2, h=1, harvey_correction=True)
+            result = dm_test(errors_1=errors1, errors_2=errors2, h=1, harvey_correction=True)
 
             # Reject if p < 0.05 (two-tailed)
             if result.pvalue < 0.05:
@@ -104,7 +104,7 @@ class TestDMTestPowerAlternative:
             errors1 = rng.randn(100) * 0.8  # SD = 0.8
             errors2 = rng.randn(100) * 1.2  # SD = 1.2
 
-            result = dm_test(errors1, errors2, h=1)
+            result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
 
             # Should reject null (errors differ)
             if result.pvalue < 0.05:
@@ -130,7 +130,7 @@ class TestDMTestPowerAlternative:
             errors1 = rng.randn(100) * 0.9
             errors2 = rng.randn(100) * 1.1
 
-            result = dm_test(errors1, errors2, h=1)
+            result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
 
             if result.pvalue < 0.05:
                 rejections += 1
@@ -155,7 +155,7 @@ class TestDMTestPowerAlternative:
             errors1 = rng.randn(300) * 0.85
             errors2 = rng.randn(300) * 1.15
 
-            result = dm_test(errors1, errors2, h=1)
+            result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
 
             if result.pvalue < 0.05:
                 rejections += 1
@@ -199,7 +199,7 @@ class TestDMTestHACVariance:
             errors1 = np.array([innovations1[i : i + h].mean() for i in range(n)])
             errors2 = np.array([innovations2[i : i + h].mean() for i in range(n)])
 
-            result = dm_test(errors1, errors2, h=h, harvey_correction=True)
+            result = dm_test(errors_1=errors1, errors_2=errors2, h=h, harvey_correction=True)
 
             # Fail to reject when null is true
             if result.pvalue >= 0.05:
@@ -241,7 +241,10 @@ class TestDMTestSizeAtFourSteps:
             d = np.convolve(shocks, np.ones(self.HORIZON), mode="valid")
             # With absolute loss these two error series have the loss differential d.
             result = dm_test(
-                np.maximum(d, 0.0), np.maximum(-d, 0.0), h=self.HORIZON, loss="absolute"
+                errors_1=np.maximum(d, 0.0),
+                errors_2=np.maximum(-d, 0.0),
+                h=self.HORIZON,
+                loss="absolute",
             )
             # A nan compares false with 0.05 and would pass for a non-rejection, and so
             # would the p-value of 1.0 that goes with a statistic of nan.

@@ -416,8 +416,8 @@ errors_naive = y_test - naive_predictions
 best_errors = errors[best_model_name]
 
 dm_result = dm_test(
-    np.abs(errors_naive),
-    np.abs(best_errors),
+    errors_1=np.abs(errors_naive),
+    errors_2=np.abs(best_errors),
     h=forecast_horizon,
     harvey_correction=True,
     alternative="greater",  # H1: naive is worse
@@ -466,7 +466,7 @@ cal_predictions = best_model_for_conformal.predict(X_cal)
 # Create and calibrate conformal predictor
 # alpha=0.10 for 90% coverage (1 - alpha)
 conformal_predictor = SplitConformalPredictor(alpha=0.10)
-conformal_predictor.calibrate(cal_predictions, y_cal)
+conformal_predictor.calibrate(predictions=cal_predictions, actuals=y_cal)
 
 # Get test predictions and intervals
 test_predictions = best_model_for_conformal.predict(X_test_scaled)

@@ -141,8 +141,8 @@ df = generate_gdp_data(n_quarters=100, leading_indicator_coef=0.0, seed=42)
 
 print(f"\n📊 Generated quarterly GDP data: {len(df)} observations")
 print(f"   Date range: {df.index[0].date()} to {df.index[-1].date()}")
-print(f"   Mean growth: {df['growth'].mean()*100:.2f}% per quarter")
-print(f"   Growth volatility: {df['growth'].std()*100:.2f}%")
+print(f"   Mean growth: {df['growth'].mean() * 100:.2f}% per quarter")
+print(f"   Growth volatility: {df['growth'].std() * 100:.2f}%")
 print("\n   KEY: Indicator has TRUE coefficient = 0 (no signal)")
 print("   This means AR(1)+Indicator should NOT beat AR(1)!")
 
@@ -242,9 +242,9 @@ print("-" * 50)
 
 # Note which model appears better
 if mse_ar1_x < mse_ar1:
-    print(f"\n   AR(1)+X appears better by {(mse_ar1 - mse_ar1_x)/mse_ar1*100:.1f}%")
+    print(f"\n   AR(1)+X appears better by {(mse_ar1 - mse_ar1_x) / mse_ar1 * 100:.1f}%")
 else:
-    print(f"\n   AR(1) appears better by {(mse_ar1_x - mse_ar1)/mse_ar1_x*100:.1f}%")
+    print(f"\n   AR(1) appears better by {(mse_ar1_x - mse_ar1) / mse_ar1_x * 100:.1f}%")
 
 # =============================================================================
 # PART 4: WRONG Approach — Using DM Test for Nested Models
@@ -461,7 +461,7 @@ for fold_idx, (train_idx, test_idx) in enumerate(wfcv.split(df[["growth_lag1"]].
     rmse_ar1 = np.sqrt(np.mean((y_test - pred_fold_ar1) ** 2))
     rmse_ar1_x = np.sqrt(np.mean((y_test - pred_fold_ar1_x) ** 2))
 
-    print(f"{fold_idx+1:<8} {len(train_idx):<12} {rmse_ar1:<15.4f} {rmse_ar1_x:<15.4f}")
+    print(f"{fold_idx + 1:<8} {len(train_idx):<12} {rmse_ar1:<15.4f} {rmse_ar1_x:<15.4f}")
 
 print("-" * 60)
 

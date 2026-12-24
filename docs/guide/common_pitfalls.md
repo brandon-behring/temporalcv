@@ -76,7 +76,7 @@ from temporalcv.gates import gate_suspicious_improvement
 
 # Compare with persistence, y[t-1], on the same walk-forward test rows.
 # HALT: more than 20% better. A small leak can stay under the limit.
-result = gate_suspicious_improvement(model_mae, persistence_mae, actuals=y)
+result = gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y)
 ```
 
 ---
@@ -230,10 +230,10 @@ from temporalcv.metrics import compute_mase, compute_naive_error, compute_theils
 
 # RIGHT: Compare to naive baseline
 naive_mae = compute_naive_error(y_train)  # MAE of "predict the last value", on training data
-score = compute_mase(predictions, y_test, naive_mae)  # Mean Absolute Scaled Error
+score = compute_mase(predictions=predictions, actuals=y_test, naive_mae=naive_mae)  # Mean Absolute Scaled Error
 u = compute_theils_u(
-    predictions,
-    y_test,
+    predictions=predictions,
+    actuals=y_test,
     naive_predictions=y_test_shifted,  # Previous value
 )
 
@@ -248,8 +248,8 @@ from temporalcv.statistical_tests import dm_test
 
 # Is the improvement statistically significant?
 result = dm_test(
-    errors_naive,
-    errors_model,
+    errors_1=errors_naive,
+    errors_2=errors_model,
     h=forecast_horizon
 )
 print(f"p-value: {result.pvalue:.4f}")
@@ -349,8 +349,8 @@ from temporalcv import run_gates
 from temporalcv.gates import gate_suspicious_improvement, gate_temporal_boundary
 
 report = run_gates([
-    gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),
-    gate_temporal_boundary(train[-1], test[0], horizon=1),
+    gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y),
+    gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=1),
 ])
 
 if report.status == "HALT":

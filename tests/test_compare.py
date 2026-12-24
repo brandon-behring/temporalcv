@@ -390,7 +390,7 @@ class TestComputeComparisonMetrics:
         preds = np.array([1.0, 2.0, 3.0])
         actuals = np.array([1.0, 2.0, 3.0])
 
-        metrics = compute_comparison_metrics(preds, actuals)
+        metrics = compute_comparison_metrics(predictions=preds, actuals=actuals)
 
         assert metrics["mae"] == 0.0
         assert metrics["rmse"] == 0.0
@@ -400,7 +400,7 @@ class TestComputeComparisonMetrics:
         preds = np.array([1.0, 2.0, 3.0])
         actuals = np.array([2.0, 2.0, 2.0])
 
-        metrics = compute_comparison_metrics(preds, actuals)
+        metrics = compute_comparison_metrics(predictions=preds, actuals=actuals)
 
         # |1-2| + |2-2| + |3-2| = 1 + 0 + 1 = 2; MAE = 2/3
         assert metrics["mae"] == pytest.approx(2.0 / 3.0)
@@ -410,7 +410,7 @@ class TestComputeComparisonMetrics:
         preds = np.array([1.0, 2.0, 3.0])
         actuals = np.array([2.0, 2.0, 2.0])
 
-        metrics = compute_comparison_metrics(preds, actuals)
+        metrics = compute_comparison_metrics(predictions=preds, actuals=actuals)
 
         # MSE = (1 + 0 + 1) / 3 = 2/3; RMSE = sqrt(2/3)
         assert metrics["rmse"] == pytest.approx(np.sqrt(2.0 / 3.0))
@@ -421,7 +421,7 @@ class TestComputeComparisonMetrics:
         actuals = np.array([1.0, 2.0, 3.0])
 
         with pytest.raises(ValueError, match="Length mismatch"):
-            compute_comparison_metrics(preds, actuals)
+            compute_comparison_metrics(predictions=preds, actuals=actuals)
 
     def test_direction_accuracy(self) -> None:
         """Should compute direction accuracy."""
@@ -429,7 +429,7 @@ class TestComputeComparisonMetrics:
         preds = np.array([1.0, 2.0, 3.0])
         actuals = np.array([1.0, 2.0, 3.0])
 
-        metrics = compute_comparison_metrics(preds, actuals)
+        metrics = compute_comparison_metrics(predictions=preds, actuals=actuals)
 
         # Both diffs are positive
         assert metrics["direction_accuracy"] == 1.0

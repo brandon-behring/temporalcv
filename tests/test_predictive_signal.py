@@ -205,7 +205,9 @@ class TestSignalIsAPassInAReport:
         for name, X in (("clean", lags), ("leaking", np.column_stack([lags, centred_mean]))):
             model_mae = float(np.mean(_walk_forward_errors(X, y)))
             signal = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
-            plausible = gate_suspicious_improvement(model_mae, persistence_mae)
+            plausible = gate_suspicious_improvement(
+                model_metric=model_mae, baseline_metric=persistence_mae
+            )
             assert signal.has_signal is True, name
             reports[name] = run_gates([signal.to_gate(), plausible]).status
             halting_reports[name] = run_gates([signal.to_gate(on_signal="halt"), plausible]).status

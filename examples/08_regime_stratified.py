@@ -345,8 +345,12 @@ ridge_model.fit(X_train, y_train)
 ridge_pred = ridge_model.predict(X_test)
 
 # Compute stratified metrics for both
-gb_stratified = compute_stratified_metrics(y_pred, y_test, detected_regimes, min_n=10)
-ridge_stratified = compute_stratified_metrics(ridge_pred, y_test, detected_regimes, min_n=10)
+gb_stratified = compute_stratified_metrics(
+    predictions=y_pred, actuals=y_test, regimes=detected_regimes, min_n=10
+)
+ridge_stratified = compute_stratified_metrics(
+    predictions=ridge_pred, actuals=y_test, regimes=detected_regimes, min_n=10
+)
 
 print("\n📊 Model Comparison by Regime:")
 print("-" * 60)

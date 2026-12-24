@@ -29,6 +29,7 @@ from numpy.testing import assert_allclose
 from scipy import stats
 
 from temporalcv.statistical_tests import pt_test
+from tests._keyword_calls import by_keyword
 
 
 def _from_table(pp: int, pn: int, np_: int, nn: int) -> tuple[np.ndarray, np.ndarray]:
@@ -64,7 +65,7 @@ class TestHandComputedValues:
         P* = 0.5. V(P_hat) = 0.25 / 200 = 0.00125. The first two terms of V(P*_hat) vanish
         and the third is 4 * 0.0625 / 200^2 = 6.25e-6. S_n = 0.15 / sqrt(0.00124375).
         """
-        result = pt_test(*_from_table(65, 35, 35, 65))
+        result = by_keyword(pt_test, *_from_table(65, 35, 35, 65))
 
         assert result.n == 200
         assert_allclose(result.accuracy, 0.65, rtol=1e-12)
@@ -82,7 +83,7 @@ class TestHandComputedValues:
                   = 0.000384 + 0.000084 + 0.00002016 = 0.00048816.
         S_n = 0.12 / sqrt(0.002484 - 0.00048816) = 0.12 / sqrt(0.00199584).
         """
-        result = pt_test(*_from_table(48, 22, 12, 18))
+        result = by_keyword(pt_test, *_from_table(48, 22, 12, 18))
 
         assert_allclose(result.expected, 0.54, rtol=1e-12)
         assert_allclose(result.statistic, 0.12 / math.sqrt(0.00199584), rtol=1e-10)
@@ -95,7 +96,7 @@ class TestHandComputedValues:
     def test_matches_formula(self, table: tuple[int, int, int, int]) -> None:
         """The statistic equals the paper's formula for assorted tables."""
         p_star, s_n = _pt_1992(*table)
-        result = pt_test(*_from_table(*table))
+        result = by_keyword(pt_test, *_from_table(*table))
 
         assert_allclose(result.expected, p_star, rtol=1e-12)
         assert_allclose(result.statistic, s_n, rtol=1e-10)
@@ -107,7 +108,7 @@ class TestHandComputedValues:
         The statistic must be the larger 4.2533: with balanced signs the two variances are
         almost equal, so their sum is about twice V(P_hat).
         """
-        result = pt_test(*_from_table(65, 35, 35, 65))
+        result = by_keyword(pt_test, *_from_table(65, 35, 35, 65))
 
         assert result.statistic > 4.0
 
@@ -126,7 +127,7 @@ class TestStatsmodelsParity:
         actual = 0.3 + rng.standard_normal(n)
         predicted = 0.3 * actual + rng.standard_normal(n)
 
-        ours = pt_test(actual, predicted)
+        ours = pt_test(actual=actual, predicted=predicted)
         theirs = diagnostic.pesaran_timmermann(actual, predicted)
 
         # Dropping the term 4 P_y P_x (1-P_y)(1-P_x) / n^2 changes the variance by a
@@ -142,7 +143,7 @@ def _rejection_rate(mu: float, beta: float, n: int, reps: int, seed: int) -> flo
     for _ in range(reps):
         actual = mu + rng.standard_normal(n)
         predicted = mu + beta * (actual - mu) + rng.standard_normal(n)
-        rejections += pt_test(actual, predicted).pvalue <= 0.05
+        rejections += pt_test(actual=actual, predicted=predicted).pvalue <= 0.05
     return rejections / reps
 
 
@@ -178,7 +179,7 @@ class TestBehaviour:
         rng = np.random.default_rng(42)
         actual = rng.choice([-1.0, 1.0], size=100)
 
-        result = pt_test(actual, actual.copy())
+        result = pt_test(actual=actual, predicted=actual.copy())
 
         assert result.accuracy == 1.0
         assert result.pvalue < 1e-10
@@ -188,7 +189,7 @@ class TestBehaviour:
         rng = np.random.default_rng(7)
         actual = rng.choice([-1.0, 1.0], size=400)
 
-        result = pt_test(actual, actual.copy())
+        result = pt_test(actual=actual, predicted=actual.copy())
 
         assert result.statistic > 15
         assert 0.0 < result.pvalue < 1e-50
@@ -198,7 +199,7 @@ class TestBehaviour:
         rng = np.random.default_rng(42)
         actual = rng.choice([-1.0, 1.0], size=100)
 
-        result = pt_test(actual, -actual)
+        result = pt_test(actual=actual, predicted=-actual)
 
         assert result.accuracy == 0.0
         assert result.pvalue > 0.99
@@ -208,9 +209,9 @@ class TestBehaviour:
         actual = rng.choice([-1.0, 1.0], size=30)
         predicted = rng.choice([-1.0, 1.0], size=30)
 
-        assert pt_test(actual, predicted).n == 30
+        assert pt_test(actual=actual, predicted=predicted).n == 30
         with pytest.raises(ValueError, match="Insufficient samples"):
-            pt_test(actual[:29], predicted[:29])
+            pt_test(actual=actual[:29], predicted=predicted[:29])
 
     @pytest.mark.parametrize("constant", ["predicted", "actual", "both"])
     def test_constant_direction_carries_no_evidence(self, constant: str) -> None:
@@ -224,7 +225,7 @@ class TestBehaviour:
         predicted = np.ones(50) if constant in ("predicted", "both") else rng.standard_normal(50)
 
         with pytest.warns(UserWarning, match="variance is non-positive"):
-            result = pt_test(actual, predicted)
+            result = pt_test(actual=actual, predicted=predicted)
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -248,7 +249,7 @@ class TestBehaviour:
                     (np.full(n, constant), varying),
                 ):
                     with pytest.warns(UserWarning, match="variance is non-positive"):
-                        result = pt_test(actual, predicted)
+                        result = pt_test(actual=actual, predicted=predicted)
                     misses += not (math.isnan(result.statistic) and result.pvalue == 1.0)
 
         assert misses == 0
@@ -257,4 +258,4 @@ class TestBehaviour:
         actual = np.array([1.0, -1.0, 0.0, 1.0, -1.0, 0.0] * 10)
         predicted = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0] * 10)
 
-        assert pt_test(actual, predicted).n == 40
+        assert pt_test(actual=actual, predicted=predicted).n == 40

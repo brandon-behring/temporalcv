@@ -27,6 +27,7 @@ from temporalcv.statistical_tests import (
     cw_test,
     dm_test,
 )
+from tests._keyword_calls import by_keyword
 
 METHODS = ("hac", "self_normalized", "clark_west")
 
@@ -94,7 +95,14 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         """
         e_r = np.full(30, restricted)
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            result = cw_test(np.zeros(30), e_r, np.zeros(30), -e_r, h=h, variance_method=method)
+            result = cw_test(
+                errors_unrestricted=np.zeros(30),
+                errors_restricted=e_r,
+                predictions_unrestricted=np.zeros(30),
+                predictions_restricted=-e_r,
+                h=h,
+                variance_method=method,
+            )
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -112,12 +120,24 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         small = np.tile([1e-100, 2e-100], 20)
         zeros = np.zeros(40)
         reference = cw_test(
-            zeros, small * 1e100, zeros, -small * 1e100, h=h, variance_method=method
+            errors_unrestricted=zeros,
+            errors_restricted=small * 1e100,
+            predictions_unrestricted=zeros,
+            predictions_restricted=-small * 1e100,
+            h=h,
+            variance_method=method,
         )
 
         with np.errstate(under="raise"), warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = cw_test(zeros, small, zeros, -small, h=h, variance_method=method)
+            result = cw_test(
+                errors_unrestricted=zeros,
+                errors_restricted=small,
+                predictions_unrestricted=zeros,
+                predictions_restricted=-small,
+                h=h,
+                variance_method=method,
+            )
 
         assert result.statistic == pytest.approx(reference.statistic, rel=1e-12)
         assert result.mean_loss_diff_adjusted == pytest.approx(-5e-200, rel=1e-12, abs=0.0)
@@ -138,7 +158,14 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = cw_test(e_u, e_r, -e_u, -e_r, h=h, variance_method=method)
+            result = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=-e_u,
+                predictions_restricted=-e_r,
+                h=h,
+                variance_method=method,
+            )
 
         assert result.statistic == 0.0
         assert result.pvalue == 1.0
@@ -154,8 +181,22 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         big = small * 2.0**510
         zeros = np.zeros(40)
 
-        result = cw_test(zeros, big, zeros, -big, h=h, variance_method=method)
-        reference = cw_test(zeros, small, zeros, -small, h=h, variance_method=method)
+        result = cw_test(
+            errors_unrestricted=zeros,
+            errors_restricted=big,
+            predictions_unrestricted=zeros,
+            predictions_restricted=-big,
+            h=h,
+            variance_method=method,
+        )
+        reference = cw_test(
+            errors_unrestricted=zeros,
+            errors_restricted=small,
+            predictions_unrestricted=zeros,
+            predictions_restricted=-small,
+            h=h,
+            variance_method=method,
+        )
 
         assert result.statistic == reference.statistic
         assert result.mean_loss_diff == -2.5 * 2.0**1020
@@ -169,11 +210,11 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         Release 2.5.0 lost the squares at ``2**-600`` (nan) and overflowed at ``2**520``.
         """
         inputs = consistent_inputs(60, seed=11)
-        base = cw_test(*inputs, h=h, variance_method=method)
+        base = by_keyword(cw_test, *inputs, h=h, variance_method=method)
 
         for power in (-600, -30, 7, 400, 520):
             scaled = [np.ldexp(x, power) for x in inputs]
-            result = cw_test(*scaled, h=h, variance_method=method)
+            result = by_keyword(cw_test, *scaled, h=h, variance_method=method)
             assert result.statistic == base.statistic, power
             assert result.pvalue == base.pvalue, power
             if power in (-30, 7, 400):  # the means are floats in that unit
@@ -191,14 +232,20 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         e_u = np.tile([2.0**500, 0.0], 20)
         e_r = np.tile([2.0**500, 2.0**-50], 20)
         reference = cw_test(
-            np.zeros(40),
-            np.tile([0.0, 1.0], 20),
-            np.zeros(40),
-            np.zeros(40),
+            errors_unrestricted=np.zeros(40),
+            errors_restricted=np.tile([0.0, 1.0], 20),
+            predictions_unrestricted=np.zeros(40),
+            predictions_restricted=np.zeros(40),
             variance_method=method,
         )
 
-        result = cw_test(e_u, e_r, -e_u, -e_r, variance_method=method)
+        result = cw_test(
+            errors_unrestricted=e_u,
+            errors_restricted=e_r,
+            predictions_unrestricted=-e_u,
+            predictions_restricted=-e_r,
+            variance_method=method,
+        )
 
         assert result.statistic == pytest.approx(reference.statistic, rel=1e-12)
         if method == "hac":
@@ -221,7 +268,12 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
 
         with np.errstate(over="raise"), warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = cw_test(np.zeros(40), e_r, f_u, f_u - e_r)
+            result = cw_test(
+                errors_unrestricted=np.zeros(40),
+                errors_restricted=e_r,
+                predictions_unrestricted=f_u,
+                predictions_restricted=f_u - e_r,
+            )
 
         assert result.statistic == pytest.approx(-math.sqrt(40), rel=1e-12)
 
@@ -238,7 +290,12 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         errors = np.ones(40)
 
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            result = cw_test(errors, errors, f_u, f_r)
+            result = cw_test(
+                errors_unrestricted=errors,
+                errors_restricted=errors,
+                predictions_unrestricted=f_u,
+                predictions_restricted=f_r,
+            )
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -253,7 +310,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
             np.errstate(over="raise"),
             pytest.raises(ValueError, match="errors_unrestricted must be finite"),
         ):
-            cw_test(huge, *inputs[1:])
+            by_keyword(cw_test, huge, *inputs[1:])
 
     @pytest.mark.parametrize("method", METHODS)
     @pytest.mark.parametrize("h", [1, 3])
@@ -263,7 +320,7 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
         inputs = (inputs[0] * 2.0**600, *inputs[1:])  # a unit far from 1
         before = [x.copy() for x in inputs]
 
-        cw_test(*inputs, h=h, variance_method=method)
+        by_keyword(cw_test, *inputs, h=h, variance_method=method)
 
         for x, y in zip(inputs, before):
             np.testing.assert_array_equal(x, y)
@@ -271,20 +328,35 @@ class TestTheAdjustedDifferentialIsFormedInAUnitOfItsOwn:
     def test_values_that_are_not_finite_are_refused(self) -> None:
         e_u, e_r, f_u, f_r = consistent_inputs(40, seed=2)
         with pytest.raises(ValueError, match="errors_unrestricted must be finite"):
-            cw_test(np.r_[e_u[:-1], np.inf], e_r, f_u, f_r)
+            cw_test(
+                errors_unrestricted=np.r_[e_u[:-1], np.inf],
+                errors_restricted=e_r,
+                predictions_unrestricted=f_u,
+                predictions_restricted=f_r,
+            )
         with pytest.raises(ValueError, match="predictions_restricted must be finite"):
-            cw_test(e_u, e_r, f_u, np.r_[f_r[:-1], -np.inf])
+            cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=f_u,
+                predictions_restricted=np.r_[f_r[:-1], -np.inf],
+            )
         with pytest.raises(ValueError, match="exceeds the largest float"):
-            cw_test(e_u, e_r, np.full(40, -1.5e308), np.full(40, 1.5e308))
+            cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=np.full(40, -1.5e308),
+                predictions_restricted=np.full(40, 1.5e308),
+            )
 
     def test_the_horizon_is_a_whole_number_below_n(self) -> None:
         inputs = consistent_inputs(40, seed=3)
         with pytest.raises(ValueError, match="fractional|whole"):
-            cw_test(*inputs, h=2.5)  # type: ignore[arg-type]
+            by_keyword(cw_test, *inputs, h=2.5)  # type: ignore[arg-type]
         with pytest.raises(TypeError):
-            cw_test(*inputs, h=True)
+            by_keyword(cw_test, *inputs, h=True)
         with pytest.raises(ValueError, match="below the number of observations"):
-            cw_test(*inputs, h=40)
+            by_keyword(cw_test, *inputs, h=40)
 
 
 class TestTheVarianceAtAHorizonAboveOne:
@@ -301,9 +373,17 @@ class TestTheVarianceAtAHorizonAboveOne:
         e_1, e_2 = rng.standard_normal(120), 1.2 * rng.standard_normal(120)
         ones = np.ones(120)
 
-        result = cw_test(e_1, e_2, ones, ones, h=h)
+        result = cw_test(
+            errors_unrestricted=e_1,
+            errors_restricted=e_2,
+            predictions_unrestricted=ones,
+            predictions_restricted=ones,
+            h=h,
+        )
 
-        assert result.statistic == pytest.approx(dm_test(e_1, e_2, h=h).statistic, rel=1e-12)
+        assert result.statistic == pytest.approx(
+            dm_test(errors_1=e_1, errors_2=e_2, h=h).statistic, rel=1e-12
+        )
         assert result.harvey_adjusted is True
 
     @pytest.mark.parametrize("h", [3, 4])
@@ -317,7 +397,7 @@ class TestTheVarianceAtAHorizonAboveOne:
         factor = math.sqrt((n + 1 - 2 * h + h * (h - 1) / n) / n)
         expected = d.mean() / math.sqrt(long_run / n) * factor
 
-        result = cw_test(*inputs, h=h, alternative="less")
+        result = by_keyword(cw_test, *inputs, h=h, alternative="less")
 
         assert result.statistic == pytest.approx(expected, rel=1e-10)
         assert result.pvalue == pytest.approx(stats.norm.cdf(expected), rel=1e-10, abs=0)
@@ -332,7 +412,13 @@ class TestTheVarianceAtAHorizonAboveOne:
         expected = 0.5 / math.sqrt(0.00625 / 40) * factor
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            result = cw_test(e_u, zeros, zeros, zeros, h=2)
+            result = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=zeros,
+                predictions_unrestricted=zeros,
+                predictions_restricted=zeros,
+                h=2,
+            )
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
 
@@ -351,7 +437,9 @@ class TestTheVarianceAtAHorizonAboveOne:
         d = adjusted(*inputs)
         omega = long_run_covariance(d, bandwidth=lags, kernel="bartlett")[0, 0]
 
-        result = cw_test(*inputs, h=h, variance_method="clark_west", harvey_correction=True)
+        result = by_keyword(
+            cw_test, *inputs, h=h, variance_method="clark_west", harvey_correction=True
+        )
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
         assert result.statistic == pytest.approx(d.mean() / math.sqrt(omega / d.size), rel=1e-10)
@@ -362,7 +450,7 @@ class TestTheVarianceAtAHorizonAboveOne:
         inputs = consistent_inputs(80, seed=7)
         expected = exact_statistic(exact_adjusted(*inputs), 0)
 
-        result = cw_test(*inputs, variance_method="hac")
+        result = by_keyword(cw_test, *inputs, variance_method="hac")
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
 
@@ -375,7 +463,7 @@ class TestTheVarianceAtAHorizonAboveOne:
         ols = stats.ttest_1samp(d, 0.0).statistic  # mean / (s / sqrt(n)), s with n - 1
         expected = exact_statistic(exact_adjusted(*inputs), 0, divisor_n_minus_1=True)
 
-        result = cw_test(*inputs, variance_method="clark_west")
+        result = by_keyword(cw_test, *inputs, variance_method="clark_west")
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
         assert result.statistic == pytest.approx(ols, rel=1e-10)
@@ -385,9 +473,9 @@ class TestTheVarianceAtAHorizonAboveOne:
         inputs = consistent_inputs(40, seed=8)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            cw_test(*inputs, h=8)  # 7 <= 40 / 4
+            by_keyword(cw_test, *inputs, h=8)  # 7 <= 40 / 4
         with pytest.warns(UserWarning, match="needs 12 autocovariances, more than"):
-            cw_test(*inputs, h=8, variance_method="clark_west")
+            by_keyword(cw_test, *inputs, h=8, variance_method="clark_west")
 
     def test_clark_west_uses_at_most_the_lags_the_data_have(self) -> None:
         """At n = 30, ``h = 25`` asks for 37 lags; the data have 29."""
@@ -395,7 +483,7 @@ class TestTheVarianceAtAHorizonAboveOne:
         expected = exact_statistic(exact_adjusted(*inputs), 29)
 
         with pytest.warns(UserWarning, match=r"needs 37 autocovariances \(the data have 29\)"):
-            result = cw_test(*inputs, h=25, variance_method="clark_west")
+            result = by_keyword(cw_test, *inputs, h=25, variance_method="clark_west")
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
 
@@ -425,7 +513,7 @@ class TestTheClarkWestVarianceIsNeverNegative:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = cw_test(*inputs, h=3, variance_method="clark_west")
+            result = by_keyword(cw_test, *inputs, h=3, variance_method="clark_west")
 
         assert result.statistic == pytest.approx(expected, rel=1e-12)
 
@@ -445,7 +533,14 @@ class TestTheClarkWestVarianceIsNeverNegative:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = cw_test(e_u, e_r, f_u, f_r, h=h, variance_method="clark_west")
+            result = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=f_u,
+                predictions_restricted=f_r,
+                h=h,
+                variance_method="clark_west",
+            )
 
         zero_variance = [w for w in caught if "variance is zero" in str(w.message)]
         if len(set(d)) == 1:
@@ -476,7 +571,13 @@ class TestEqualValuesAreExactOnlyWhereTheInputsAgree:
         f_r = np.tile([1.0, 2.0], 20) * 2.0**-300
 
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            result = cw_test(actual - f_u, actual - f_r, f_u, f_r, variance_method=method)
+            result = cw_test(
+                errors_unrestricted=actual - f_u,
+                errors_restricted=actual - f_r,
+                predictions_unrestricted=f_u,
+                predictions_restricted=f_r,
+                variance_method=method,
+            )
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -490,7 +591,12 @@ class TestEqualValuesAreExactOnlyWhereTheInputsAgree:
         forecasts = [-1, -2] * 15
 
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            result = cw_test([big - f for f in forecasts], [big] * 30, forecasts, [0] * 30)
+            result = cw_test(
+                errors_unrestricted=[big - f for f in forecasts],
+                errors_restricted=[big] * 30,
+                predictions_unrestricted=forecasts,
+                predictions_restricted=[0] * 30,
+            )
 
         assert math.isnan(result.statistic)
 
@@ -506,7 +612,12 @@ class TestEqualValuesAreExactOnlyWhereTheInputsAgree:
         assert exact_adjusted(e_u, e_r, actual - e_u, actual - e_r) == [-4, 4] * 20
 
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            result = cw_test(e_u, e_r, actual - e_u, actual - e_r)
+            result = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=actual - e_u,
+                predictions_restricted=actual - e_r,
+            )
 
         assert math.isnan(result.statistic)
 
@@ -516,7 +627,13 @@ class TestEqualValuesAreExactOnlyWhereTheInputsAgree:
         f_u = actual - np.tile(np.array([1, 2], dtype=np.int64), 15)
 
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            result = cw_test(actual - f_u, actual - actual, f_u, actual, alternative="greater")
+            result = cw_test(
+                errors_unrestricted=actual - f_u,
+                errors_restricted=actual - actual,
+                predictions_unrestricted=f_u,
+                predictions_restricted=actual,
+                alternative="greater",
+            )
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -536,7 +653,13 @@ class TestEqualValuesAreExactOnlyWhereTheInputsAgree:
         f_r[0] = 1.0
 
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            result = cw_test(e_u, e_r, np.zeros(30), f_r, variance_method=method)
+            result = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=np.zeros(30),
+                predictions_restricted=f_r,
+                variance_method=method,
+            )
 
         assert math.isnan(result.statistic)
 
@@ -560,7 +683,12 @@ class TestTheMeansOfTheParts:
             if reverse:
                 e_u, e_r = e_u[::-1].copy(), e_r[::-1].copy()
 
-            result = cw_test(e_u, e_r, -e_u, -e_r)
+            result = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=-e_u,
+                predictions_restricted=-e_r,
+            )
 
             assert result.mean_loss_diff == pytest.approx(expected, rel=1e-15, abs=0)
 
@@ -576,7 +704,12 @@ class TestTheMeansOfTheParts:
         f_r[-1] = 2.0**-509
 
         with np.errstate(under="raise"):
-            result = cw_test(e_u, np.zeros(30), np.zeros(30), f_r)
+            result = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=np.zeros(30),
+                predictions_unrestricted=np.zeros(30),
+                predictions_restricted=f_r,
+            )
 
         assert result.adjustment_magnitude == pytest.approx(2.0**-1018 / 30, rel=1e-15, abs=0)
 
@@ -591,13 +724,23 @@ class TestTheMeansOfTheParts:
         actual = np.full(40, 2.0**300)
         f_r = np.tile([1.0, 2.0], 20) * 2.0**-300
         with pytest.warns(UserWarning, match="CW test variance is zero"):
-            rounded = cw_test(actual, actual - f_r, np.zeros(40), f_r)
+            rounded = cw_test(
+                errors_unrestricted=actual,
+                errors_restricted=actual - f_r,
+                predictions_unrestricted=np.zeros(40),
+                predictions_restricted=f_r,
+            )
 
         e_u = np.tile([2.0**400, 2.0**-300], 20)
         e_r = np.tile([-(2.0**400), 0.0], 20)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            exact = cw_test(e_u, e_r, -e_u, -e_r)
+            exact = cw_test(
+                errors_unrestricted=e_u,
+                errors_restricted=e_r,
+                predictions_unrestricted=-e_u,
+                predictions_restricted=-e_r,
+            )
 
         assert rounded.adjustment_magnitude == pytest.approx(2.5 * 2.0**-600, rel=1e-15, abs=0)
         assert exact.mean_loss_diff == 2.0**-601
@@ -616,7 +759,12 @@ class TestTheMeansOfTheParts:
         e_u = np.tile([2.0**power, 0.0], 20)
         e_r = np.tile([0.0, 2.0 ** (power - 1)], 20)
 
-        result = cw_test(e_u, e_r, -e_u, -e_r)
+        result = cw_test(
+            errors_unrestricted=e_u,
+            errors_restricted=e_r,
+            predictions_unrestricted=-e_u,
+            predictions_restricted=-e_r,
+        )
 
         assert result.statistic == pytest.approx(-math.sqrt(40), rel=1e-12)
         assert result.mean_loss_diff == expected

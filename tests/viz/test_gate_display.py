@@ -187,7 +187,7 @@ class TestGateComparisonDisplayInit:
         names = ["gate1", "gate2", "gate3"]
         statuses = ["PASS", "WARN", "HALT"]
 
-        display = GateComparisonDisplay(names, statuses)
+        display = GateComparisonDisplay(names=names, statuses=statuses)
 
         assert display.n_gates == 3
         assert display.names == names
@@ -199,7 +199,7 @@ class TestGateComparisonDisplayInit:
         statuses = ["PASS", "HALT"]
         messages = ["All good", "Problem detected"]
 
-        display = GateComparisonDisplay(names, statuses, messages=messages)
+        display = GateComparisonDisplay(names=names, statuses=statuses, messages=messages)
 
         assert display.messages == messages
 
@@ -245,7 +245,7 @@ class TestGateComparisonDisplayPlot:
         """Create a comparison display."""
         names = ["signal_verification", "suspicious_improvement", "shuffled_target"]
         statuses = ["PASS", "WARN", "HALT"]
-        return GateComparisonDisplay(names, statuses)
+        return GateComparisonDisplay(names=names, statuses=statuses)
 
     def test_plot_creates_figure(self, display):
         """Plotting creates figure and axes."""

@@ -36,11 +36,11 @@ def pvalues() -> tuple[np.ndarray, np.ndarray]:
     named, as_one_step = [], []
     for _ in range(N_SAMPLES):
         e1, e2 = moving_average_errors(rng), moving_average_errors(rng)
-        result = gw_test(e1, e2, horizon=HORIZON)
+        result = gw_test(errors_1=e1, errors_2=e2, horizon=HORIZON)
         # A nan compares false with 0.05 and would pass for a non-rejection.
         assert np.isfinite(result.statistic) and np.isfinite(result.pvalue)
         named.append(result.pvalue)
-        as_one_step.append(gw_test(e1, e2).pvalue)
+        as_one_step.append(gw_test(errors_1=e1, errors_2=e2).pvalue)
     return np.array(named), np.array(as_one_step)
 
 

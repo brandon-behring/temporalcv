@@ -32,41 +32,41 @@ def _lag1_autocorr(x: np.ndarray) -> float:
 
 class TestShapeContract:
     def test_always_2d_single_path(self) -> None:
-        out = simulate_arma([0.5], [0.2], n=50, rng=0)
+        out = simulate_arma(ar=[0.5], ma=[0.2], n=50, rng=0)
         assert out.shape == (1, 50)
 
     def test_matrix_out_multi_path(self) -> None:
-        out = simulate_arma([0.5], [], n=80, n_paths=7, rng=0)
+        out = simulate_arma(ar=[0.5], ma=[], n=80, n_paths=7, rng=0)
         assert out.shape == (7, 80)
 
     def test_simulate_ar_matches_arma_no_ma(self) -> None:
         a = simulate_ar([0.6, -0.2], n=100, n_paths=2, rng=123)
-        b = simulate_arma([0.6, -0.2], [], n=100, n_paths=2, rng=123)
+        b = simulate_arma(ar=[0.6, -0.2], ma=[], n=100, n_paths=2, rng=123)
         np.testing.assert_array_equal(a, b)
 
     def test_white_noise_empty_coefficients(self) -> None:
-        out = simulate_arma([], [], n=1000, sigma=2.0, rng=5)
+        out = simulate_arma(ar=[], ma=[], n=1000, sigma=2.0, rng=5)
         assert out.shape == (1, 1000)
         # White noise: empirical std close to sigma.
         assert np.std(out[0]) == pytest.approx(2.0, rel=0.1)
 
     def test_n_one_works(self) -> None:
-        assert simulate_arma([0.5], [], n=1, rng=0).shape == (1, 1)
+        assert simulate_arma(ar=[0.5], ma=[], n=1, rng=0).shape == (1, 1)
 
     def test_dtype_float(self) -> None:
-        out = simulate_arma([0.5], [0.1], n=10, rng=0)
+        out = simulate_arma(ar=[0.5], ma=[0.1], n=10, rng=0)
         assert out.dtype == np.float64
 
 
 class TestDeterminism:
     def test_same_seed_identical(self) -> None:
-        a = simulate_arma([0.7], [0.3], n=200, n_paths=3, rng=42)
-        b = simulate_arma([0.7], [0.3], n=200, n_paths=3, rng=42)
+        a = simulate_arma(ar=[0.7], ma=[0.3], n=200, n_paths=3, rng=42)
+        b = simulate_arma(ar=[0.7], ma=[0.3], n=200, n_paths=3, rng=42)
         np.testing.assert_array_equal(a, b)
 
     def test_different_seeds_differ(self) -> None:
-        a = simulate_arma([0.7], [0.3], n=200, rng=1)
-        b = simulate_arma([0.7], [0.3], n=200, rng=2)
+        a = simulate_arma(ar=[0.7], ma=[0.3], n=200, rng=1)
+        b = simulate_arma(ar=[0.7], ma=[0.3], n=200, rng=2)
         assert not np.allclose(a, b)
 
     def test_generator_instance_accepted(self) -> None:
@@ -99,14 +99,14 @@ class TestStatisticalSanity:
 
     def test_ma1_variance_and_acf(self) -> None:
         theta, sigma = 0.6, 1.0
-        path = simulate_arma([], [theta], n=20_000, sigma=sigma, rng=42)[0]
+        path = simulate_arma(ar=[], ma=[theta], n=20_000, sigma=sigma, rng=42)[0]
         # gamma_0 = sigma^2 (1 + theta^2); rho_1 = theta / (1 + theta^2)
         assert np.var(path) == pytest.approx(sigma**2 * (1 + theta**2), rel=0.1)
         assert _lag1_autocorr(path) == pytest.approx(theta / (1 + theta**2), abs=0.03)
 
     def test_arma11_variance(self) -> None:
         phi, theta, sigma = 0.5, 0.3, 1.0
-        path = simulate_arma([phi], [theta], n=20_000, sigma=sigma, rng=42)[0]
+        path = simulate_arma(ar=[phi], ma=[theta], n=20_000, sigma=sigma, rng=42)[0]
         # gamma_0 = sigma^2 (1 + 2*phi*theta + theta^2) / (1 - phi^2)
         theoretical = sigma**2 * (1 + 2 * phi * theta + theta**2) / (1 - phi**2)
         assert np.var(path) == pytest.approx(theoretical, rel=0.1)
@@ -157,7 +157,7 @@ class TestStatisticalSanity:
         # rho_1 = 0.2545, rho_2 = -0.2424; reversed order gives
         # (-0.412, +0.424). Pins that ma[0] is the lag-1 coefficient.
         theta1, theta2 = 0.7, -0.4
-        path = simulate_arma([], [theta1, theta2], n=20_000, rng=42)[0]
+        path = simulate_arma(ar=[], ma=[theta1, theta2], n=20_000, rng=42)[0]
         denom = 1 + theta1**2 + theta2**2
         assert _lag_autocorr(path, 1) == pytest.approx(theta1 * (1 + theta2) / denom, abs=0.04)
         assert _lag_autocorr(path, 2) == pytest.approx(theta2 / denom, abs=0.04)
@@ -184,70 +184,70 @@ class TestValidation:
 
     def test_ma_never_checked_for_stationarity(self) -> None:
         # MA(q) is stationary for any finite coefficients.
-        out = simulate_arma([], [5.0, -3.0], n=50, rng=0)
+        out = simulate_arma(ar=[], ma=[5.0, -3.0], n=50, rng=0)
         assert np.all(np.isfinite(out))
 
     @pytest.mark.parametrize("bad_sigma", [0.0, -1.0, np.nan, np.inf])
     def test_bad_sigma_raises(self, bad_sigma: float) -> None:
         with pytest.raises(ValueError, match="sigma"):
-            simulate_arma([0.5], [], n=10, sigma=bad_sigma)
+            simulate_arma(ar=[0.5], ma=[], n=10, sigma=bad_sigma)
 
     def test_n_below_one_raises(self) -> None:
         with pytest.raises(ValueError, match="n must be"):
-            simulate_arma([0.5], [], n=0)
+            simulate_arma(ar=[0.5], ma=[], n=0)
 
     def test_n_paths_below_one_raises(self) -> None:
         with pytest.raises(ValueError, match="n_paths"):
-            simulate_arma([0.5], [], n=10, n_paths=0)
+            simulate_arma(ar=[0.5], ma=[], n=10, n_paths=0)
 
     def test_negative_burn_in_raises(self) -> None:
         with pytest.raises(ValueError, match="burn_in"):
-            simulate_arma([0.5], [], n=10, burn_in=-1)
+            simulate_arma(ar=[0.5], ma=[], n=10, burn_in=-1)
 
     def test_non_finite_coefficient_raises(self) -> None:
         with pytest.raises(ValueError, match="non-finite"):
-            simulate_arma([np.nan], [], n=10)
+            simulate_arma(ar=[np.nan], ma=[], n=10)
 
     def test_2d_coefficients_raise(self) -> None:
         with pytest.raises(ValueError, match="1-D"):
-            simulate_arma([[0.5]], [], n=10)
+            simulate_arma(ar=[[0.5]], ma=[], n=10)
 
     def test_complex_coefficients_raise(self) -> None:
         # np.asarray(..., dtype=float) would silently DISCARD imaginary parts
         # (review finding: complex ar=[0.5+0.3j] previously simulated [0.5]).
         with pytest.raises(ValueError, match="complex"):
-            simulate_arma(np.array([0.5 + 0.3j]), [], n=10)
+            simulate_arma(ar=np.array([0.5 + 0.3j]), ma=[], n=10)
         with pytest.raises(ValueError, match="complex"):
-            simulate_arma([], np.array([0.5 + 0.3j]), n=10)
+            simulate_arma(ar=[], ma=np.array([0.5 + 0.3j]), n=10)
 
     def test_none_coefficients_raise(self) -> None:
         # np.asarray(None, dtype=float) is array(nan) — would surface as a
         # misleading "non-finite coefficients: [nan]" message.
         with pytest.raises(ValueError, match="None"):
-            simulate_arma(None, [], n=10)
+            simulate_arma(ar=None, ma=[], n=10)
         with pytest.raises(ValueError, match="None"):
-            simulate_arma([0.5], None, n=10)
+            simulate_arma(ar=[0.5], ma=None, n=10)
 
     @pytest.mark.parametrize("bad_n", [10.5, 10.0, np.float64(10.0), True, "100"])
     def test_non_integer_n_raises_typeerror(self, bad_n: object) -> None:
         # Named TypeError instead of a nameless one from numpy internals;
         # bools and integral floats are rejected, never truncated.
         with pytest.raises(TypeError, match="n must be an integer"):
-            simulate_arma([0.5], [], n=bad_n)  # type: ignore[arg-type]
+            simulate_arma(ar=[0.5], ma=[], n=bad_n)  # type: ignore[arg-type]
 
     def test_non_integer_n_paths_and_burn_in_raise_typeerror(self) -> None:
         with pytest.raises(TypeError, match="n_paths must be an integer"):
-            simulate_arma([0.5], [], n=10, n_paths=2.5)  # type: ignore[arg-type]
+            simulate_arma(ar=[0.5], ma=[], n=10, n_paths=2.5)  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="burn_in must be an integer"):
-            simulate_arma([0.5], [], n=10, burn_in=5.5)  # type: ignore[arg-type]
+            simulate_arma(ar=[0.5], ma=[], n=10, burn_in=5.5)  # type: ignore[arg-type]
 
     def test_overflow_raises_instead_of_returning_nonfinite(self) -> None:
         # Review finding: huge-but-finite MA coefficients or sigma previously
         # returned paths contaminated with inf/NaN, silently.
         with pytest.raises(ValueError, match="non-finite"):
-            simulate_arma([], [1e308], n=1000, rng=0)
+            simulate_arma(ar=[], ma=[1e308], n=1000, rng=0)
         with pytest.raises(ValueError, match="non-finite"):
-            simulate_arma([0.5], [], n=50, sigma=1e308, rng=0)
+            simulate_arma(ar=[0.5], ma=[], n=50, sigma=1e308, rng=0)
 
 
 # ---------------------------------------------------------------------------
@@ -261,7 +261,9 @@ class TestDelegationPins:
     def test_generate_ar1_series_equals_simulate_ar(self) -> None:
         phi, sigma, n, seed = 0.9, 1.3, 250, 42
         old_api = generate_ar1_series(phi=phi, sigma=sigma, n=n, random_state=seed)
-        new_api = simulate_ar([phi], n, sigma=sigma, burn_in=_stationary_burn_in(phi), rng=seed)[0]
+        new_api = simulate_ar([phi], n=n, sigma=sigma, burn_in=_stationary_burn_in(phi), rng=seed)[
+            0
+        ]
         np.testing.assert_array_equal(old_api, new_api)
 
     def test_generate_ar1_series_high_phi_equals_simulate_ar(self) -> None:
@@ -269,7 +271,9 @@ class TestDelegationPins:
         # that the delegation really passes the persistence-aware burn-in.
         phi, sigma, n, seed = 0.99, 1.0, 100, 11
         old_api = generate_ar1_series(phi=phi, sigma=sigma, n=n, random_state=seed)
-        new_api = simulate_ar([phi], n, sigma=sigma, burn_in=_stationary_burn_in(phi), rng=seed)[0]
+        new_api = simulate_ar([phi], n=n, sigma=sigma, burn_in=_stationary_burn_in(phi), rng=seed)[
+            0
+        ]
         np.testing.assert_array_equal(old_api, new_api)
         assert _stationary_burn_in(phi) > 100
 
@@ -278,7 +282,7 @@ class TestDelegationPins:
         old_api = generate_ar2_series(phi1=phi1, phi2=phi2, sigma=sigma, n=n, random_state=seed)
         dominant = float(np.max(np.abs(np.roots([1.0, -phi1, -phi2]))))
         new_api = simulate_ar(
-            [phi1, phi2], n, sigma=sigma, burn_in=_stationary_burn_in(dominant), rng=seed
+            [phi1, phi2], n=n, sigma=sigma, burn_in=_stationary_burn_in(dominant), rng=seed
         )[0]
         np.testing.assert_array_equal(old_api, new_api)
 

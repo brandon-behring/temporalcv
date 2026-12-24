@@ -397,6 +397,25 @@ For the three tests delegated to arch, the scripts and their outputs are in
   and the documentation scan (`scripts/check_doc_signatures.py`) reports a star import from the
   top level, and an import or attribute of one of the 140 there.
 
+- **A call that passes by position more than a callable's leading data warns; pass the rest by
+  keyword** ([#162](https://github.com/brandon-behring/temporalcv/issues/162); ADR 0003,
+  decision 2 and appendices B and B2). From 3.0.0 a public function, constructor or method takes
+  by position only what it acts on: its data, a dataset, a model, a splitter or an `Axes`. Paired
+  arrays and every option are keyword-only. 174 callables change: the 135 of the top level
+  (appendix B) and 39 that are public through their module only (appendix B2, added to the ADR
+  in this release, each row read by hand). Until 3.0.0 such a call keeps its result and warns
+  with `FutureWarning`, which shows the call to write: `dm_test(e1, e2, h=2)` warns "Passing
+  errors_1, errors_2 to dm_test by position is deprecated and will raise TypeError in temporalcv
+  3.0.0. Pass them by keyword: dm_test(errors_1=..., errors_2=...)." A call with more positional
+  arguments than the signature takes raises `TypeError` as before, without the warning.
+  The signatures do not change, so `help()`, `inspect.signature` and scikit-learn's
+  `get_params` and `clone` read the parameters as before. The package's own calls, the
+  documentation, the examples, the notebooks and the tests pass by keyword. The documentation
+  scan reports an argument passed by position past the prefix, in a code block or in a call
+  quoted inline, and now reads the code cells of the notebooks too.
+  A record of every public signature (`tests/fixtures/public_signatures.json`, 411 of them)
+  makes a renamed, reordered or re-defaulted parameter a reviewable diff.
+
 ### Fixed
 
 - **`AdaptiveConformalPredictor` moves its level, as Gibbs and Candès do, and its coverage no longer depends on the units of y** ([#55](https://github.com/brandon-behring/temporalcv/issues/55)).

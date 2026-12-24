@@ -130,8 +130,8 @@ from temporalcv.gates import gate_suspicious_improvement, gate_temporal_boundary
 
 # Both errors on the same walk-forward test rows
 report = run_gates([
-    gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),
-    gate_temporal_boundary(train[-1], test[0], horizon=1),
+    gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y),
+    gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=1),
 ])
 
 if report.status == "HALT":

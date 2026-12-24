@@ -157,7 +157,7 @@ def predict_interval(
 from temporalcv import SplitConformalPredictor
 
 conformal = SplitConformalPredictor(alpha=0.10)  # 90% intervals
-conformal.calibrate(cal_preds, cal_actuals)
+conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
 
 intervals = conformal.predict_interval(test_preds)
 print(f"Coverage: {intervals.coverage(test_actuals):.1%}")
@@ -295,11 +295,11 @@ it is empty
 from temporalcv import AdaptiveConformalPredictor
 
 adaptive = AdaptiveConformalPredictor(alpha=0.10)  # gamma=0.005, the paper's step
-adaptive.initialize(cal_preds, cal_actuals)
+adaptive.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
 
 for pred, actual in zip(test_preds, test_actuals):
     lower, upper = adaptive.predict_interval(pred)
-    adaptive.update(pred, actual)
+    adaptive.update(prediction=pred, actual=actual)
     print(f"Interval: [{lower:.3f}, {upper:.3f}]")
 ```
 
@@ -516,12 +516,12 @@ from temporalcv import SplitConformalPredictor
 from temporalcv.conformal import compute_coverage_diagnostics
 
 conformal = SplitConformalPredictor(alpha=0.05)
-conformal.calibrate(cal_preds, cal_actuals)
+conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
 intervals = conformal.predict_interval(test_preds)
 
 diag = compute_coverage_diagnostics(
-    intervals,
-    test_actuals,
+    intervals=intervals,
+    actuals=test_actuals,
     regimes=volatility_regime,  # Optional regime stratification
 )
 

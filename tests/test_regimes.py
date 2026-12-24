@@ -161,7 +161,7 @@ class TestDirectionRegime:
         values = np.array([0.1, -0.1, 0.0, 0.05, -0.05])
         threshold = 0.03
 
-        directions = classify_direction_regime(values, threshold)
+        directions = classify_direction_regime(values, threshold=threshold)
 
         assert len(directions) == len(values)
         assert all(d in ["UP", "DOWN", "FLAT"] for d in directions)
@@ -171,7 +171,7 @@ class TestDirectionRegime:
         values = np.array([0.1, -0.1, 0.02, -0.02, 0.0])
         threshold = 0.05
 
-        directions = classify_direction_regime(values, threshold)
+        directions = classify_direction_regime(values, threshold=threshold)
 
         assert directions[0] == "UP"  # 0.1 > 0.05
         assert directions[1] == "DOWN"  # -0.1 < -0.05
@@ -184,7 +184,7 @@ class TestDirectionRegime:
         threshold = 0.05
         values = np.array([0.05, -0.05, 0.05 + 1e-10])
 
-        directions = classify_direction_regime(values, threshold)
+        directions = classify_direction_regime(values, threshold=threshold)
 
         assert directions[0] == "FLAT"  # Exactly at threshold
         assert directions[1] == "FLAT"  # Exactly at -threshold
@@ -221,7 +221,7 @@ class TestCombinedRegimes:
         vol = np.array(["HIGH", "LOW", "MED"])
         dir_ = np.array(["UP", "DOWN", "FLAT"])
 
-        combined = get_combined_regimes(vol, dir_)
+        combined = get_combined_regimes(vol_regimes=vol, dir_regimes=dir_)
 
         assert combined[0] == "HIGH-UP"
         assert combined[1] == "LOW-DOWN"
@@ -233,7 +233,7 @@ class TestCombinedRegimes:
         dir_ = np.array(["UP", "DOWN", "FLAT"])
 
         with pytest.raises(ValueError, match="same length"):
-            get_combined_regimes(vol, dir_)
+            get_combined_regimes(vol_regimes=vol, dir_regimes=dir_)
 
     def test_all_combinations(self) -> None:
         """Test all possible regime combinations."""
@@ -242,7 +242,9 @@ class TestCombinedRegimes:
 
         for v in vol_options:
             for d in dir_options:
-                combined = get_combined_regimes(np.array([v]), np.array([d]))
+                combined = get_combined_regimes(
+                    vol_regimes=np.array([v]), dir_regimes=np.array([d])
+                )
                 assert combined[0] == f"{v}-{d}"
 
 
@@ -344,7 +346,7 @@ class TestRegimeIntegration:
 
         # Classify direction with threshold
         threshold = np.percentile(np.abs(changes), 70)
-        dir_regimes = classify_direction_regime(changes, threshold)
+        dir_regimes = classify_direction_regime(changes, threshold=threshold)
 
         # Ensure same length (trim vol to match changes)
         min_len = min(len(vol_regimes), len(dir_regimes))
@@ -352,7 +354,7 @@ class TestRegimeIntegration:
         dir_regimes = dir_regimes[:min_len]
 
         # Combine
-        combined = get_combined_regimes(vol_regimes, dir_regimes)
+        combined = get_combined_regimes(vol_regimes=vol_regimes, dir_regimes=dir_regimes)
 
         # Get counts
         counts = get_regime_counts(combined)
@@ -447,7 +449,9 @@ class TestComputeStratifiedMetrics:
         actuals = np.array([1.1, 2.2, 2.8, 4.1, 4.9] * 20)
         regimes = np.array(["A", "A", "B", "B", "B"] * 20)
 
-        result = compute_stratified_metrics(predictions, actuals, regimes, min_n=5)
+        result = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=regimes, min_n=5
+        )
 
         assert result.n_total == 100
         assert result.overall_mae > 0
@@ -462,7 +466,9 @@ class TestComputeStratifiedMetrics:
         actuals = np.array([1.1, 1.0, 0.9, 3.0, 4.0, 6.0] * 10)  # A: small error, B: large error
         regimes = np.array(["A", "A", "A", "B", "B", "B"] * 10)
 
-        result = compute_stratified_metrics(predictions, actuals, regimes, min_n=5)
+        result = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=regimes, min_n=5
+        )
 
         # Regime A should have lower MAE than regime B
         assert result.by_regime["A"]["mae"] < result.by_regime["B"]["mae"]
@@ -473,7 +479,9 @@ class TestComputeStratifiedMetrics:
         actuals = np.array([1.1] * 100 + [2.1] * 5)
         regimes = np.array(["A"] * 100 + ["B"] * 5)
 
-        result = compute_stratified_metrics(predictions, actuals, regimes, min_n=10)
+        result = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=regimes, min_n=10
+        )
 
         assert "A" in result.by_regime
         assert "B" not in result.by_regime  # Masked
@@ -485,7 +493,9 @@ class TestComputeStratifiedMetrics:
         actuals = np.array([1.1] * 50 + [2.1] * 30 + [3.1] * 20)
         regimes = np.array(["A"] * 50 + ["B"] * 30 + ["C"] * 20)
 
-        result = compute_stratified_metrics(predictions, actuals, regimes, min_n=10)
+        result = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=regimes, min_n=10
+        )
 
         total_pct = sum(r["pct"] for r in result.by_regime.values())
         assert abs(total_pct - 100.0) < 0.1
@@ -494,25 +504,25 @@ class TestComputeStratifiedMetrics:
         """Should raise ValueError on empty arrays."""
         with pytest.raises(ValueError, match="cannot be empty"):
             compute_stratified_metrics(
-                np.array([]),
-                np.array([]),
-                np.array([]),
+                predictions=np.array([]),
+                actuals=np.array([]),
+                regimes=np.array([]),
             )
 
     def test_raises_on_length_mismatch(self) -> None:
         """Should raise ValueError on length mismatch."""
         with pytest.raises(ValueError, match="same length"):
             compute_stratified_metrics(
-                np.array([1.0, 2.0]),
-                np.array([1.1, 2.1, 3.1]),
-                np.array(["A", "B"]),
+                predictions=np.array([1.0, 2.0]),
+                actuals=np.array([1.1, 2.1, 3.1]),
+                regimes=np.array(["A", "B"]),
             )
 
         with pytest.raises(ValueError, match="same length"):
             compute_stratified_metrics(
-                np.array([1.0, 2.0]),
-                np.array([1.1, 2.1]),
-                np.array(["A"]),
+                predictions=np.array([1.0, 2.0]),
+                actuals=np.array([1.1, 2.1]),
+                regimes=np.array(["A"]),
             )
 
     def test_rmse_greater_than_mae(self) -> None:
@@ -522,7 +532,9 @@ class TestComputeStratifiedMetrics:
         actuals = predictions + rng.normal(0, 0.5, 200)  # Non-uniform errors
         regimes = np.array(["A"] * 100 + ["B"] * 100)
 
-        result = compute_stratified_metrics(predictions, actuals, regimes, min_n=10)
+        result = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=regimes, min_n=10
+        )
 
         # RMSE >= MAE by Cauchy-Schwarz
         assert result.overall_rmse >= result.overall_mae
@@ -548,7 +560,9 @@ class TestComputeStratifiedMetrics:
         # Classify volatility
         vol_regimes = classify_volatility_regime(values, window=13, basis="changes")
 
-        result = compute_stratified_metrics(predictions, actuals, vol_regimes, min_n=10)
+        result = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=vol_regimes, min_n=10
+        )
 
         # Should have at least some regimes
         assert len(result.by_regime) > 0
@@ -564,9 +578,11 @@ class TestComputeStratifiedMetrics:
 
         # Classify direction
         threshold = np.percentile(np.abs(actuals), 70)
-        dir_regimes = classify_direction_regime(actuals, threshold)
+        dir_regimes = classify_direction_regime(actuals, threshold=threshold)
 
-        result = compute_stratified_metrics(predictions, actuals, dir_regimes, min_n=5)
+        result = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=dir_regimes, min_n=5
+        )
 
         # Should have UP, DOWN, and/or FLAT
         assert len(result.by_regime) > 0
@@ -578,12 +594,16 @@ class TestComputeStratifiedMetrics:
         regimes = np.array(["A"] * 15 + ["B"] * 10 + ["C"] * 5)
 
         # With min_n=5, all should be included
-        result_low = compute_stratified_metrics(predictions, actuals, regimes, min_n=5)
+        result_low = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=regimes, min_n=5
+        )
         assert len(result_low.by_regime) == 3
         assert len(result_low.masked_regimes) == 0
 
         # With min_n=12, C and B should be masked
-        result_high = compute_stratified_metrics(predictions, actuals, regimes, min_n=12)
+        result_high = compute_stratified_metrics(
+            predictions=predictions, actuals=actuals, regimes=regimes, min_n=12
+        )
         assert len(result_high.by_regime) == 1
         assert "A" in result_high.by_regime
         assert "B" in result_high.masked_regimes

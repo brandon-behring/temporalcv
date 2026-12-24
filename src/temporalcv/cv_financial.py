@@ -52,6 +52,7 @@ from typing import Any, ClassVar
 import numpy as np
 from sklearn.model_selection import BaseCrossValidator
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -93,6 +94,7 @@ class PurgedSplit:
         return result_to_dict(self)
 
 
+@keyword_only_after(0)
 def compute_label_overlap(
     n_samples: int,
     horizon: int,
@@ -123,7 +125,7 @@ def compute_label_overlap(
 
     Examples
     --------
-    >>> overlap = compute_label_overlap(10, horizon=3)
+    >>> overlap = compute_label_overlap(n_samples=10, horizon=3)
     >>> bool(overlap[0, 2])  # Samples 0 and 2 share data (within horizon)
     True
     >>> bool(overlap[0, 5])  # Samples 0 and 5 don't share data
@@ -148,6 +150,7 @@ def compute_label_overlap(
     return result
 
 
+@keyword_only_after(0)
 def estimate_purge_gap(
     horizon: int,
     decay_factor: float = 1.0,
@@ -350,6 +353,7 @@ class PurgedKFold(BaseCrossValidator):  # type: ignore[misc]
     PurgedWalkForward : Time-ordered CV with purging.
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         n_splits: int = 5,
@@ -558,6 +562,7 @@ class CombinatorialPurgedCV(BaseCrossValidator):  # type: ignore[misc]
     PurgedKFold : Standard purged K-fold (each sample tested once).
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         n_splits: int = 5,
@@ -748,6 +753,7 @@ class PurgedWalkForward(BaseCrossValidator):  # type: ignore[misc]
     PurgedKFold : Purged K-fold (not time-ordered).
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         n_splits: int = 5,

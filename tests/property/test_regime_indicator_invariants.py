@@ -40,11 +40,19 @@ def test_no_indicator_depends_on_later_rows(
     series, later, found, train_size = split
     for kind in (series, later):
         assert len(kind) == len(series)
-    a = classify_regimes_from_changepoints(series, found, method, train_size=train_size)  # type: ignore[arg-type]
-    b = classify_regimes_from_changepoints(later, found, method, train_size=train_size)  # type: ignore[arg-type]
+    a = classify_regimes_from_changepoints(
+        series, changepoints=found, method=method, train_size=train_size
+    )  # type: ignore[arg-type]
+    b = classify_regimes_from_changepoints(
+        later, changepoints=found, method=method, train_size=train_size
+    )  # type: ignore[arg-type]
     np.testing.assert_array_equal(a, b)
-    first = create_regime_indicators(series, found, window, train_size=train_size)
-    second = create_regime_indicators(later, found, window, train_size=train_size)
+    first = create_regime_indicators(
+        series, changepoints=found, recent_window=window, train_size=train_size
+    )
+    second = create_regime_indicators(
+        later, changepoints=found, recent_window=window, train_size=train_size
+    )
     for key in first:
         np.testing.assert_array_equal(first[key], second[key], err_msg=key)
 
@@ -56,7 +64,9 @@ def test_the_training_rows_are_labelled_as_a_series_of_their_own(
 ) -> None:
     """The labels of the training rows are those of the training rows alone."""
     series, _, found, train_size = split
-    labels = classify_regimes_from_changepoints(series, found, method, train_size=train_size)  # type: ignore[arg-type]
-    own = classify_regimes_from_changepoints(series[:train_size], found, method)  # type: ignore[arg-type]
+    labels = classify_regimes_from_changepoints(
+        series, changepoints=found, method=method, train_size=train_size
+    )  # type: ignore[arg-type]
+    own = classify_regimes_from_changepoints(series[:train_size], changepoints=found, method=method)  # type: ignore[arg-type]
     np.testing.assert_array_equal(labels[:train_size], own)
     assert set(labels[train_size:]) <= {own[-1]}

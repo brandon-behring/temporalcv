@@ -23,6 +23,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import check_option
 from temporalcv.compare.base import ForecastAdapter
 
@@ -85,6 +86,7 @@ class StatsforecastAdapter(ForecastAdapter):
     (10,)
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         model: Literal[

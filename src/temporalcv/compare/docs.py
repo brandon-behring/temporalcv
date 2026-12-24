@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv.compare.base import ComparisonReport, ComparisonResult
 
 # =============================================================================
@@ -27,6 +28,7 @@ from temporalcv.compare.base import ComparisonReport, ComparisonResult
 # =============================================================================
 
 
+@keyword_only_after(1)
 def generate_benchmark_docs(
     report: ComparisonReport,
     metadata: dict[str, Any] | None = None,

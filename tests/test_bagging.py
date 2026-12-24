@@ -355,20 +355,20 @@ class TestTimeSeriesBagger:
     def test_validates_n_estimators(self) -> None:
         """Should validate n_estimators."""
         with pytest.raises(ValueError, match="n_estimators"):
-            TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap(), n_estimators=0)
+            TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=0)
 
     def test_validates_aggregation(self) -> None:
         """Should validate aggregation method."""
         with pytest.raises(ValueError, match="aggregation"):
             TimeSeriesBagger(
                 SimpleModel(),
-                MovingBlockBootstrap(),
+                strategy=MovingBlockBootstrap(),
                 aggregation="invalid",  # type: ignore[arg-type]
             )
 
     def test_fit_validates_input(self) -> None:
         """fit should validate input data."""
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap())
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap())
 
         with pytest.raises(ValueError, match="length mismatch"):
             bagger.fit(np.zeros((10, 3)), np.zeros(5))
@@ -378,7 +378,7 @@ class TestTimeSeriesBagger:
 
     def test_predict_requires_fit(self) -> None:
         """predict should fail without fit."""
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap())
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap())
 
         with pytest.raises(RuntimeError, match="must be fitted"):
             bagger.predict(np.zeros((5, 3)))
@@ -386,7 +386,7 @@ class TestTimeSeriesBagger:
     def test_fit_creates_estimators(self, linear_data) -> None:
         """fit should create n_estimators fitted models."""
         X, y = linear_data
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap(), n_estimators=10)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=10)
 
         bagger.fit(X, y)
 
@@ -396,7 +396,7 @@ class TestTimeSeriesBagger:
     def test_predict_returns_correct_shape(self, linear_data) -> None:
         """predict should return correct shape."""
         X, y = linear_data
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap(), n_estimators=5)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=5)
 
         bagger.fit(X, y)
         predictions = bagger.predict(X)
@@ -408,7 +408,7 @@ class TestTimeSeriesBagger:
         X, y = linear_data
         bagger = TimeSeriesBagger(
             SimpleModel(),
-            MovingBlockBootstrap(),
+            strategy=MovingBlockBootstrap(),
             n_estimators=5,
             aggregation="mean",
         )
@@ -426,7 +426,7 @@ class TestTimeSeriesBagger:
         X, y = linear_data
         bagger = TimeSeriesBagger(
             SimpleModel(),
-            MovingBlockBootstrap(),
+            strategy=MovingBlockBootstrap(),
             n_estimators=5,
             aggregation="median",
         )
@@ -442,7 +442,7 @@ class TestTimeSeriesBagger:
     def test_predict_with_uncertainty(self, linear_data) -> None:
         """predict_with_uncertainty should return mean and std."""
         X, y = linear_data
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap(), n_estimators=10)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=10)
 
         bagger.fit(X, y)
         mean, std = bagger.predict_with_uncertainty(X)
@@ -454,7 +454,7 @@ class TestTimeSeriesBagger:
     def test_predict_interval(self, linear_data) -> None:
         """predict_interval should return mean, lower, upper."""
         X, y = linear_data
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap(), n_estimators=20)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=20)
 
         bagger.fit(X, y)
         mean, lower, upper = bagger.predict_interval(X, alpha=0.10)
@@ -468,7 +468,7 @@ class TestTimeSeriesBagger:
     def test_predict_interval_validates_alpha(self, linear_data) -> None:
         """predict_interval should validate alpha."""
         X, y = linear_data
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap())
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap())
         bagger.fit(X, y)
 
         with pytest.raises(ValueError, match="alpha must be in"):
@@ -481,13 +481,13 @@ class TestTimeSeriesBagger:
         X, y = linear_data
 
         bagger1 = TimeSeriesBagger(
-            SimpleModel(), MovingBlockBootstrap(), n_estimators=5, random_state=42
+            SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=5, random_state=42
         )
         bagger1.fit(X, y)
         pred1 = bagger1.predict(X)
 
         bagger2 = TimeSeriesBagger(
-            SimpleModel(), MovingBlockBootstrap(), n_estimators=5, random_state=42
+            SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=5, random_state=42
         )
         bagger2.fit(X, y)
         pred2 = bagger2.predict(X)
@@ -496,7 +496,7 @@ class TestTimeSeriesBagger:
 
     def test_repr(self) -> None:
         """Should have informative repr."""
-        bagger = TimeSeriesBagger(SimpleModel(), MovingBlockBootstrap(), n_estimators=10)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=MovingBlockBootstrap(), n_estimators=10)
         r = repr(bagger)
         assert "TimeSeriesBagger" in r
         assert "MovingBlockBootstrap" in r
@@ -515,7 +515,7 @@ class TestFeatureBaggingIntegration:
         """Feature bagging should work end-to-end."""
         X, y = linear_data
         strategy = FeatureBagging(max_features=0.6)
-        bagger = TimeSeriesBagger(SimpleModel(), strategy, n_estimators=5)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=strategy, n_estimators=5)
 
         bagger.fit(X, y)
         predictions = bagger.predict(X)
@@ -526,7 +526,7 @@ class TestFeatureBaggingIntegration:
         """Each estimator should see its own feature subset."""
         X, y = linear_data
         strategy = FeatureBagging(max_features=0.6)
-        bagger = TimeSeriesBagger(SimpleModel(), strategy, n_estimators=3)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=strategy, n_estimators=3)
 
         bagger.fit(X, y)
 
@@ -556,13 +556,17 @@ class TestSharedStrategy:
         """Fitting a second bagger with the same FeatureBagging object changes nothing."""
         X, y = self._x5_data()
         strategy = FeatureBagging(0.5)
-        first = TimeSeriesBagger(LinearRegression(), strategy, n_estimators=3, random_state=1)
+        first = TimeSeriesBagger(
+            LinearRegression(), strategy=strategy, n_estimators=3, random_state=1
+        )
         first.fit(X, y)
         before = first.predict(X)
         mean_before, std_before = first.predict_with_uncertainty(X)
         interval_before = first.predict_interval(X)
 
-        second = TimeSeriesBagger(LinearRegression(), strategy, n_estimators=3, random_state=2)
+        second = TimeSeriesBagger(
+            LinearRegression(), strategy=strategy, n_estimators=3, random_state=2
+        )
         second.fit(X, y)
 
         np.testing.assert_array_equal(first.predict(X), before)
@@ -579,14 +583,14 @@ class TestSharedStrategy:
         X, y = self._x5_data()
         shared = FeatureBagging(0.5)
         with_shared = [
-            TimeSeriesBagger(LinearRegression(), shared, n_estimators=3, random_state=seed).fit(
-                X, y
-            )
+            TimeSeriesBagger(
+                LinearRegression(), strategy=shared, n_estimators=3, random_state=seed
+            ).fit(X, y)
             for seed in (1, 2)
         ]
         with_own = [
             TimeSeriesBagger(
-                LinearRegression(), FeatureBagging(0.5), n_estimators=3, random_state=seed
+                LinearRegression(), strategy=FeatureBagging(0.5), n_estimators=3, random_state=seed
             ).fit(X, y)
             for seed in (1, 2)
         ]
@@ -598,7 +602,7 @@ class TestSharedStrategy:
         """strategy_ is a copy taken at fit time; the caller's object still holds its indices."""
         X, y = linear_data
         strategy = FeatureBagging(max_features=0.6)
-        bagger = TimeSeriesBagger(SimpleModel(), strategy, n_estimators=4, random_state=0)
+        bagger = TimeSeriesBagger(SimpleModel(), strategy=strategy, n_estimators=4, random_state=0)
         assert bagger.strategy_ is None
 
         bagger.fit(X, y)
@@ -622,7 +626,7 @@ class TestSharedStrategy:
         """A second fit of the same bagger predicts from the second fit's feature subsets."""
         X, y = linear_data
         bagger = TimeSeriesBagger(
-            SimpleModel(), FeatureBagging(max_features=0.6), n_estimators=4, random_state=0
+            SimpleModel(), strategy=FeatureBagging(max_features=0.6), n_estimators=4, random_state=0
         )
         first = bagger.fit(X, y).predict(X)
         first_copy = bagger.strategy_
@@ -640,7 +644,9 @@ class TestSharedStrategy:
                 raise RuntimeError("holds an open handle")
 
         X, y = linear_data
-        bagger = TimeSeriesBagger(SimpleModel(), Uncopyable(block_length=5), n_estimators=2)
+        bagger = TimeSeriesBagger(
+            SimpleModel(), strategy=Uncopyable(block_length=5), n_estimators=2
+        )
 
         with pytest.raises(TypeError, match="Uncopyable cannot be deep-copied.*open handle"):
             bagger.fit(X, y)
@@ -663,7 +669,10 @@ class TestSharedStrategy:
 
         X, y = linear_data
         bagger = TimeSeriesBagger(
-            FailsOnSecondFit(), FeatureBagging(max_features=0.6), n_estimators=3, random_state=0
+            FailsOnSecondFit(),
+            strategy=FeatureBagging(max_features=0.6),
+            n_estimators=3,
+            random_state=0,
         )
         before = bagger.fit(X, y).predict(X)
 
@@ -726,7 +735,7 @@ class TestEstimatorSeeds:
     def _forest_bagger(random_state: int | None, forest_seed: int | None) -> TimeSeriesBagger:
         return TimeSeriesBagger(
             RandomForestRegressor(n_estimators=20, random_state=forest_seed, n_jobs=1),
-            MovingBlockBootstrap(block_length=10),
+            strategy=MovingBlockBootstrap(block_length=10),
             n_estimators=10,
             random_state=random_state,
         )
@@ -783,7 +792,10 @@ class TestEstimatorSeeds:
                 [("scale", StandardScaler()), ("forest", RandomForestRegressor(n_estimators=10))]
             )
             return TimeSeriesBagger(
-                model, MovingBlockBootstrap(block_length=10), n_estimators=4, random_state=7
+                model,
+                strategy=MovingBlockBootstrap(block_length=10),
+                n_estimators=4,
+                random_state=7,
             )
 
         first, second = make().fit(X, y), make().fit(X, y)
@@ -800,7 +812,7 @@ class TestEstimatorSeeds:
         def fit_predict(random_state: int) -> np.ndarray:
             bagger = TimeSeriesBagger(
                 _NoisyModel(),
-                MovingBlockBootstrap(block_length=5),
+                strategy=MovingBlockBootstrap(block_length=5),
                 n_estimators=6,
                 random_state=random_state,
             )
@@ -819,7 +831,9 @@ class TestEstimatorSeeds:
         """
         X, y = linear_data
         strategy = MovingBlockBootstrap(block_length=10)
-        bagger = TimeSeriesBagger(Ridge(alpha=1.0), strategy, n_estimators=5, random_state=42)
+        bagger = TimeSeriesBagger(
+            Ridge(alpha=1.0), strategy=strategy, n_estimators=5, random_state=42
+        )
 
         predictions = bagger.fit(X, y).predict(X[:3])
 

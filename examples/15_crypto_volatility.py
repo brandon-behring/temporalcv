@@ -211,7 +211,7 @@ print("=" * 70)
 
 # Split Conformal (WRONG for non-stationary data)
 scp = SplitConformalPredictor(alpha=0.10)  # 90% intervals
-scp.calibrate(cal_preds, y_cal)
+scp.calibrate(predictions=cal_preds, actuals=y_cal)
 
 print("❌ Split Conformal Prediction:")
 print(f"   Calibration regime: {cal_df['regime'].iloc[0]} (low volatility)")
@@ -273,7 +273,7 @@ has no units, so the same gamma serves returns in percent or in fractions.
 # Adaptive Conformal (CORRECT for non-stationary data)
 # gamma=0.02 follows a 30-day crash; the default 0.005, the paper's, is too slow for it here.
 acp = AdaptiveConformalPredictor(alpha=0.10, gamma=0.02)
-acp.initialize(cal_preds, y_cal)
+acp.initialize(initial_predictions=cal_preds, initial_actuals=y_cal)
 
 print("✅ Adaptive Conformal Prediction:")
 print(f"   Initial quantile: {acp.quantile_history[0]:.4f}")
@@ -302,7 +302,7 @@ for i in range(len(test_preds)):
     adaptive_quantiles.append(acp.quantile_history[-1])
 
     # Update based on coverage
-    acp.update(pred, actual)
+    acp.update(prediction=pred, actual=actual)
 
 # Add to DataFrame
 test_df_with_preds["lower_adaptive"] = adaptive_lowers

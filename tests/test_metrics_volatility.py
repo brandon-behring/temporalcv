@@ -217,7 +217,9 @@ class TestComputeVolatilityNormalizedMAE:
         _, actuals = predictions_actuals
         volatility = np.abs(actuals) + 0.1  # Avoid division issues
 
-        vnmae = compute_volatility_normalized_mae(actuals, actuals, volatility)
+        vnmae = compute_volatility_normalized_mae(
+            predictions=actuals, actuals=actuals, volatility=volatility
+        )
         assert vnmae == pytest.approx(0.0, abs=1e-10)
 
     def test_normalization_effect(self):
@@ -227,11 +229,15 @@ class TestComputeVolatilityNormalizedMAE:
 
         # Low volatility -> high normalized error
         low_vol = np.array([0.1, 0.1])
-        vnmae_low = compute_volatility_normalized_mae(predictions, actuals, low_vol)
+        vnmae_low = compute_volatility_normalized_mae(
+            predictions=predictions, actuals=actuals, volatility=low_vol
+        )
 
         # High volatility -> low normalized error
         high_vol = np.array([10.0, 10.0])
-        vnmae_high = compute_volatility_normalized_mae(predictions, actuals, high_vol)
+        vnmae_high = compute_volatility_normalized_mae(
+            predictions=predictions, actuals=actuals, volatility=high_vol
+        )
 
         assert vnmae_low > vnmae_high
 
@@ -246,8 +252,12 @@ class TestComputeVolatilityNormalizedMAE:
         actual2 = np.array([10.0])
         vol2 = np.array([10.0])
 
-        vnmae1 = compute_volatility_normalized_mae(pred1, actual1, vol1)
-        vnmae2 = compute_volatility_normalized_mae(pred2, actual2, vol2)
+        vnmae1 = compute_volatility_normalized_mae(
+            predictions=pred1, actuals=actual1, volatility=vol1
+        )
+        vnmae2 = compute_volatility_normalized_mae(
+            predictions=pred2, actuals=actual2, volatility=vol2
+        )
 
         # Same relative error -> same normalized error
         assert vnmae1 == pytest.approx(vnmae2, rel=0.01)
@@ -256,15 +266,17 @@ class TestComputeVolatilityNormalizedMAE:
         """Different lengths raise ValueError."""
         with pytest.raises(ValueError, match="lengths must match"):
             compute_volatility_normalized_mae(
-                np.array([1, 2]),
-                np.array([1, 2, 3]),
-                np.array([0.1, 0.1]),
+                predictions=np.array([1, 2]),
+                actuals=np.array([1, 2, 3]),
+                volatility=np.array([0.1, 0.1]),
             )
 
     def test_empty_array_error(self):
         """Empty arrays raise ValueError."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_volatility_normalized_mae(np.array([]), np.array([]), np.array([]))
+            compute_volatility_normalized_mae(
+                predictions=np.array([]), actuals=np.array([]), volatility=np.array([])
+            )
 
 
 # =============================================================================
@@ -285,7 +297,7 @@ class TestComputeVolatilityWeightedMAE:
         volatility = np.array([0.1, 10.0])
 
         wmae = compute_volatility_weighted_mae(
-            predictions, actuals, volatility, weighting="inverse"
+            predictions=predictions, actuals=actuals, volatility=volatility, weighting="inverse"
         )
 
         # Weighted MAE should be closer to error at low-vol point
@@ -304,7 +316,7 @@ class TestComputeVolatilityWeightedMAE:
         volatility = np.array([0.1, 10.0])
 
         wmae = compute_volatility_weighted_mae(
-            predictions, actuals, volatility, weighting="importance"
+            predictions=predictions, actuals=actuals, volatility=volatility, weighting="importance"
         )
 
         # WMAE should be closer to error at high-vol point (10.0)
@@ -315,7 +327,9 @@ class TestComputeVolatilityWeightedMAE:
         predictions, actuals = predictions_actuals
         volatility = np.ones(len(predictions))
 
-        wmae = compute_volatility_weighted_mae(predictions, actuals, volatility)
+        wmae = compute_volatility_weighted_mae(
+            predictions=predictions, actuals=actuals, volatility=volatility
+        )
         mae = np.mean(np.abs(predictions - actuals))
 
         assert wmae == pytest.approx(mae, rel=1e-6)
@@ -326,21 +340,25 @@ class TestComputeVolatilityWeightedMAE:
         volatility = np.ones(len(predictions))
 
         with pytest.raises(ValueError, match="weighting must be"):
-            compute_volatility_weighted_mae(predictions, actuals, volatility, weighting="invalid")
+            compute_volatility_weighted_mae(
+                predictions=predictions, actuals=actuals, volatility=volatility, weighting="invalid"
+            )
 
     def test_length_mismatch_error(self):
         """Different lengths raise ValueError."""
         with pytest.raises(ValueError, match="lengths must match"):
             compute_volatility_weighted_mae(
-                np.array([1, 2]),
-                np.array([1, 2, 3]),
-                np.array([0.1, 0.1]),
+                predictions=np.array([1, 2]),
+                actuals=np.array([1, 2, 3]),
+                volatility=np.array([0.1, 0.1]),
             )
 
     def test_empty_array_error(self):
         """Empty arrays raise ValueError."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_volatility_weighted_mae(np.array([]), np.array([]), np.array([]))
+            compute_volatility_weighted_mae(
+                predictions=np.array([]), actuals=np.array([]), volatility=np.array([])
+            )
 
 
 # =============================================================================
@@ -355,7 +373,9 @@ class TestComputeVolatilityStratifiedMetrics:
         """Basic stratification produces valid result."""
         predictions, actuals = predictions_actuals
 
-        result = compute_volatility_stratified_metrics(predictions, actuals, window=13)
+        result = compute_volatility_stratified_metrics(
+            predictions=predictions, actuals=actuals, window=13
+        )
 
         assert isinstance(result, VolatilityStratifiedResult)
         assert result.overall_mae > 0
@@ -368,7 +388,7 @@ class TestComputeVolatilityStratifiedMetrics:
         predictions, actuals = predictions_actuals
         n = len(predictions)
 
-        result = compute_volatility_stratified_metrics(predictions, actuals)
+        result = compute_volatility_stratified_metrics(predictions=predictions, actuals=actuals)
 
         # Each tercile should have about n/3 observations
         expected = n / 3
@@ -383,7 +403,7 @@ class TestComputeVolatilityStratifiedMetrics:
         """Overall MAE matches direct computation."""
         predictions, actuals = predictions_actuals
 
-        result = compute_volatility_stratified_metrics(predictions, actuals)
+        result = compute_volatility_stratified_metrics(predictions=predictions, actuals=actuals)
         direct_mae = np.mean(np.abs(predictions - actuals))
 
         assert result.overall_mae == pytest.approx(direct_mae, rel=1e-6)
@@ -393,7 +413,9 @@ class TestComputeVolatilityStratifiedMetrics:
         predictions, actuals = predictions_actuals
         volatility = np.abs(actuals) + 0.1
 
-        result = compute_volatility_stratified_metrics(predictions, actuals, volatility=volatility)
+        result = compute_volatility_stratified_metrics(
+            predictions=predictions, actuals=actuals, volatility=volatility
+        )
 
         assert isinstance(result, VolatilityStratifiedResult)
 
@@ -401,7 +423,7 @@ class TestComputeVolatilityStratifiedMetrics:
         """Volatility thresholds are correctly ordered."""
         predictions, actuals = predictions_actuals
 
-        result = compute_volatility_stratified_metrics(predictions, actuals)
+        result = compute_volatility_stratified_metrics(predictions=predictions, actuals=actuals)
 
         low_upper, high_lower = result.vol_thresholds
         assert low_upper < high_lower
@@ -410,7 +432,7 @@ class TestComputeVolatilityStratifiedMetrics:
         """Summary method produces string output."""
         predictions, actuals = predictions_actuals
 
-        result = compute_volatility_stratified_metrics(predictions, actuals)
+        result = compute_volatility_stratified_metrics(predictions=predictions, actuals=actuals)
         summary = result.summary()
 
         assert isinstance(summary, str)
@@ -422,8 +444,8 @@ class TestComputeVolatilityStratifiedMetrics:
         """Different lengths raise ValueError."""
         with pytest.raises(ValueError, match="lengths must match"):
             compute_volatility_stratified_metrics(
-                np.array([1, 2]),
-                np.array([1, 2, 3]),
+                predictions=np.array([1, 2]),
+                actuals=np.array([1, 2, 3]),
             )
 
     def test_volatility_length_mismatch_error(self, predictions_actuals):
@@ -432,13 +454,13 @@ class TestComputeVolatilityStratifiedMetrics:
 
         with pytest.raises(ValueError, match="volatility length must match"):
             compute_volatility_stratified_metrics(
-                predictions, actuals, volatility=np.array([0.1, 0.2])
+                predictions=predictions, actuals=actuals, volatility=np.array([0.1, 0.2])
             )
 
     def test_empty_array_error(self):
         """Empty arrays raise ValueError."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_volatility_stratified_metrics(np.array([]), np.array([]))
+            compute_volatility_stratified_metrics(predictions=np.array([]), actuals=np.array([]))
 
 
 # =============================================================================
@@ -464,10 +486,10 @@ class TestVolatilityMetricsIntegration:
         high_volatility = np.full(50, 0.1)
 
         vnmae_low = compute_volatility_normalized_mae(
-            low_vol_preds, low_vol_actuals, low_volatility
+            predictions=low_vol_preds, actuals=low_vol_actuals, volatility=low_volatility
         )
         vnmae_high = compute_volatility_normalized_mae(
-            high_vol_preds, high_vol_actuals, high_volatility
+            predictions=high_vol_preds, actuals=high_vol_actuals, volatility=high_volatility
         )
 
         # Same relative error ratio -> similar VN-MAE
@@ -498,7 +520,9 @@ class TestVolatilityMetricsIntegration:
         predictions[100:] = actuals[100:] + rng.normal(0, 0.5, 50)
         volatility[100:] = 0.5
 
-        result = compute_volatility_stratified_metrics(predictions, actuals, volatility=volatility)
+        result = compute_volatility_stratified_metrics(
+            predictions=predictions, actuals=actuals, volatility=volatility
+        )
 
         # Should see increasing MAE from low to high vol
         assert result.low_vol_mae < result.med_vol_mae < result.high_vol_mae
@@ -518,7 +542,9 @@ class TestVolatilityMetricsEdgeCases:
         actuals = np.array([1.1, 2.1])
         volatility = np.array([1e-10, 1e-10])
 
-        vnmae = compute_volatility_normalized_mae(predictions, actuals, volatility, epsilon=1e-8)
+        vnmae = compute_volatility_normalized_mae(
+            predictions=predictions, actuals=actuals, volatility=volatility, epsilon=1e-8
+        )
         assert np.isfinite(vnmae)
 
     def test_large_values(self):
@@ -527,7 +553,9 @@ class TestVolatilityMetricsEdgeCases:
         actuals = np.array([1.1e10, 2.1e10])
         volatility = np.array([1e9, 1e9])
 
-        vnmae = compute_volatility_normalized_mae(predictions, actuals, volatility)
+        vnmae = compute_volatility_normalized_mae(
+            predictions=predictions, actuals=actuals, volatility=volatility
+        )
         assert np.isfinite(vnmae)
 
     def test_small_sample(self):
@@ -536,7 +564,9 @@ class TestVolatilityMetricsEdgeCases:
         actuals = np.array([1.1, 2.2, 2.9])
 
         # Stratified metrics might have empty terciles
-        result = compute_volatility_stratified_metrics(predictions, actuals, window=2)
+        result = compute_volatility_stratified_metrics(
+            predictions=predictions, actuals=actuals, window=2
+        )
         assert result.n_low + result.n_med + result.n_high == 3
 
     def test_list_inputs_all_functions(self):
@@ -546,10 +576,18 @@ class TestVolatilityMetricsEdgeCases:
         volatility = [0.1, 0.1, 0.1, 0.1, 0.1]
 
         assert isinstance(
-            compute_volatility_normalized_mae(predictions, actuals, volatility), float
+            compute_volatility_normalized_mae(
+                predictions=predictions, actuals=actuals, volatility=volatility
+            ),
+            float,
         )
-        assert isinstance(compute_volatility_weighted_mae(predictions, actuals, volatility), float)
         assert isinstance(
-            compute_volatility_stratified_metrics(predictions, actuals),
+            compute_volatility_weighted_mae(
+                predictions=predictions, actuals=actuals, volatility=volatility
+            ),
+            float,
+        )
+        assert isinstance(
+            compute_volatility_stratified_metrics(predictions=predictions, actuals=actuals),
             VolatilityStratifiedResult,
         )

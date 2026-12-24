@@ -158,7 +158,7 @@ report, metadata = load_benchmark_results(
 )
 
 # Generate comprehensive documentation
-docs = generate_benchmark_docs(report, metadata)
+docs = generate_benchmark_docs(report, metadata=metadata)
 
 # Save to docs
 Path("docs/benchmarks.md").write_text(docs)

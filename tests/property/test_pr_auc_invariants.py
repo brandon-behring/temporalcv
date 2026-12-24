@@ -42,7 +42,7 @@ def test_equals_average_precision(rows: list[tuple[float, int]]) -> None:
 
     expected = average_precision_score(labels, probs)
 
-    assert abs(compute_pr_auc(probs, labels).pr_auc - expected) <= 1e-12
+    assert abs(compute_pr_auc(pred_probs=probs, actual_binary=labels).pr_auc - expected) <= 1e-12
 
 
 @settings(max_examples=100, deadline=None)
@@ -53,8 +53,8 @@ def test_the_order_of_the_rows_changes_nothing(
     probs, labels = _arrays(rows)
     order = np.array(data.draw(st.permutations(range(len(rows)))), dtype=np.intp)
 
-    first = compute_pr_auc(probs, labels)
-    reordered = compute_pr_auc(probs[order], labels[order])
+    first = compute_pr_auc(pred_probs=probs, actual_binary=labels)
+    reordered = compute_pr_auc(pred_probs=probs[order], actual_binary=labels[order])
 
     assert reordered.pr_auc == first.pr_auc
     assert reordered.precision_at_50_recall == first.precision_at_50_recall

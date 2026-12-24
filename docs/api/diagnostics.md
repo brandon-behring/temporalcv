@@ -17,7 +17,7 @@ When a DM test shows significant difference between models, you should ask: "Is 
 from temporalcv.diagnostics import compute_dm_influence
 
 # Get influence scores for each observation
-influence = compute_dm_influence(errors1, errors2, h=1)
+influence = compute_dm_influence(errors1=errors1, errors2=errors2, h=1)
 
 # Check for high-influence observations
 print(f"High-influence observations: {influence.n_high_influence_obs}")

@@ -40,7 +40,7 @@ Example
 >>>
 >>> # Calibrate on held-out predictions
 >>> conformal = SplitConformalPredictor(alpha=0.05)
->>> _ = conformal.calibrate(cal_predictions, cal_actuals)
+>>> _ = conformal.calibrate(predictions=cal_predictions, actuals=cal_actuals)
 >>>
 >>> # Generate intervals for new predictions
 >>> intervals = conformal.predict_interval(test_predictions)
@@ -74,6 +74,7 @@ from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -387,7 +388,7 @@ class SplitConformalPredictor:
     >>> cal_actuals = cal_preds + rng.standard_normal(100) * 0.5
     >>> test_preds = rng.standard_normal(50)
     >>> scp = SplitConformalPredictor(alpha=0.10)  # 90% intervals
-    >>> _ = scp.calibrate(cal_preds, cal_actuals)
+    >>> _ = scp.calibrate(predictions=cal_preds, actuals=cal_actuals)
     >>> intervals = scp.predict_interval(test_preds)
     >>> bool(scp.quantile_ > 0)
     True
@@ -424,6 +425,7 @@ class SplitConformalPredictor:
         self.alpha = alpha
         self.quantile_: float | None = None
 
+    @keyword_only_after(0)
     def calibrate(
         self,
         predictions: ArrayLike,
@@ -822,22 +824,24 @@ class AdaptiveConformalPredictor:
     >>> initial_preds = rng.standard_normal(100)
     >>> initial_actuals = initial_preds + rng.standard_normal(100) * 0.5
     >>> acp = AdaptiveConformalPredictor(alpha=0.10)
-    >>> _ = acp.initialize(initial_preds, initial_actuals)
+    >>> _ = acp.initialize(initial_predictions=initial_preds, initial_actuals=initial_actuals)
     >>>
     >>> # Online updates over a stream of (prediction, actual) pairs
     >>> stream_preds = rng.standard_normal(20)
     >>> stream_actuals = stream_preds + rng.standard_normal(20) * 0.5
     >>> for pred, actual in zip(stream_preds, stream_actuals):
     ...     lower, upper = acp.predict_interval(pred)
-    ...     _ = acp.update(pred, actual)
+    ...     _ = acp.update(prediction=pred, actual=actual)
     >>> bool(len(acp.quantile_history) == 21)  # 1 initial + 20 updates
     True
     >>>
     >>> # The same errors in other units give the same intervals in those units
     >>> scaled = AdaptiveConformalPredictor(alpha=0.10)
-    >>> _ = scaled.initialize(1024 * initial_preds, 1024 * initial_actuals)
+    >>> _ = scaled.initialize(
+    ...     initial_predictions=1024 * initial_preds, initial_actuals=1024 * initial_actuals
+    ... )
     >>> for pred, actual in zip(stream_preds, stream_actuals):
-    ...     _ = scaled.update(1024 * pred, 1024 * actual)
+    ...     _ = scaled.update(prediction=1024 * pred, actual=1024 * actual)
     >>> scaled.quantile_history == [1024 * q for q in acp.quantile_history]
     True
 
@@ -852,6 +856,7 @@ class AdaptiveConformalPredictor:
     BootstrapUncertainty : Alternative bootstrap-based intervals.
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         alpha: float = 0.05,
@@ -950,6 +955,7 @@ class AdaptiveConformalPredictor:
         """
         return prediction - half_width, prediction + half_width
 
+    @keyword_only_after(0)
     def initialize(
         self,
         initial_predictions: ArrayLike,
@@ -1036,6 +1042,7 @@ class AdaptiveConformalPredictor:
         self.quantile_history = [half_width]
         return self
 
+    @keyword_only_after(0)
     def update(
         self,
         prediction: float | ArrayLike,
@@ -1196,7 +1203,7 @@ class BellmanConformalPredictor:
     >>> cal_actuals = cal_preds + rng.standard_normal(100) * 0.5
     >>> test_preds = rng.standard_normal(50)
     >>> bcp = BellmanConformalPredictor(alpha=0.10, horizon=10)
-    >>> _ = bcp.initialize(cal_preds, cal_actuals)
+    >>> _ = bcp.initialize(predictions=cal_preds, actuals=cal_actuals)
     >>>
     >>> # Get optimal quantile sequence for test predictions
     >>> quantiles = bcp.solve_optimal_sequence(test_preds, n_steps=20)
@@ -1206,7 +1213,7 @@ class BellmanConformalPredictor:
     >>> # Or use online mode over a stream of (prediction, actual) pairs
     >>> for pred, actual in zip(test_preds[:5], cal_actuals[:5]):
     ...     lower, upper = bcp.predict_interval(pred)
-    ...     _ = bcp.update(pred, actual)
+    ...     _ = bcp.update(prediction=pred, actual=actual)
 
     References
     ----------
@@ -1232,6 +1239,7 @@ class BellmanConformalPredictor:
     .. versionadded:: 1.2.0
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         alpha: float = 0.05,
@@ -1285,6 +1293,7 @@ class BellmanConformalPredictor:
         self._residual_distribution: np.ndarray | None = None
         self._quantile_grid: np.ndarray | None = None
 
+    @keyword_only_after(0)
     def initialize(
         self,
         predictions: ArrayLike,
@@ -1455,6 +1464,7 @@ class BellmanConformalPredictor:
 
         return float(self._quantile_grid[best_j])
 
+    @keyword_only_after(0)
     def update(
         self,
         prediction: float,
@@ -1546,6 +1556,7 @@ class BellmanConformalPredictor:
 
         return lower, upper
 
+    @keyword_only_after(1)
     def solve_optimal_sequence(
         self,
         predictions: ArrayLike,
@@ -1705,7 +1716,7 @@ class BootstrapUncertainty:
     >>> rng = np.random.default_rng(0)
     >>> cal_preds = rng.standard_normal(100)
     >>> cal_actuals = cal_preds + rng.standard_normal(100) * 0.5
-    >>> boot = BootstrapUncertainty(alpha=0.10).fit(cal_preds, cal_actuals)
+    >>> boot = BootstrapUncertainty(alpha=0.10).fit(predictions=cal_preds, actuals=cal_actuals)
     >>> interval = boot.predict_interval(np.array([0.0, 1.0]))
     >>> residuals = np.sort(cal_actuals - cal_preds)
     >>> bool(interval.lower[0] == residuals[4] and interval.upper[0] == residuals[95])
@@ -1714,6 +1725,7 @@ class BootstrapUncertainty:
     True
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         n_bootstrap: int | None = DEPRECATED,
@@ -1759,6 +1771,7 @@ class BootstrapUncertainty:
         self.random_state = None if random_state is DEPRECATED else random_state
         self.residuals_: np.ndarray | None = None
 
+    @keyword_only_after(0)
     def fit(
         self,
         predictions: ArrayLike,
@@ -1874,6 +1887,7 @@ class BootstrapUncertainty:
         )
 
 
+@keyword_only_after(0)
 def evaluate_interval_quality(
     intervals: PredictionInterval,
     actuals: ArrayLike,
@@ -1908,9 +1922,9 @@ def evaluate_interval_quality(
     >>> test_preds = rng.standard_normal(50)
     >>> test_actuals = test_preds + rng.standard_normal(50) * 0.5
     >>> scp = SplitConformalPredictor(alpha=0.05)
-    >>> _ = scp.calibrate(cal_preds, cal_actuals)
+    >>> _ = scp.calibrate(predictions=cal_preds, actuals=cal_actuals)
     >>> intervals = scp.predict_interval(test_preds)
-    >>> quality = evaluate_interval_quality(intervals, test_actuals)
+    >>> quality = evaluate_interval_quality(intervals=intervals, actuals=test_actuals)
     >>> bool(0.0 <= quality["coverage"] <= 1.0)
     True
     >>> "coverage_gap" in quality
@@ -1981,6 +1995,7 @@ def evaluate_interval_quality(
     }
 
 
+@keyword_only_after(0)
 def walk_forward_conformal(
     predictions: ArrayLike,
     actuals: ArrayLike,
@@ -2029,7 +2044,7 @@ def walk_forward_conformal(
     >>> rng = np.random.default_rng(0)
     >>> predictions = rng.standard_normal(200)
     >>> actuals = predictions + rng.standard_normal(200) * 0.5
-    >>> intervals, quality = walk_forward_conformal(predictions, actuals)
+    >>> intervals, quality = walk_forward_conformal(predictions=predictions, actuals=actuals)
     >>> bool(0.0 <= quality["coverage"] <= 1.0)
     True
     >>> quality["calibration_size"]
@@ -2065,14 +2080,14 @@ def walk_forward_conformal(
 
     # Calibrate on first portion
     conformal = SplitConformalPredictor(alpha=alpha)
-    conformal.calibrate(predictions[:cal_size], actuals[:cal_size])
+    conformal.calibrate(predictions=predictions[:cal_size], actuals=actuals[:cal_size])
 
     # Intervals on holdout ONLY
     holdout_preds = predictions[cal_size:]
     holdout_actuals = actuals[cal_size:]
 
     intervals = conformal.predict_interval(holdout_preds)
-    quality = evaluate_interval_quality(intervals, holdout_actuals)
+    quality = evaluate_interval_quality(intervals=intervals, actuals=holdout_actuals)
 
     # Add metadata for transparency
     quality["calibration_size"] = cal_size
@@ -2130,6 +2145,7 @@ class CoverageDiagnostics:
         return result_to_dict(self)
 
 
+@keyword_only_after(0)
 def compute_coverage_diagnostics(
     intervals: PredictionInterval,
     actuals: ArrayLike,
@@ -2185,9 +2201,9 @@ def compute_coverage_diagnostics(
     >>> test_preds = rng.standard_normal(50)
     >>> test_actuals = test_preds + rng.standard_normal(50) * 0.5
     >>> conformal = SplitConformalPredictor(alpha=0.05)
-    >>> _ = conformal.calibrate(cal_preds, cal_actuals)
+    >>> _ = conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
     >>> intervals = conformal.predict_interval(test_preds)
-    >>> diag = compute_coverage_diagnostics(intervals, test_actuals)
+    >>> diag = compute_coverage_diagnostics(intervals=intervals, actuals=test_actuals)
     >>> bool(0.0 <= diag.overall_coverage <= 1.0)
     True
     >>> diag.target_coverage

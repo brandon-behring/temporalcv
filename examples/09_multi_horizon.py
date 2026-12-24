@@ -221,7 +221,7 @@ print("PART 4: WRONG APPROACH — REPORT ONLY h=1")
 print("=" * 70)
 
 # Single-horizon DM test
-dm_h1 = dm_test(gb_errors[1], persistence_errors[1], h=1)
+dm_h1 = dm_test(errors_1=gb_errors[1], errors_2=persistence_errors[1], h=1)
 
 print("\n❌ Single-horizon result (h=1 only):")
 print(f"   GB vs Persistence: DM stat = {dm_h1.statistic:.3f}, p = {dm_h1.pvalue:.4f}")
@@ -258,8 +258,8 @@ not evidence that the advantage is gone.
 
 # Compare GB vs Persistence: the errors of each horizon, by horizon
 result_gb = compare_horizons(
-    gb_errors,
-    persistence_errors,
+    errors_1=gb_errors,
+    errors_2=persistence_errors,
     alternative="less",  # Test if GB has lower error
     model_1_name="GradientBoosting",
     model_2_name="Persistence",

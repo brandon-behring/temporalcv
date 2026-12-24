@@ -100,7 +100,7 @@ from temporalcv import run_gates
 from temporalcv.gates import gate_suspicious_improvement, gate_temporal_boundary
 
 report = run_gates([
-    gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),
+    gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y),
     gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=1),
 ])
 if report.status == "HALT":
@@ -148,13 +148,13 @@ model.fit(X[:train_end], y[:train_end])
 test_preds = model.predict(X[cal_end:])
 
 conformal = AdaptiveConformalPredictor(alpha=0.10)  # 90% intervals
-conformal.initialize(model.predict(X[train_end:cal_end]), y[train_end:cal_end])
+conformal.initialize(initial_predictions=model.predict(X[train_end:cal_end]), initial_actuals=y[train_end:cal_end])
 
 covered = []
 for forecast, actual in zip(test_preds, y[cal_end:]):
     lower, upper = conformal.predict_interval(forecast)
     covered.append(lower <= actual <= upper)
-    conformal.update(forecast, actual)
+    conformal.update(prediction=forecast, actual=actual)
 print(f"Coverage on {len(covered)} test periods: {np.mean(covered):.0%}")
 # Coverage on 98 test periods: 91%
 ```

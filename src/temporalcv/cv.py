@@ -63,6 +63,7 @@ import numpy as np
 from sklearn.base import clone
 from sklearn.model_selection import BaseCrossValidator
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import _jsonify, date_to_json
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -720,6 +721,7 @@ class WalkForwardCV(BaseCrossValidator):  # type: ignore[misc]
     gate_temporal_boundary : Verify gap enforcement meets requirements.
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         n_splits: int = 5,
@@ -1465,6 +1467,7 @@ class BlockedTimeSeriesCV(BaseCrossValidator):  # type: ignore[misc]
     TimeSeriesCrossValidator : Expanding/sliding window CV with gap and purge.
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         n_splits: int = 5,
@@ -1687,6 +1690,7 @@ class CrossFitCV(BaseCrossValidator):  # type: ignore[misc]
     dm_test : Uses cross-fitted predictions for forecast comparison.
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         n_splits: int = 5,
@@ -2004,6 +2008,7 @@ class CrossFitCV(BaseCrossValidator):  # type: ignore[misc]
 # =============================================================================
 
 
+@keyword_only_after(0)
 def cross_fit_residualize(
     model_a: SupportsFitPredict,
     model_b: SupportsFitPredict,
@@ -2075,7 +2080,7 @@ def cross_fit_residualize(
     >>> y = 2.0 * d + X[:, 1] + rng.standard_normal(200) * 0.1
     >>> cv = CrossFitCV(n_splits=5)
     >>> y_res, d_res = cross_fit_residualize(
-    ...     LinearRegression(), LinearRegression(), X, y, d, cv
+    ...     model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
     ... )
     >>> mask = ~np.isnan(y_res)  # identical mask applies to d_res
     >>> theta = float(np.polyfit(d_res[mask], y_res[mask], 1)[0])  # ~2.0 (true effect)
@@ -2130,6 +2135,7 @@ def cross_fit_residualize(
 # =============================================================================
 
 
+@keyword_only_after(3)
 def walk_forward_evaluate(
     model: SupportsFitPredict,
     X: ArrayLike,
@@ -2602,6 +2608,7 @@ class NestedWalkForwardCV:
     sklearn.model_selection.GridSearchCV : sklearn's grid search (non-temporal).
     """
 
+    @keyword_only_after(1)
     def __init__(
         self,
         estimator: Any,

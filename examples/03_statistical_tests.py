@@ -138,7 +138,9 @@ def dm_test(
     try:
         from temporalcv.statistical_tests import dm_test as _dm_test
 
-        result = _dm_test(errors1, errors2, h=h, loss=loss, alternative=alternative)
+        result = _dm_test(
+            errors_1=errors1, errors_2=errors2, h=h, loss=loss, alternative=alternative
+        )
         return {
             "statistic": result.statistic,
             "pvalue": result.pvalue,
@@ -204,7 +206,7 @@ def pt_test(
     try:
         from temporalcv.statistical_tests import pt_test as _pt_test
 
-        result = _pt_test(actual_changes, predicted_changes)
+        result = _pt_test(actual=actual_changes, predicted=predicted_changes)
         return {
             "accuracy": result.accuracy,
             "expected": result.expected,

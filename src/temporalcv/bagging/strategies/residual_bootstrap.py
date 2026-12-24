@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 
 from temporalcv._integer import floor_cuberoot
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._stacklevel import find_stack_level
 from temporalcv.bagging.base import BootstrapStrategy
 
@@ -82,7 +83,7 @@ class ResidualBootstrap(BootstrapStrategy):
     ...     [np.sin(2 * np.pi * t / 52), np.cos(2 * np.pi * t / 52), t / 156.0]
     ... )
     >>> strategy = ResidualBootstrap(seasonal_period=52, block_length=8)
-    >>> bagger = TimeSeriesBagger(Ridge(), strategy, n_estimators=20, random_state=42)
+    >>> bagger = TimeSeriesBagger(Ridge(), strategy=strategy, n_estimators=20, random_state=42)
     >>> _ = bagger.fit(X_train, y_train)
     >>> bagger.is_fitted
     True
@@ -95,6 +96,7 @@ class ResidualBootstrap(BootstrapStrategy):
     is used for residuals to preserve any remaining autocorrelation.
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         seasonal_period: int | None = None,
@@ -249,6 +251,7 @@ class ResidualBootstrap(BootstrapStrategy):
         )
 
 
+@keyword_only_after(1)
 def create_residual_bagger(
     base_model: Any,
     seasonal_period: int | None = None,

@@ -92,7 +92,7 @@ class TestSplitConformalCoverage:
 
             # Calibrate conformal predictor (alpha=0.05 for 95% intervals)
             conformal = SplitConformalPredictor(alpha=0.05)
-            conformal.calibrate(calib_preds, y_calib)
+            conformal.calibrate(predictions=calib_preds, actuals=y_calib)
 
             # Predict intervals
             intervals = conformal.predict_interval(test_preds)
@@ -134,7 +134,7 @@ class TestSplitConformalCoverage:
             test_preds = model.predict(X_test)
 
             conformal = SplitConformalPredictor(alpha=0.10)
-            conformal.calibrate(calib_preds, y_calib)
+            conformal.calibrate(predictions=calib_preds, actuals=y_calib)
 
             intervals = conformal.predict_interval(test_preds)
 
@@ -187,7 +187,7 @@ class TestCalibrationSizeEffects:
             test_preds = model.predict(X_test)
 
             conformal = SplitConformalPredictor(alpha=0.05)
-            conformal.calibrate(calib_preds, y_calib)
+            conformal.calibrate(predictions=calib_preds, actuals=y_calib)
 
             intervals = conformal.predict_interval(test_preds)
 
@@ -227,7 +227,7 @@ class TestCalibrationSizeEffects:
             test_preds = model.predict(X_test)
 
             conformal = SplitConformalPredictor(alpha=0.05)
-            conformal.calibrate(calib_preds, y_calib)
+            conformal.calibrate(predictions=calib_preds, actuals=y_calib)
 
             intervals = conformal.predict_interval(test_preds)
 
@@ -270,7 +270,7 @@ class TestSplitConformalExactCoverage:
             warnings.simplefilter("ignore", UserWarning)
             for i in range(n_sims):
                 scp = SplitConformalPredictor(alpha=alpha)
-                scp.calibrate(np.zeros(n), calibration[i])
+                scp.calibrate(predictions=np.zeros(n), actuals=calibration[i])
                 covered += new_score[i] <= scp.quantile_
         return covered / n_sims
 
@@ -325,7 +325,9 @@ class TestBootstrapUncertaintyCoverage:
         test = rng.standard_normal((reps, 100))
         covered = np.empty(reps)
         for r in range(reps):
-            boot = BootstrapUncertainty(alpha=alpha).fit(np.zeros(n_cal), cal[r])
+            boot = BootstrapUncertainty(alpha=alpha).fit(
+                predictions=np.zeros(n_cal), actuals=cal[r]
+            )
             interval = boot.predict_interval(np.zeros(100))
             covered[r] = np.mean((test[r] >= interval.lower) & (test[r] <= interval.upper))
         return float(covered.mean()), float(covered.std(ddof=1) / np.sqrt(reps))

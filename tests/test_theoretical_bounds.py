@@ -225,7 +225,9 @@ class TestCheckAgainstAR1Bounds:
     @pytest.mark.parametrize("warn_tolerance", [0.0, -1.0, float("nan")])
     def test_warn_tolerance_must_be_positive(self, warn_tolerance: float) -> None:
         with pytest.raises(ValueError, match="warn_tolerance"):
-            check_against_ar1_bounds(1.0, phi=0.9, sigma_sq=1.0, warn_tolerance=warn_tolerance)
+            check_against_ar1_bounds(
+                model_mse=1.0, phi=0.9, sigma_sq=1.0, warn_tolerance=warn_tolerance
+            )
 
     def test_pass_when_within_range(self) -> None:
         """PASS when model MSE is reasonably above theoretical."""

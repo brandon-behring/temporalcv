@@ -21,6 +21,7 @@ from typing import Literal
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import check_option
 from temporalcv.benchmarks.base import (
     DatasetMetadata,
@@ -94,6 +95,7 @@ def _check_datasetsforecast() -> None:
         ) from e
 
 
+@keyword_only_after(1)
 def load_m3(
     subset: Literal["yearly", "quarterly", "monthly", "other"] = "monthly",
     sample_size: int | None = None,
@@ -191,6 +193,7 @@ def load_m3(
     return dataset
 
 
+@keyword_only_after(1)
 def load_m4(
     subset: Literal["yearly", "quarterly", "monthly", "weekly", "daily", "hourly"] = "monthly",
     sample_size: int | None = 100,

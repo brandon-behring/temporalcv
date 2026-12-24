@@ -8,7 +8,7 @@ Every function on this page takes one-dimensional arrays, one value per observat
 raises `ValueError` when an array:
 
 - has another shape. A column of `n` predictions against `n` flat actuals would broadcast to
-  an `n` × `n` matrix: `compute_mae([[0], [2]], [0, 2])` raises, and does not return 1.0;
+  an `n` × `n` matrix: `compute_mae(predictions=[[0], [2]], actuals=[0, 2])` raises, and does not return 1.0;
 - is empty;
 - contains NaN;
 - differs in length from the array it is paired with.
@@ -52,7 +52,7 @@ Compute Mean Absolute Error.
 ```python
 from temporalcv.metrics import compute_mae
 
-mae = compute_mae(predictions, actuals)
+mae = compute_mae(predictions=predictions, actuals=actuals)
 print(f"MAE: {mae:.4f}")
 ```
 
@@ -103,7 +103,7 @@ Compute Root Mean Squared Error.
 ```python
 from temporalcv.metrics import compute_rmse
 
-rmse = compute_rmse(predictions, actuals)
+rmse = compute_rmse(predictions=predictions, actuals=actuals)
 print(f"RMSE: {rmse:.4f}")
 ```
 
@@ -138,7 +138,7 @@ Compute Mean Absolute Percentage Error.
 ```python
 from temporalcv.metrics import compute_mape
 
-mape = compute_mape(predictions, actuals)
+mape = compute_mape(predictions=predictions, actuals=actuals)
 print(f"MAPE: {mape:.1f}%")
 ```
 
@@ -214,7 +214,7 @@ Compute naive forecast MAE for scale normalization.
 from temporalcv.metrics import compute_naive_error, compute_mase
 
 naive_mae = compute_naive_error(train_values)
-mase = compute_mase(predictions, actuals, naive_mae)
+mase = compute_mase(predictions=predictions, actuals=actuals, naive_mae=naive_mae)
 ```
 
 ---
@@ -398,7 +398,7 @@ probability bins. The three add up to the score only when all forecasts in a bin
 import numpy as np
 from temporalcv.metrics import compute_direction_brier
 
-r = compute_direction_brier(np.array([0.01, 0.09]), np.array([0, 1]))
+r = compute_direction_brier(pred_probs=np.array([0.01, 0.09]), actual_directions=np.array([0, 1]))
 print(f"{r.brier_score:.4f}")                                    # 0.4141
 print(f"{r.reliability - r.resolution + r.uncertainty:.4f}")     # 0.4525
 ```
@@ -470,7 +470,7 @@ from temporalcv.metrics.event import compute_direction_brier
 # 2-class
 probs = np.array([0.7, 0.3, 0.8, 0.2])
 actuals = np.array([1, 0, 1, 0])
-result = compute_direction_brier(probs, actuals, n_classes=2)
+result = compute_direction_brier(pred_probs=probs, actual_directions=actuals, n_classes=2)
 print(f"Brier: {result.brier_score:.4f}")
 print(f"Skill: {result.skill_score:.3f}")
 ```
@@ -528,7 +528,7 @@ from temporalcv.metrics.event import compute_pr_auc
 probs = np.array([0.9, 0.8, 0.3, 0.1, 0.7])
 actuals = np.array([1, 0, 1, 0, 1])
 
-result = compute_pr_auc(probs, actuals)
+result = compute_pr_auc(pred_probs=probs, actual_binary=actuals)
 print(f"PR-AUC: {result.pr_auc:.3f}")
 print(f"Baseline: {result.baseline:.3f}")
 print(f"Lift: {result.lift_over_baseline:.2f}x")
@@ -561,7 +561,7 @@ def compute_calibrated_direction_brier(
 **Example** (plotting reliability diagram):
 
 ```python
-brier, bin_means, bin_fracs = compute_calibrated_direction_brier(probs, actuals)
+brier, bin_means, bin_fracs = compute_calibrated_direction_brier(pred_probs=probs, actual_directions=actuals)
 
 import matplotlib.pyplot as plt
 plt.plot(bin_means, bin_fracs, 'o-', label='Model')
@@ -610,11 +610,11 @@ from temporalcv.metrics.event import (
 mean, std = bagger.predict_with_uncertainty(X_test)
 
 # Convert to direction probabilities
-p_up = convert_predictions_to_direction_probs(mean, std, threshold=0.01)
+p_up = convert_predictions_to_direction_probs(point_predictions=mean, prediction_std=std, threshold=0.01)
 
 # Compute Brier score
 actual_up = (actuals > 0.01).astype(int)
-result = compute_direction_brier(p_up, actual_up, n_classes=2)
+result = compute_direction_brier(pred_probs=p_up, actual_directions=actual_up, n_classes=2)
 ```
 
 ---
@@ -685,7 +685,7 @@ Compute pinball loss (quantile loss) for quantile regression.
 from temporalcv.metrics import compute_pinball_loss
 
 # Evaluate 90th percentile predictions
-loss = compute_pinball_loss(actuals, preds_90, tau=0.9)
+loss = compute_pinball_loss(actuals=actuals, quantile_preds=preds_90, tau=0.9)
 ```
 
 ---
@@ -724,7 +724,7 @@ from temporalcv.metrics import compute_crps
 # Each row: samples for one observation
 forecast_samples = ensemble_predictions  # shape (100, 50)
 actuals = y_test  # shape (100,)
-crps = compute_crps(actuals, forecast_samples)
+crps = compute_crps(actuals=actuals, forecast_samples=forecast_samples)
 ```
 
 ---
@@ -764,7 +764,7 @@ Compute interval score for prediction intervals.
 from temporalcv.metrics import compute_interval_score
 
 # 95% prediction intervals
-score = compute_interval_score(actuals, lower, upper, alpha=0.05)
+score = compute_interval_score(actuals=actuals, lower=lower, upper=upper, alpha=0.05)
 ```
 
 ---
@@ -798,7 +798,7 @@ Compute empirical coverage of prediction intervals.
 ```python
 from temporalcv.metrics import compute_quantile_coverage
 
-coverage = compute_quantile_coverage(actuals, lower, upper)
+coverage = compute_quantile_coverage(actuals=actuals, lower=lower, upper=upper)
 print(f"Coverage: {coverage:.1%}")  # Should be ~95% for 95% intervals
 ```
 
@@ -988,7 +988,7 @@ directional skill.
 ```python
 from temporalcv.metrics import compute_hit_rate
 
-hr = compute_hit_rate(predicted_changes, actual_changes)
+hr = compute_hit_rate(predicted_changes=predicted_changes, actual_changes=actual_changes)
 print(f"Hit rate: {hr:.1%}")
 ```
 
@@ -1092,7 +1092,7 @@ Compute LinEx (linear-exponential) asymmetric loss.
 from temporalcv.metrics import compute_linex_loss
 
 # Under-predictions are costly
-loss = compute_linex_loss(predictions, actuals, a=0.5)
+loss = compute_linex_loss(predictions=predictions, actuals=actuals, a=0.5)
 ```
 
 ---
@@ -1158,7 +1158,7 @@ from temporalcv.metrics import compute_directional_loss
 
 # Missing UP costs 2x more than missing DOWN
 loss = compute_directional_loss(
-    predicted_changes, actual_changes,
+    predictions=predicted_changes, actuals=actual_changes,
     up_miss_weight=2.0, down_miss_weight=1.0
 )
 ```
@@ -1418,7 +1418,7 @@ Compute MAE stratified by volatility terciles.
 ```python
 from temporalcv.metrics import compute_volatility_stratified_metrics
 
-result = compute_volatility_stratified_metrics(predictions, actuals)
+result = compute_volatility_stratified_metrics(predictions=predictions, actuals=actuals)
 print(result.summary())
 # Output:
 # Volatility-Stratified Metrics

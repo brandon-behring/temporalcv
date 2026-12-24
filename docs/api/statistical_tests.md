@@ -43,13 +43,13 @@ graph TD
   - Example 18 shows Monte Carlo evidence of bias
 
 - **Ignoring h in multi-step forecasts**
-  - `dm_test(errors1, errors2, h=5)` for 5-step forecasts
+  - `dm_test(errors_1=e1, errors_2=e2, h=5)` for 5-step forecasts
   - The variance uses the autocovariances up to lag `h − 1`: without `h` it leaves them out
 
 - **Comparing horizons with the errors of one horizon**
   - The errors of an h-step forecast are a different series for each h: compute them for each
-    horizon and pass them by horizon, `compare_horizons({1: e1_h1, 4: e1_h4}, {1: e2_h1, 4: e2_h4})`,
-    which runs `dm_test(errors_1[h], errors_2[h], h=h)` at each
+    horizon and pass them by horizon, `compare_horizons(errors_1={1: e1_h1, 4: e1_h4}, errors_2={1: e2_h1, 4: e2_h4})`,
+    which runs `dm_test(errors_1=errors_1[h], errors_2=errors_2[h], h=h)` at each
   - Since 2.6.0 one pair of arrays with several horizons raises; release 2.5.0 tested that one
     pair at every `h` (see its section below)
 
@@ -613,8 +613,8 @@ rejected in 23% of samples of 500 observations at h = 4, and in 55% at h = 1. On
 from temporalcv import dm_test, gw_test
 
 # Run both tests for comprehensive comparison
-dm_result = dm_test(model_errors, baseline_errors)
-gw_result = gw_test(model_errors, baseline_errors, n_lags=1)
+dm_result = dm_test(errors_1=model_errors, errors_2=baseline_errors)
+gw_result = gw_test(errors_1=model_errors, errors_2=baseline_errors, n_lags=1)
 
 # Key insight: check if conditional predictability exists
 if gw_result.conditional_predictability:
@@ -626,11 +626,11 @@ if gw_result.conditional_predictability:
         print("Equal average accuracy, but switching could help!")
 
 # Using multiple lags
-gw_result_3lag = gw_test(model_errors, baseline_errors, n_lags=3)
+gw_result_3lag = gw_test(errors_1=model_errors, errors_2=baseline_errors, n_lags=3)
 print(f"3-lag R²: {gw_result_3lag.r_squared:.3f}")
 
 # Errors of four-step forecasts: name the horizon
-gw_result_h4 = gw_test(model_errors, baseline_errors, horizon=4)
+gw_result_h4 = gw_test(errors_1=model_errors, errors_2=baseline_errors, horizon=4)
 ```
 
 **When to Use GW vs DM**:
@@ -742,7 +742,7 @@ print(f"P-value: {result.pvalue:.4f}")
 print(f"Adjustment: {result.adjustment_magnitude:.4f}")
 
 # Compare with DM test to see bias
-dm_result = dm_test(ar2_errors, ar1_errors, alternative="less")
+dm_result = dm_test(errors_1=ar2_errors, errors_2=ar1_errors, alternative="less")
 print(f"DM p-value: {dm_result.pvalue:.4f} (may be biased for nested models)")
 print(f"CW p-value: {result.pvalue:.4f} (corrected)")
 ```
@@ -858,7 +858,7 @@ model_errors = {
     "poor": rng.normal(0.0, 1.5, 300),
 }
 
-result = spa_test(benchmark_errors, model_errors, n_bootstrap=2000, random_state=0)
+result = spa_test(benchmark_errors=benchmark_errors, model_errors_dict=model_errors, n_bootstrap=2000, random_state=0)
 print(result.best_model)            # better
 print(result.pvalue < 0.05)         # True
 print(result.pvalue_lower <= result.pvalue <= result.pvalue_upper)  # True
@@ -917,7 +917,7 @@ rng = np.random.default_rng(0)
 benchmark_errors = rng.normal(0.0, 1.0, 300)
 model_errors = {"better": rng.normal(0.0, 0.8, 300), "equal": rng.normal(0.0, 1.0, 300)}
 
-result = reality_check_test(benchmark_errors, model_errors, n_bootstrap=2000, random_state=0)
+result = reality_check_test(benchmark_errors=benchmark_errors, model_errors_dict=model_errors, n_bootstrap=2000, random_state=0)
 print(result.best_model, result.pvalue < 0.05)   # better True
 ```
 
@@ -976,7 +976,7 @@ lost its advantage there: a small advantage, or few errors, also gives a large p
 
 Run the DM test at each horizon, on the errors of that horizon: `errors_1[h]` and `errors_2[h]`
 are the errors of the two models' forecasts made `h` periods ahead, and the result at `h` is
-`dm_test(errors_1[h], errors_2[h], h=h)`.
+`dm_test(errors_1=errors_1[h], errors_2=errors_2[h], h=h)`.
 
 ```{versionchanged} 2.6.0
 `errors_1` and `errors_2` map each horizon to its errors, and `horizons` defaults to their
@@ -1037,7 +1037,7 @@ model_errors = {h: rng.normal(0.0, 0.6 + 0.08 * h, 200) for h in horizons}
 baseline_errors = {h: rng.normal(0.0, 1.0, 200) for h in horizons}
 
 result = compare_horizons(
-    model_errors, baseline_errors,
+    errors_1=model_errors, errors_2=baseline_errors,
     alternative="less",  # Test if model is better
 )
 

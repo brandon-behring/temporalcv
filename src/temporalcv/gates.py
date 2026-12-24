@@ -83,6 +83,7 @@ from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -1138,6 +1139,7 @@ def predictive_signal_test(
     )
 
 
+@keyword_only_after(1)
 def gate_synthetic_ar1(
     model: SupportsFitPredict,
     phi: float = 0.95,
@@ -1505,6 +1507,7 @@ def _reference_details(reference: _OwnPastReference, ratio: float) -> dict[str, 
     }
 
 
+@keyword_only_after(0)
 def gate_suspicious_improvement(
     model_metric: float,
     baseline_metric: float,
@@ -1692,7 +1695,9 @@ def gate_suspicious_improvement(
     >>> y = np.random.default_rng(0).standard_normal(500)
     >>> model_mae = float(np.mean(np.abs(y[1:] - 0.0)))
     >>> persistence_mae = float(np.mean(np.abs(y[1:] - y[:-1])))
-    >>> informed = gate_suspicious_improvement(model_mae, persistence_mae, actuals=y)
+    >>> informed = gate_suspicious_improvement(
+    ...     model_metric=model_mae, baseline_metric=persistence_mae, actuals=y
+    ... )
     >>> informed.status.name
     'PASS'
     >>> round(informed.details["expected_improvement"], 2), round(informed.threshold, 2)
@@ -1703,7 +1708,9 @@ def gate_suspicious_improvement(
     >>> import warnings
     >>> with warnings.catch_warnings():
     ...     warnings.simplefilter("ignore", FutureWarning)
-    ...     gate_suspicious_improvement(model_mae, persistence_mae).status.name
+    ...     gate_suspicious_improvement(
+    ...         model_metric=model_mae, baseline_metric=persistence_mae
+    ...     ).status.name
     'HALT'
 
     See Also
@@ -2014,6 +2021,7 @@ def _require_integer(name: str, value: object) -> int:
     return int(value)
 
 
+@keyword_only_after(0)
 def gate_temporal_boundary(
     train_end_idx: int,
     test_start_idx: int,
@@ -2742,6 +2750,7 @@ def _mean_zero_test(
     return result
 
 
+@keyword_only_after(1)
 def gate_residual_diagnostics(
     residuals: ArrayLike,
     max_lag: int = 10,
@@ -3172,6 +3181,7 @@ def _one_step_fit(series: np.ndarray, max_lag: int) -> _OneStepFit:
     )
 
 
+@keyword_only_after(0)
 def gate_theoretical_bounds(
     model_mae: float,
     y_train: ArrayLike,
@@ -3748,6 +3758,7 @@ class StratifiedValidationReport:
         return "\n".join(lines)
 
 
+@keyword_only_after(0)
 def run_gates_stratified(
     overall_gates: list[GateResult],
     actuals: ArrayLike,
@@ -3865,7 +3876,7 @@ def run_gates_stratified(
     ...     gate_suspicious_improvement(model_metric=0.8, baseline_metric=1.0, actuals=actuals),
     ... ]
     >>> report = run_gates_stratified(
-    ...     overall, actuals, predictions, regimes="auto"
+    ...     overall_gates=overall, actuals=actuals, predictions=predictions, regimes="auto"
     ... )
     >>> report.status in {"HALT", "WARN", "PASS"}
     True

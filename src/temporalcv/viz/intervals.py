@@ -17,9 +17,9 @@ Examples
 >>> test_actuals = test_preds + rng.standard_normal(30) * 0.1
 >>>
 >>> conformal = SplitConformalPredictor(alpha=0.10)
->>> _ = conformal.calibrate(cal_preds, cal_actuals)
+>>> _ = conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
 >>> intervals = conformal.predict_interval(test_preds)
->>> display = PredictionIntervalDisplay.from_conformal(intervals, test_actuals)
+>>> display = PredictionIntervalDisplay.from_conformal(intervals, actuals=test_actuals)
 >>> _ = display.plot()
 """
 
@@ -29,6 +29,8 @@ from typing import Any
 
 import numpy as np
 from matplotlib.axes import Axes
+
+from temporalcv._keyword_only import keyword_only_after
 
 from .._typing import ArrayLike, as_array
 from ._base import BaseDisplay
@@ -90,16 +92,17 @@ class PredictionIntervalDisplay(BaseDisplay):
     >>> test_actuals = test_preds + rng.standard_normal(30) * 0.1
     >>>
     >>> conformal = SplitConformalPredictor(alpha=0.10)
-    >>> _ = conformal.calibrate(cal_preds, cal_actuals)
+    >>> _ = conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
     >>> intervals = conformal.predict_interval(test_preds)
     >>>
-    >>> display = PredictionIntervalDisplay.from_conformal(intervals, test_actuals)
+    >>> display = PredictionIntervalDisplay.from_conformal(intervals, actuals=test_actuals)
     >>> _ = display.plot()
     """
 
     coverage_: float | None
     _covered: np.ndarray | None
 
+    @keyword_only_after(0)
     def __init__(
         self,
         predictions: ArrayLike,
@@ -127,6 +130,7 @@ class PredictionIntervalDisplay(BaseDisplay):
             self._covered = None
 
     @classmethod
+    @keyword_only_after(1)
     def from_conformal(
         cls,
         intervals: Any,
@@ -161,9 +165,9 @@ class PredictionIntervalDisplay(BaseDisplay):
         >>> test_preds = rng.standard_normal(30)
         >>> test_actuals = test_preds + rng.standard_normal(30) * 0.1
         >>> conformal = SplitConformalPredictor(alpha=0.10)
-        >>> _ = conformal.calibrate(cal_preds, cal_actuals)
+        >>> _ = conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
         >>> intervals = conformal.predict_interval(test_preds)
-        >>> display = PredictionIntervalDisplay.from_conformal(intervals, test_actuals)
+        >>> display = PredictionIntervalDisplay.from_conformal(intervals, actuals=test_actuals)
         """
         return cls(
             predictions=intervals.point,
@@ -175,6 +179,7 @@ class PredictionIntervalDisplay(BaseDisplay):
         )
 
     @classmethod
+    @keyword_only_after(0)
     def from_predictions(
         cls,
         predictions: ArrayLike,

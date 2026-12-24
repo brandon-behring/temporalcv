@@ -279,24 +279,24 @@ print(f"\n📊 Monte Carlo Results ({n_simulations} simulations, α = {alpha}):"
 print("-" * 60)
 print(f"{'Test':<20} {'Rejections':<15} {'Rejection Rate':<20} {'Expected':<15}")
 print("-" * 60)
-print(f"{'DM Test (WRONG)':<20} {dm_rejections:<15} {dm_rejection_rate*100:.1f}% {'5%':<15}")
-print(f"{'CW Test (CORRECT)':<20} {cw_rejections:<15} {cw_rejection_rate*100:.1f}% {'5%':<15}")
+print(f"{'DM Test (WRONG)':<20} {dm_rejections:<15} {dm_rejection_rate * 100:.1f}% {'5%':<15}")
+print(f"{'CW Test (CORRECT)':<20} {cw_rejections:<15} {cw_rejection_rate * 100:.1f}% {'5%':<15}")
 print("-" * 60)
 
 # Interpretation
 print("\n🔍 Interpretation:")
 if dm_rejection_rate > 0.07:  # More than 40% inflation
-    print(f"   ❌ DM test rejects {dm_rejection_rate*100:.1f}% (should be 5%)")
-    print(f"      This is {dm_rejection_rate/alpha:.1f}x the nominal rate!")
+    print(f"   ❌ DM test rejects {dm_rejection_rate * 100:.1f}% (should be 5%)")
+    print(f"      This is {dm_rejection_rate / alpha:.1f}x the nominal rate!")
     print("      You would falsely claim 'significant improvement' too often!")
 else:
-    print(f"   DM rejection rate: {dm_rejection_rate*100:.1f}%")
+    print(f"   DM rejection rate: {dm_rejection_rate * 100:.1f}%")
 
 if 0.03 <= cw_rejection_rate <= 0.08:
-    print(f"   ✅ CW test rejects {cw_rejection_rate*100:.1f}% (close to 5%)")
+    print(f"   ✅ CW test rejects {cw_rejection_rate * 100:.1f}% (close to 5%)")
     print("      This is correct behavior under H0!")
 else:
-    print(f"   CW rejection rate: {cw_rejection_rate*100:.1f}%")
+    print(f"   CW rejection rate: {cw_rejection_rate * 100:.1f}%")
 
 # =============================================================================
 # PART 5: Why This Happens
@@ -412,12 +412,12 @@ print("=" * 70)
 print(
     f"""
 1. DM TEST IS BIASED FOR NESTED MODELS
-   - Rejects H0 too often (we observed ~{dm_rejection_rate*100:.0f}% vs 5% expected)
+   - Rejects H0 too often (we observed ~{dm_rejection_rate * 100:.0f}% vs 5% expected)
    - Leads to false claims of predictive improvement
    - Many published results may be false positives
 
 2. USE CW TEST FOR NESTED MODEL COMPARISON
-   - Correct size under H0 (we observed ~{cw_rejection_rate*100:.0f}%)
+   - Correct size under H0 (we observed ~{cw_rejection_rate * 100:.0f}%)
    - Accounts for parameter estimation uncertainty
    - Standard in econometrics literature
 

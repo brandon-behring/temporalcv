@@ -35,19 +35,19 @@ Example
 >>> baseline_errors = rng.normal(0.0, 1.5, n)
 >>>
 >>> # Compare model to baseline (unconditional)
->>> result = dm_test(model_errors, baseline_errors, h=2)
+>>> result = dm_test(errors_1=model_errors, errors_2=baseline_errors, h=2)
 >>> isinstance(result.statistic, float) and 0.0 <= result.pvalue <= 1.0
 True
 >>>
 >>> # Test conditional predictive ability
->>> gw_result = gw_test(model_errors, baseline_errors, n_lags=1)
+>>> gw_result = gw_test(errors_1=model_errors, errors_2=baseline_errors, n_lags=1)
 >>> 0.0 <= gw_result.r_squared <= 1.0 and 0.0 <= gw_result.pvalue <= 1.0
 True
 >>>
 >>> # Test directional accuracy
 >>> actual_changes = rng.normal(0.0, 1.0, n)
 >>> predicted_changes = actual_changes + rng.normal(0.0, 0.5, n)
->>> pt_result = pt_test(actual_changes, predicted_changes, move_threshold=0.01)
+>>> pt_result = pt_test(actual=actual_changes, predicted=predicted_changes, move_threshold=0.01)
 >>> 0.0 <= pt_result.accuracy <= 1.0
 True
 
@@ -87,6 +87,7 @@ import numpy as np
 from scipy import stats
 from scipy.linalg import solve_triangular
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._optional import arch_scale, import_arch
 from temporalcv._serialization import _jsonify, result_to_dict
 from temporalcv._stacklevel import find_stack_level
@@ -1869,6 +1870,7 @@ def _sn_pvalue(statistic: float, alternative: str) -> float:
 # =============================================================================
 
 
+@keyword_only_after(0)
 def dm_test(
     errors_1: ArrayLike,
     errors_2: ArrayLike,
@@ -2028,13 +2030,17 @@ def dm_test(
     >>> model_errors = rng.normal(0.0, 1.0, n)
     >>> persistence_errors = rng.normal(0.0, 1.5, n)
     >>> # Test if model beats persistence baseline (using HAC variance)
-    >>> result = dm_test(model_errors, persistence_errors, h=2, alternative="less")
+    >>> result = dm_test(
+    ...     errors_1=model_errors, errors_2=persistence_errors, h=2, alternative="less"
+    ... )
     >>> result.significant_at_05  # model has lower loss
     True
 
     >>> # Use self-normalized variance for robustness
     >>> baseline_errors = persistence_errors
-    >>> result = dm_test(model_errors, baseline_errors, variance_method="self_normalized")
+    >>> result = dm_test(
+    ...     errors_1=model_errors, errors_2=baseline_errors, variance_method="self_normalized"
+    ... )
     >>> isinstance(result.statistic, float) and 0.0 <= result.pvalue <= 1.0
     True
 
@@ -3435,6 +3441,7 @@ def _rounded(value: Fraction) -> float:
 _LARGEST_FLOAT = Fraction(sys.float_info.max)
 
 
+@keyword_only_after(0)
 def gw_test(
     errors_1: ArrayLike,
     errors_2: ArrayLike,
@@ -3661,20 +3668,20 @@ def gw_test(
     >>> model_errors = rng.normal(0.0, 1.0, n)
     >>> baseline_errors = rng.normal(0.0, 1.5, n)
     >>> # Test if past performance predicts future superiority
-    >>> result = gw_test(model_errors, baseline_errors, n_lags=1)
+    >>> result = gw_test(errors_1=model_errors, errors_2=baseline_errors, n_lags=1)
     >>> isinstance(result.conditional_predictability, bool)
     True
     >>> 0.0 <= result.r_squared <= 1.0
     True
 
     >>> # Errors of four-step forecasts: name the horizon
-    >>> result = gw_test(model_errors, baseline_errors, horizon=4)
+    >>> result = gw_test(errors_1=model_errors, errors_2=baseline_errors, horizon=4)
     >>> result.horizon, result.n
     (4, 96)
 
     >>> # Compare DM (unconditional) vs GW (conditional)
-    >>> dm_result = dm_test(model_errors, baseline_errors)
-    >>> gw_result = gw_test(model_errors, baseline_errors)
+    >>> dm_result = dm_test(errors_1=model_errors, errors_2=baseline_errors)
+    >>> gw_result = gw_test(errors_1=model_errors, errors_2=baseline_errors)
     >>> isinstance(dm_result.significant_at_05, bool)
     True
     >>> isinstance(gw_result.significant_at_05, bool)
@@ -4169,6 +4176,7 @@ def _clark_west_lags(h: int, n: int) -> int:
     return min(math.floor(_CLARK_WEST_BANDWIDTH_PER_STEP * h), n - 1)
 
 
+@keyword_only_after(0)
 def cw_test(
     errors_unrestricted: ArrayLike,
     errors_restricted: ArrayLike,
@@ -4351,7 +4359,7 @@ def cw_test(
     True
 
     >>> # Compare with DM test to see the bias
-    >>> dm_result = dm_test(ar2_errors, ar1_errors, alternative="less")
+    >>> dm_result = dm_test(errors_1=ar2_errors, errors_2=ar1_errors, alternative="less")
     >>> isinstance(dm_result.pvalue, float)  # DM may be biased for nested models
     True
 
@@ -4686,6 +4694,7 @@ def _pt_general_statistic(
     return diagonal / n, products / n**2, statistic
 
 
+@keyword_only_after(0)
 def pt_test(
     actual: ArrayLike,
     predicted: ArrayLike,
@@ -4870,7 +4879,7 @@ def pt_test(
     >>> # Predictions agree with actual direction most of the time
     >>> pred_changes = actual_changes + rng.normal(0.0, 0.3, n)
     >>> # Test with 3-class (UP/DOWN/FLAT)
-    >>> result = pt_test(actual_changes, pred_changes, move_threshold=0.01)
+    >>> result = pt_test(actual=actual_changes, predicted=pred_changes, move_threshold=0.01)
     >>> 0.0 <= result.accuracy <= 1.0 and isinstance(result.skill, float)
     True
 
@@ -5402,6 +5411,7 @@ class MultiModelComparisonResult:
 
         return "\n".join(lines)
 
+    @keyword_only_after(0)
     def get_pairwise(self, model_a: str, model_b: str) -> DMTestResult | None:
         """Get DM test result for specific pair (order-independent lookup)."""
         if (model_a, model_b) in self.pairwise_results:
@@ -5411,6 +5421,7 @@ class MultiModelComparisonResult:
         return None
 
 
+@keyword_only_after(1)
 def compare_multiple_models(
     errors_dict: dict[str, np.ndarray],
     h: int = 1,
@@ -5540,8 +5551,8 @@ def compare_multiple_models(
                 better, worse = name_b, name_a
 
             pairwise_results[(better, worse)] = dm_test(
-                errors_dict[better],
-                errors_dict[worse],
+                errors_1=errors_dict[better],
+                errors_2=errors_dict[worse],
                 h=h,
                 loss=loss,
                 alternative="two-sided",
@@ -5627,7 +5638,7 @@ class MultiHorizonResult:
     >>> n = 200
     >>> model_errors = {h: rng.normal(0.0, 1.0, n) for h in (1, 2, 4, 8)}
     >>> baseline_errors = {h: rng.normal(0.0, 1.5, n) for h in (1, 2, 4, 8)}
-    >>> result = compare_horizons(model_errors, baseline_errors)
+    >>> result = compare_horizons(errors_1=model_errors, errors_2=baseline_errors)
     >>> set(result.significant_horizons).issubset({1, 2, 4, 8})
     True
     >>> result.degradation_pattern in {"consistent", "degrading", "none", "irregular"}
@@ -6007,6 +6018,7 @@ def _errors_by_horizon(
     return chosen, {h: {name: tables[name][h] for name in tables} for h in chosen}
 
 
+@keyword_only_after(0)
 def compare_horizons(
     errors_1: Mapping[int, ArrayLike] | ArrayLike,
     errors_2: Mapping[int, ArrayLike] | ArrayLike,
@@ -6083,19 +6095,23 @@ def compare_horizons(
     >>> horizons = (1, 4, 12)
     >>> model = {h: rng.normal(0.0, 1.0 + 0.05 * h, 200) for h in horizons}
     >>> baseline = {h: rng.normal(0.0, 1.5, 200) for h in horizons}
-    >>> result = compare_horizons(model, baseline, alternative="less")
+    >>> result = compare_horizons(errors_1=model, errors_2=baseline, alternative="less")
     >>> result.horizons
     (1, 4, 12)
-    >>> at_4 = dm_test(model[4], baseline[4], h=4, alternative="less")
+    >>> at_4 = dm_test(errors_1=model[4], errors_2=baseline[4], h=4, alternative="less")
     >>> result.dm_results[4].pvalue == at_4.pvalue
     True
 
     One pair of arrays is the errors of one horizon:
 
-    >>> one = compare_horizons(model[4], baseline[4], horizons=(4,), alternative="less")
+    >>> one = compare_horizons(
+    ...     errors_1=model[4], errors_2=baseline[4], horizons=(4,), alternative="less"
+    ... )
     >>> one.dm_results[4].pvalue == at_4.pvalue
     True
-    >>> compare_horizons(model[1], baseline[1], horizons=(1, 4))  # doctest: +ELLIPSIS
+    >>> compare_horizons(
+    ...     errors_1=model[1], errors_2=baseline[1], horizons=(1, 4)
+    ... )  # doctest: +ELLIPSIS
     Traceback (most recent call last):
     ...
     ValueError: errors_1 and errors_2 are one array each, the errors of one horizon, ...
@@ -6130,8 +6146,8 @@ def compare_horizons(
     n_per_horizon: dict[int, int] = {}
     for h in horizons_tuple:
         result = dm_test(
-            by_horizon[h]["errors_1"],
-            by_horizon[h]["errors_2"],
+            errors_1=by_horizon[h]["errors_1"],
+            errors_2=by_horizon[h]["errors_2"],
             h=h,
             loss=loss,
             alternative=alternative,
@@ -6153,6 +6169,7 @@ def compare_horizons(
     )
 
 
+@keyword_only_after(1)
 def compare_models_horizons(
     errors_dict: Mapping[str, Mapping[int, ArrayLike] | ArrayLike],
     horizons: Sequence[int] | None = None,
@@ -6387,6 +6404,7 @@ def _mhln_statistic(error_a: np.ndarray, error_b: np.ndarray, h: int) -> float:
     return float(d.mean() / np.sqrt(variance / n) * correction)
 
 
+@keyword_only_after(0)
 def forecast_encompassing_test(
     actual: ArrayLike,
     forecast_a: ArrayLike,
@@ -6473,7 +6491,9 @@ def forecast_encompassing_test(
     >>> y_test = rng.normal(0.0, 1.0, n)
     >>> y_pred_arima = y_test + rng.normal(0.0, 1.0, n)
     >>> y_pred_rf = y_test + rng.normal(0.0, 1.0, n)
-    >>> result = forecast_encompassing_test(y_test, y_pred_arima, y_pred_rf)
+    >>> result = forecast_encompassing_test(
+    ...     actual=y_test, forecast_a=y_pred_arima, forecast_b=y_pred_rf
+    ... )
     >>> bool(result.encompasses) in (True, False)
     True
     >>> isinstance(result.optimal_weight_b, float)
@@ -6571,6 +6591,7 @@ def forecast_encompassing_test(
     )
 
 
+@keyword_only_after(0)
 def forecast_encompassing_bidirectional(
     actual: ArrayLike,
     forecast_a: ArrayLike,
@@ -6619,17 +6640,21 @@ def forecast_encompassing_bidirectional(
     >>> y = rng.normal(0.0, 1.0, n)
     >>> y_arima = y + rng.normal(0.0, 1.0, n)
     >>> y_rf = y + rng.normal(0.0, 1.0, n)
-    >>> result = forecast_encompassing_bidirectional(y, y_arima, y_rf)
+    >>> result = forecast_encompassing_bidirectional(actual=y, forecast_a=y_arima, forecast_b=y_rf)
     >>> result.recommendation in {"use_a", "use_b", "combine", "equivalent"}
     True
     >>> result.combined_weight_b is None or isinstance(result.combined_weight_b, float)
     True
     """
     # Test A encompasses B
-    a_enc_b = forecast_encompassing_test(actual, forecast_a, forecast_b, h, alpha)
+    a_enc_b = forecast_encompassing_test(
+        actual=actual, forecast_a=forecast_a, forecast_b=forecast_b, h=h, alpha=alpha
+    )
 
     # Test B encompasses A (swap forecasts)
-    b_enc_a_raw = forecast_encompassing_test(actual, forecast_b, forecast_a, h, alpha)
+    b_enc_a_raw = forecast_encompassing_test(
+        actual=actual, forecast_a=forecast_b, forecast_b=forecast_a, h=h, alpha=alpha
+    )
     # Adjust direction label
     b_enc_a = EncompassingTestResult(
         lambda_coef=b_enc_a_raw.lambda_coef,
@@ -7279,6 +7304,7 @@ def _arch_spa_pvalues(
     return {kind: float(value) for kind, value in test.pvalues.items()}
 
 
+@keyword_only_after(0)
 def reality_check_test(
     benchmark_errors: ArrayLike,
     model_errors_dict: dict[str, np.ndarray],
@@ -7383,7 +7409,10 @@ def reality_check_test(
     ...     "LSTM": rng.normal(0.0, 1.2, n),
     ... }
     >>> result = reality_check_test(
-    ...     persistence_errors, models, n_bootstrap=200, random_state=0
+    ...     benchmark_errors=persistence_errors,
+    ...     model_errors_dict=models,
+    ...     n_bootstrap=200,
+    ...     random_state=0,
     ... )
     >>> 0.0 <= result.pvalue <= 1.0
     True
@@ -7421,6 +7450,7 @@ def reality_check_test(
     )
 
 
+@keyword_only_after(0)
 def spa_test(
     benchmark_errors: ArrayLike,
     model_errors_dict: dict[str, np.ndarray],
@@ -7540,7 +7570,12 @@ def spa_test(
     ...     "ARIMA": rng.normal(0.0, 1.0, n),
     ...     "RF": rng.normal(0.0, 1.1, n),
     ... }
-    >>> result = spa_test(persistence_errors, models, n_bootstrap=200, random_state=0)
+    >>> result = spa_test(
+    ...     benchmark_errors=persistence_errors,
+    ...     model_errors_dict=models,
+    ...     n_bootstrap=200,
+    ...     random_state=0,
+    ... )
     >>> result.pvalue_lower <= result.pvalue <= result.pvalue_upper
     True
     >>> result.best_model

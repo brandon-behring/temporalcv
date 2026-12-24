@@ -36,7 +36,9 @@ class TestRunGatesStratifiedBasic:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = np.array([1.1, 2.1, 3.1, 4.1, 5.1])
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
 
         assert isinstance(report, StratifiedValidationReport)
         assert len(report.by_regime) == 0
@@ -65,7 +67,9 @@ class TestRunGatesStratifiedBasic:
             )
         ]
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes="auto")
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes="auto"
+        )
 
         # Should have regime stratification
         assert len(report.by_regime) > 0 or len(report.masked_regimes) > 0
@@ -85,7 +89,9 @@ class TestRunGatesStratifiedBasic:
             )
         ]
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=regimes)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=regimes
+        )
 
         assert "A" in report.by_regime or "A" in report.masked_regimes
         assert "B" in report.by_regime or "B" in report.masked_regimes
@@ -109,7 +115,9 @@ class TestRegimeCounts:
             )
         ]
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=regimes)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=regimes
+        )
 
         # A has 30, B has 20
         if "A" in report.regime_counts:
@@ -134,9 +142,9 @@ class TestRegimeCounts:
         ]
 
         report = run_gates_stratified(
-            overall_gates,
-            actuals,
-            predictions,
+            overall_gates=overall_gates,
+            actuals=actuals,
+            predictions=predictions,
             regimes=regimes,
             min_n_per_regime=10,
         )
@@ -162,9 +170,9 @@ class TestRegimeCounts:
 
         # With min_n=3, B should NOT be masked
         report = run_gates_stratified(
-            overall_gates,
-            actuals,
-            predictions,
+            overall_gates=overall_gates,
+            actuals=actuals,
+            predictions=predictions,
             regimes=regimes,
             min_n_per_regime=3,
         )
@@ -189,7 +197,9 @@ class TestStatusProperty:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
 
         assert report.status == "PASS"
 
@@ -206,7 +216,9 @@ class TestStatusProperty:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
 
         assert report.status == "HALT"
 
@@ -223,7 +235,9 @@ class TestStatusProperty:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
 
         assert report.status == "WARN"
 
@@ -245,12 +259,14 @@ class TestPerRegimeGates:
         persistence_mae = np.mean(np.abs(np.diff(actuals)))
         model_mae = np.mean(np.abs(actuals - predictions))
 
-        overall_gates = [gate_suspicious_improvement(model_mae, persistence_mae)]
+        overall_gates = [
+            gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae)
+        ]
 
         report = run_gates_stratified(
-            overall_gates,
-            actuals,
-            predictions,
+            overall_gates=overall_gates,
+            actuals=actuals,
+            predictions=predictions,
             regimes=regimes,
         )
 
@@ -274,7 +290,9 @@ class TestSummaryMethod:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
         summary = report.summary()
 
         assert "Overall" in summary or "overall" in summary.lower()
@@ -294,7 +312,9 @@ class TestSummaryMethod:
             )
         ]
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=regimes)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=regimes
+        )
         summary = report.summary()
 
         # Should mention regimes or stratification
@@ -319,7 +339,9 @@ class TestEdgeCases:
             )
         ]
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=regimes)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=regimes
+        )
 
         # Should have only one regime
         assert len(report.by_regime) + len(report.masked_regimes) == 1
@@ -329,7 +351,9 @@ class TestEdgeCases:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified([], actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=[], actuals=actuals, predictions=predictions, regimes=None
+        )
 
         assert len(report.overall.gates) == 0
         assert report.status == "SKIP"
@@ -353,7 +377,9 @@ class TestEdgeCases:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
 
         # WARN should propagate
         assert report.status == "WARN"
@@ -375,7 +401,9 @@ class TestDataclassProperties:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
 
         assert hasattr(report, "overall")
         assert hasattr(report, "by_regime")
@@ -397,6 +425,8 @@ class TestDataclassProperties:
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         predictions = actuals * 1.1
 
-        report = run_gates_stratified(overall_gates, actuals, predictions, regimes=None)
+        report = run_gates_stratified(
+            overall_gates=overall_gates, actuals=actuals, predictions=predictions, regimes=None
+        )
 
         assert isinstance(report.overall, ValidationReport)

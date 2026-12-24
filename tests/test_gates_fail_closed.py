@@ -97,7 +97,12 @@ class TestNothingJudgedIsNotPass:
 
     def test_stratified_report_with_no_gate_is_skip(self) -> None:
         values = np.arange(5.0)
-        assert run_gates_stratified([], values, values, regimes=None).status == "SKIP"
+        assert (
+            run_gates_stratified(
+                overall_gates=[], actuals=values, predictions=values, regimes=None
+            ).status
+            == "SKIP"
+        )
 
     def test_stratified_report_passes_on_a_regime_that_passed(self) -> None:
         report = StratifiedValidationReport(
@@ -142,7 +147,9 @@ class TestNonFiniteInputRaises:
     @pytest.mark.parametrize("argument", ["threshold", "warn_threshold"])
     def test_suspicious_improvement_nan_threshold(self, argument: str) -> None:
         with pytest.raises(ValueError, match=argument):
-            gate_suspicious_improvement(0.1, 1.0, **{argument: float("nan")})
+            gate_suspicious_improvement(
+                model_metric=0.1, baseline_metric=1.0, **{argument: float("nan")}
+            )
 
     @pytest.mark.parametrize("bad", NON_FINITE)
     @pytest.mark.parametrize(
@@ -167,7 +174,7 @@ class TestNonFiniteInputRaises:
 
     def test_theoretical_bounds_nan_tolerance(self) -> None:
         with pytest.raises(ValueError, match="tolerance"):
-            gate_theoretical_bounds(0.001, _ar1()[1], tolerance=float("nan"))
+            gate_theoretical_bounds(model_mae=0.001, y_train=_ar1()[1], tolerance=float("nan"))
 
     @pytest.mark.parametrize("bad", NON_FINITE)
     def test_residual_diagnostics(self, bad: float) -> None:
@@ -233,16 +240,18 @@ class TestNonFiniteInputRaises:
 
     def test_ar1_bounds_nan_tolerance(self) -> None:
         with pytest.raises(ValueError, match="tolerance"):
-            check_against_ar1_bounds(0.1, 0.9, 1.0, tolerance=float("nan"))
+            check_against_ar1_bounds(model_mse=0.1, phi=0.9, sigma_sq=1.0, tolerance=float("nan"))
 
     def test_an_infinite_limit_switches_a_check_off(self) -> None:
         # It did so before, and it is the plain way to say "no limit"
         off = float("inf")
         results = [
             gate_synthetic_ar1(LinearRegression(), n_samples=120, tolerance=off, random_state=0),
-            gate_theoretical_bounds(0.001, _ar1()[1], tolerance=off),
-            gate_suspicious_improvement(0.1, 1.0, threshold=off, warn_threshold=off),
-            check_against_ar1_bounds(0.1, 0.9, 1.0, tolerance=off),
+            gate_theoretical_bounds(model_mae=0.001, y_train=_ar1()[1], tolerance=off),
+            gate_suspicious_improvement(
+                model_metric=0.1, baseline_metric=1.0, threshold=off, warn_threshold=off
+            ),
+            check_against_ar1_bounds(model_mse=0.1, phi=0.9, sigma_sq=1.0, tolerance=off),
         ]
         assert all(result.status != GateStatus.HALT for result in results)
 
@@ -255,14 +264,16 @@ class TestNonFiniteInputRaises:
 
     def test_guardrail_nan_threshold(self) -> None:
         with pytest.raises(ValueError, match="threshold"):
-            check_suspicious_improvement(0.1, 1.0, threshold=float("nan"))
+            check_suspicious_improvement(
+                model_metric=0.1, baseline_metric=1.0, threshold=float("nan")
+            )
 
     @pytest.mark.parametrize("argument", ["actuals", "predictions"])
     def test_stratified_nan(self, argument: str) -> None:
         series = {"actuals": _ar1(60)[1], "predictions": _ar1(60)[1]}
         series[argument][3] = np.nan
         with pytest.raises(ValueError, match=f"^{argument} contains"):
-            run_gates_stratified([], **series, regimes=np.array(["A"] * 60))
+            run_gates_stratified(overall_gates=[], **series, regimes=np.array(["A"] * 60))
 
 
 class TestPermutationTestThatCannotHalt:

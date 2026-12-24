@@ -101,7 +101,7 @@ def test_centred_mean_is_implausible():
             model_errors.extend(np.abs(y[test] - predicted))
             naive_errors.extend(np.abs(y[test] - lags[test, 0]))
         return gate_suspicious_improvement(
-            np.mean(model_errors), np.mean(naive_errors), actuals=y
+            model_metric=np.mean(model_errors), baseline_metric=np.mean(naive_errors), actuals=y
         )
 
     assert improvement_gate(lags).status == GateStatus.PASS

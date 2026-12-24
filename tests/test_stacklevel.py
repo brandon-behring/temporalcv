@@ -114,7 +114,7 @@ def test_a_warning_raised_in_a_helper_names_the_caller(
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         call_line = sys._getframe().f_lineno + 1
-        pt_test(actual, predicted, move_threshold=move_threshold)
+        pt_test(actual=actual, predicted=predicted, move_threshold=move_threshold)
     coarse = [w for w in caught if "below one step" in str(w.message)]
 
     assert len(coarse) == 1, [str(w.message) for w in caught]
@@ -143,7 +143,12 @@ def _compare_horizons(tmp_path: Path) -> Call:
     from temporalcv.statistical_tests import compare_horizons
 
     e1, e2 = _errors(2)
-    return compare_horizons, ({10: e1}, {10: e2}), {}, "needs 9 autocovariances"
+    return (
+        compare_horizons,
+        (),
+        {"errors_1": {10: e1}, "errors_2": {10: e2}},
+        "needs 9 autocovariances",
+    )
 
 
 def _compare_multiple_models(tmp_path: Path) -> Call:
@@ -159,7 +164,12 @@ def _walk_forward_conformal(tmp_path: Path) -> Call:
     rng = np.random.default_rng(0)
     actuals = rng.standard_normal(100)
     predictions = actuals + 0.5 * rng.standard_normal(100)
-    return walk_forward_conformal, (predictions, actuals), {}, "exchangeability"
+    return (
+        walk_forward_conformal,
+        (),
+        {"predictions": predictions, "actuals": actuals},
+        "exchangeability",
+    )
 
 
 def _check_temporal_splitter(tmp_path: Path) -> Call:
@@ -186,7 +196,9 @@ def _run_benchmark_suite(tmp_path: Path) -> Call:
 
     dataset = create_synthetic_dataset(seed=0)
     stale = run_benchmark_suite([dataset], [SeasonalNaiveAdapter(season_length=4)]).results[0]
-    save_checkpoint(stale, tmp_path, "synthetic_ar1")  # a file without a key, as 2.5.0 wrote
+    save_checkpoint(
+        stale, checkpoint_dir=tmp_path, dataset_name="synthetic_ar1"
+    )  # a file without a key, as 2.5.0 wrote
     return (
         run_benchmark_suite,
         ([dataset], [NaiveAdapter()]),

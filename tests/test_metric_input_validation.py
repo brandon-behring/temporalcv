@@ -28,6 +28,7 @@ import temporalcv.metrics as metrics
 import temporalcv.persistence as persistence
 from temporalcv import statistical_tests as st
 from temporalcv.compare.base import compute_comparison_metrics
+from tests._keyword_calls import by_keyword
 
 _RNG = np.random.default_rng(0)
 N = 60
@@ -96,7 +97,9 @@ CASES: dict[str, Case] = {
     "compute_hit_rate": (metrics.compute_hit_rate, [_P, _Y], {}),
     "compute_profit_factor": (metrics.compute_profit_factor, [_P, _Y], {}),
     "compute_profit_factor[returns]": (
-        lambda p, r: metrics.compute_profit_factor(p, _Y, returns=r),
+        lambda p, r: metrics.compute_profit_factor(
+            predicted_changes=p, actual_changes=_Y, returns=r
+        ),
         [_P, 0.01 * _Y],
         {},
     ),
@@ -105,7 +108,9 @@ CASES: dict[str, Case] = {
     "compute_asymmetric_mape": (metrics.compute_asymmetric_mape, [_PPOS, _POS], {}),
     "compute_directional_loss": (metrics.compute_directional_loss, [_P, _Y], {}),
     "compute_directional_loss[previous_actuals]": (
-        lambda prev, p, y: metrics.compute_directional_loss(p, y, previous_actuals=prev),
+        lambda prev, p, y: metrics.compute_directional_loss(
+            predictions=p, actuals=y, previous_actuals=prev
+        ),
         [_Y - 1.0, _P, _Y],
         {},
     ),
@@ -204,7 +209,7 @@ def _outcome(name: str, bad: str) -> str | None:
     """Return a description of what went wrong for one case, or None when it is as required."""
     fn, args, kwargs = CASES[name]
     try:
-        out = fn(*BAD[bad](args), **kwargs)
+        out = by_keyword(fn, *BAD[bad](args), **kwargs)
     except ValueError:
         if (name, bad) in DOCUMENTED:
             return f"{bad}: raised, but its documented value is listed in DOCUMENTED"
@@ -220,7 +225,7 @@ def _outcome(name: str, bad: str) -> str | None:
 def test_valid_input_is_accepted(name: str) -> None:
     """Each case is a call that works, so a refusal below is caused by the bad input."""
     fn, args, kwargs = CASES[name]
-    fn(*args, **kwargs)
+    by_keyword(fn, *args, **kwargs)
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
@@ -254,9 +259,9 @@ def test_every_public_function_is_probed() -> None:
 def test_the_issue_example() -> None:
     """``compute_mae([[0], [2]], [0, 2])`` returned 1.0 for a forecast with no error (#98)."""
     with pytest.raises(ValueError, match="predictions must be one-dimensional"):
-        metrics.compute_mae([[0], [2]], [0, 2])  # type: ignore[list-item]
+        metrics.compute_mae(predictions=[[0], [2]], actuals=[0, 2])  # type: ignore[list-item]
 
-    assert metrics.compute_mae([0, 2], [0, 2]) == 0.0
+    assert metrics.compute_mae(predictions=[0, 2], actuals=[0, 2]) == 0.0
 
 
 @pytest.mark.parametrize(
@@ -274,7 +279,7 @@ def test_a_column_is_named_in_the_error(name: str) -> None:
     fn, args, kwargs = CASES[name]
 
     with pytest.raises(ValueError, match="must be one-dimensional, got shape \\(60, 1\\)"):
-        fn(*_column_first(args), **kwargs)
+        by_keyword(fn, *_column_first(args), **kwargs)
 
 
 def test_garch_estimator_refuses_two_columns() -> None:

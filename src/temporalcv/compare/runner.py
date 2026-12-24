@@ -33,6 +33,7 @@ from temporalcv._stacklevel import find_stack_level
 
 logger = logging.getLogger(__name__)
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import check_option
 from temporalcv.compare.base import (
     ComparisonReport,
@@ -77,11 +78,12 @@ class Dataset(Protocol):
 def _score(model_name: str, predictions: np.ndarray, actuals: np.ndarray) -> dict[str, float]:
     """Return one model's comparison metrics; an input error names the model."""
     try:
-        return compute_comparison_metrics(predictions, actuals)
+        return compute_comparison_metrics(predictions=predictions, actuals=actuals)
     except ValueError as exc:
         raise ValueError(f"{model_name} cannot be scored: {exc}") from exc
 
 
+@keyword_only_after(2)
 def run_comparison(
     dataset: Dataset,
     adapters: list[SupportsForecast],
@@ -425,6 +427,7 @@ def _checkpoint_key(
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+@keyword_only_after(2)
 def run_benchmark_suite(
     datasets: list[Dataset],
     adapters: list[SupportsForecast],
@@ -564,7 +567,9 @@ def run_benchmark_suite(
 
             # Save checkpoint
             if checkpoint_dir is not None:
-                save_checkpoint(result, checkpoint_dir, dataset_name, key=key)
+                save_checkpoint(
+                    result, checkpoint_dir=checkpoint_dir, dataset_name=dataset_name, key=key
+                )
                 logger.debug("Saved checkpoint for %s", dataset_name)
 
         except Exception as e:
@@ -581,6 +586,7 @@ def run_benchmark_suite(
     return ComparisonReport(results=results)
 
 
+@keyword_only_after(2)
 def compare_to_baseline(
     dataset: Dataset,
     adapter: SupportsForecast,

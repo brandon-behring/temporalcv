@@ -39,7 +39,7 @@ class TestNaNInputValidation:
         actuals = np.array([1.0, 2.0, 3.0])
 
         with pytest.raises(ValueError, match="NaN"):
-            compute_move_conditional_metrics(preds, actuals, threshold=0.5)
+            compute_move_conditional_metrics(predictions=preds, actuals=actuals, threshold=0.5)
 
     def test_persistence_rejects_nan_actuals(self) -> None:
         """MC metrics should reject NaN actuals."""
@@ -47,7 +47,7 @@ class TestNaNInputValidation:
         actuals = np.array([1.0, np.nan, 3.0])
 
         with pytest.raises(ValueError, match="NaN"):
-            compute_move_conditional_metrics(preds, actuals, threshold=0.5)
+            compute_move_conditional_metrics(predictions=preds, actuals=actuals, threshold=0.5)
 
     def test_dm_test_handles_nan(self) -> None:
         """DM test should handle NaN gracefully or reject."""
@@ -56,7 +56,7 @@ class TestNaNInputValidation:
 
         # Should either reject or handle
         try:
-            dm_test(errors1, errors2, h=1)
+            dm_test(errors_1=errors1, errors_2=errors2, h=1)
         except (ValueError, RuntimeError):
             pass  # Expected for NaN input
 
@@ -67,7 +67,7 @@ class TestNaNInputValidation:
 
         # Should either reject or handle
         try:
-            result = pt_test(pred_changes, actual_changes)
+            result = pt_test(actual=pred_changes, predicted=actual_changes)
             # If it succeeds, result should be valid
             assert hasattr(result, "test_statistic")
         except (ValueError, RuntimeError):
@@ -90,7 +90,7 @@ class TestMinimumSizeArrays:
 
         # Should not crash; may warn about small sample
         try:
-            result = dm_test(errors1, errors2, h=1)
+            result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
             assert hasattr(result, "statistic")
         except ValueError as e:
             assert "samples" in str(e).lower() or "length" in str(e).lower()
@@ -103,7 +103,7 @@ class TestMinimumSizeArrays:
 
         # Should not crash
         try:
-            result = pt_test(pred_changes, actual_changes)
+            result = pt_test(actual=pred_changes, predicted=actual_changes)
             assert hasattr(result, "test_statistic")
         except ValueError:
             pass  # OK if it rejects very small input
@@ -114,7 +114,7 @@ class TestMinimumSizeArrays:
         actuals = np.array([])
 
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_move_conditional_metrics(preds, actuals, threshold=0.5)
+            compute_move_conditional_metrics(predictions=preds, actuals=actuals, threshold=0.5)
 
     def test_direction_accuracy_empty(self) -> None:
         """Direction accuracy refuses empty arrays (0.0 in 2.4.1)."""
@@ -122,7 +122,7 @@ class TestMinimumSizeArrays:
         actuals = np.array([])
 
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_direction_accuracy(preds, actuals)
+            compute_direction_accuracy(predictions=preds, actuals=actuals)
 
 
 # =============================================================================
@@ -140,7 +140,9 @@ class TestDegenerateData:
         actuals = np.random.randn(50) * 0.1
 
         threshold = compute_move_threshold(actuals)
-        result = compute_move_conditional_metrics(preds, actuals, threshold=threshold)
+        result = compute_move_conditional_metrics(
+            predictions=preds, actuals=actuals, threshold=threshold
+        )
 
         # Should compute without error
         assert result.n_total == 50
@@ -158,7 +160,9 @@ class TestDegenerateData:
 
         with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
-            result = compute_move_conditional_metrics(preds, actuals, threshold=threshold)
+            result = compute_move_conditional_metrics(
+                predictions=preds, actuals=actuals, threshold=threshold
+            )
 
         # No moves means NaN skill score
         assert result.n_moves == 0 or np.isnan(result.skill_score)
@@ -170,7 +174,7 @@ class TestDegenerateData:
         pred_changes = np.ones(35) + np.random.randn(35) * 0.01  # All positive
         actual_changes = np.ones(35) + np.random.randn(35) * 0.01  # All positive
 
-        result = pt_test(pred_changes, actual_changes)
+        result = pt_test(actual=pred_changes, predicted=actual_changes)
 
         # Very high agreement on direction
         assert result.accuracy > 0.9
@@ -180,7 +184,7 @@ class TestDegenerateData:
         preds = np.array([1.0, -1.0, 1.0, -1.0])
         actuals = np.array([-1.0, 1.0, -1.0, 1.0])
 
-        acc = compute_direction_accuracy(preds, actuals)
+        acc = compute_direction_accuracy(predictions=preds, actuals=actuals)
 
         # All wrong direction
         assert acc == 0.0
@@ -317,7 +321,7 @@ class TestConformalEdgeCases:
         actuals = np.array([1.1, 2.1, 2.9, 4.2, 4.8])
 
         acp = AdaptiveConformalPredictor(alpha=0.1, gamma=0.1)
-        acp.initialize(predictions, actuals)
+        acp.initialize(initial_predictions=predictions, initial_actuals=actuals)
 
         # Should produce valid intervals
         lower, upper = acp.predict_interval(3.0)
@@ -331,11 +335,11 @@ class TestConformalEdgeCases:
 
         # Very low alpha = very wide intervals (99% coverage)
         acp_wide = AdaptiveConformalPredictor(alpha=0.01, gamma=0.1)
-        acp_wide.initialize(predictions, actuals)
+        acp_wide.initialize(initial_predictions=predictions, initial_actuals=actuals)
 
         # Very high alpha = narrow intervals (60% coverage)
         acp_narrow = AdaptiveConformalPredictor(alpha=0.4, gamma=0.1)
-        acp_narrow.initialize(predictions, actuals)
+        acp_narrow.initialize(initial_predictions=predictions, initial_actuals=actuals)
 
         lower_wide, upper_wide = acp_wide.predict_interval(0.0)
         lower_narrow, upper_narrow = acp_narrow.predict_interval(0.0)
@@ -406,7 +410,7 @@ class TestStatisticalTestEdgeCases:
         np.random.seed(42)
         errors = np.random.randn(50)
 
-        result = dm_test(errors, errors.copy(), h=1)
+        result = dm_test(errors_1=errors, errors_2=errors.copy(), h=1)
 
         # Identical errors = no difference, statistic should be ~0 or NaN
         # (zero variance in difference can cause NaN)
@@ -419,7 +423,7 @@ class TestStatisticalTestEdgeCases:
         good_errors = np.abs(np.random.randn(50)) * 0.1  # Small positive errors
         bad_errors = np.abs(np.random.randn(50)) * 2.0  # Large positive errors
 
-        result = dm_test(good_errors, bad_errors, h=1)
+        result = dm_test(errors_1=good_errors, errors_2=bad_errors, h=1)
 
         # Good model should be significantly better
         assert result.statistic < 0  # Negative = first is better
@@ -431,7 +435,7 @@ class TestStatisticalTestEdgeCases:
         actual_changes = np.random.randn(100)
         pred_changes = np.random.randn(100)  # Random (no relationship)
 
-        result = pt_test(pred_changes, actual_changes)
+        result = pt_test(actual=pred_changes, predicted=actual_changes)
 
         # Random predictions = ~50% accuracy
         assert 0.3 <= result.accuracy <= 0.7
@@ -452,7 +456,7 @@ class TestTypeCoercion:
         preds = [1.0, 2.0, 3.0]
         actuals = [1.0, 2.0, 3.0]
 
-        result = compute_move_conditional_metrics(preds, actuals, threshold=0.5)
+        result = compute_move_conditional_metrics(predictions=preds, actuals=actuals, threshold=0.5)
         assert result.n_total == 3
 
     def test_integer_inputs(self) -> None:
@@ -460,7 +464,7 @@ class TestTypeCoercion:
         preds = np.array([1, 2, 3])
         actuals = np.array([1, 2, 3])
 
-        result = compute_move_conditional_metrics(preds, actuals, threshold=1)
+        result = compute_move_conditional_metrics(predictions=preds, actuals=actuals, threshold=1)
         assert result.n_total == 3
 
     def test_mixed_precision(self) -> None:
@@ -468,5 +472,5 @@ class TestTypeCoercion:
         preds = np.array([1.0, 2.0, 3.0], dtype=np.float32)
         actuals = np.array([1.0, 2.0, 3.0], dtype=np.float64)
 
-        result = compute_move_conditional_metrics(preds, actuals, threshold=0.5)
+        result = compute_move_conditional_metrics(predictions=preds, actuals=actuals, threshold=0.5)
         assert result.n_total == 3

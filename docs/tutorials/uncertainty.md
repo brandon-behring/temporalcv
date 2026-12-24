@@ -36,7 +36,7 @@ cal_predictions = model.predict(X[train_end:cal_end])
 cal_actuals = y[train_end:cal_end]
 
 conformal = SplitConformalPredictor(alpha=0.10)  # 90% intervals
-conformal.calibrate(cal_predictions, cal_actuals)
+conformal.calibrate(predictions=cal_predictions, actuals=cal_actuals)
 
 # Generate intervals for test set
 test_predictions = model.predict(X[cal_end:])
@@ -78,7 +78,7 @@ from temporalcv import AdaptiveConformalPredictor
 
 # Initialize with historical errors; gamma=0.005, the paper's step, is the default
 adaptive = AdaptiveConformalPredictor(alpha=0.10)
-adaptive.initialize(cal_predictions, cal_actuals)
+adaptive.initialize(initial_predictions=cal_predictions, initial_actuals=cal_actuals)
 
 # Update as new observations arrive
 for i, (pred, actual) in enumerate(zip(test_predictions, y[cal_end:])):
@@ -86,7 +86,7 @@ for i, (pred, actual) in enumerate(zip(test_predictions, y[cal_end:])):
     lower, upper = adaptive.predict_interval(pred)
 
     # Update with actual (for next prediction)
-    new_quantile = adaptive.update(pred, actual)
+    new_quantile = adaptive.update(prediction=pred, actual=actual)
 
     if i < 5:
         print(f"t={i}: pred={pred:.3f}, interval=[{lower:.3f}, {upper:.3f}]")
@@ -110,7 +110,7 @@ from temporalcv.conformal import BootstrapUncertainty
 bootstrap = BootstrapUncertainty(alpha=0.10)
 
 # Fit on calibration residuals
-bootstrap.fit(cal_predictions, cal_actuals)
+bootstrap.fit(predictions=cal_predictions, actuals=cal_actuals)
 
 # Get intervals
 intervals = bootstrap.predict_interval(test_predictions)
@@ -185,7 +185,7 @@ Coverage isn't everything. Use multiple metrics:
 ```python
 from temporalcv.conformal import evaluate_interval_quality
 
-quality = evaluate_interval_quality(intervals, y[cal_end:])
+quality = evaluate_interval_quality(intervals=intervals, actuals=y[cal_end:])
 
 print(f"Coverage: {quality['coverage']:.1%}")
 print(f"Coverage gap: {quality['coverage_gap']:.1%}")  # vs nominal
@@ -260,7 +260,7 @@ model.fit(X[:train_end], y[:train_end])
 
 conformal = SplitConformalPredictor(alpha=0.10)
 cal_preds = model.predict(X[train_end:cal_end])
-conformal.calibrate(cal_preds, y[train_end:cal_end])
+conformal.calibrate(predictions=cal_preds, actuals=y[train_end:cal_end])
 
 test_preds = model.predict(X[cal_end:])
 conf_intervals = conformal.predict_interval(test_preds)
@@ -290,7 +290,7 @@ print(f"  Coverage: {bag_coverage:.1%}")
 print(f"  Mean width: {bag_width:.4f}")
 
 # Evaluate conformal quality
-quality = evaluate_interval_quality(conf_intervals, test_actuals)
+quality = evaluate_interval_quality(intervals=conf_intervals, actuals=test_actuals)
 print(f"\nConformal Interval Score: {quality['interval_score']:.4f}")
 ```
 
@@ -302,10 +302,10 @@ print(f"\nConformal Interval Score: {quality['interval_score']:.4f}")
 
 ```python
 # WRONG: Calibrate on same data you test
-conformal.calibrate(test_preds, test_actuals)
+conformal.calibrate(predictions=test_preds, actuals=test_actuals)
 
 # RIGHT: Use separate calibration set
-conformal.calibrate(cal_preds, cal_actuals)
+conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
 ```
 
 ### 2. Use Enough Calibration Samples

@@ -24,6 +24,8 @@ from typing import Any
 import numpy as np
 from matplotlib.axes import Axes
 
+from temporalcv._keyword_only import keyword_only_after
+
 from .._typing import ArrayLike, as_array
 from ._base import BaseDisplay
 from ._style import (
@@ -88,6 +90,7 @@ class CVFoldsDisplay(BaseDisplay):
     >>> _ = display.plot()
     """
 
+    @keyword_only_after(0)
     def __init__(
         self,
         train_indices: list[np.ndarray],
@@ -169,8 +172,8 @@ class CVFoldsDisplay(BaseDisplay):
         has_gaps = any(len(g) > 0 for g in gaps)
 
         return cls(
-            trains,
-            tests,
+            train_indices=trains,
+            test_indices=tests,
             gap_indices=gaps if has_gaps else None,
             n_samples=len(as_array(X)),
         )
@@ -225,8 +228,8 @@ class CVFoldsDisplay(BaseDisplay):
         has_gaps = any(len(g) > 0 for g in gaps)
 
         return cls(
-            trains,
-            tests,
+            train_indices=trains,
+            test_indices=tests,
             gap_indices=gaps if has_gaps else None,
             n_samples=n_samples,
         )

@@ -23,6 +23,7 @@ from typing import Any, ClassVar, cast
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._serialization import result_to_dict
 from temporalcv._validation import as_vector
 
@@ -533,6 +534,7 @@ class SeasonalNaiveAdapter(ForecastAdapter):
 # =============================================================================
 
 
+@keyword_only_after(0)
 def compute_comparison_metrics(
     predictions: np.ndarray,
     actuals: np.ndarray,

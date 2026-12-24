@@ -232,7 +232,7 @@ if acf1 > 0.9:
 
 # If MASE < 0.8 on high-persistence data, be suspicious
 naive_mae = compute_naive_error(y_train)  # the naive error, from training data only
-mase = compute_mase(predictions, actuals, naive_mae)
+mase = compute_mase(predictions=predictions, actuals=actuals, naive_mae=naive_mae)
 if mase < 0.8 and acf1 > 0.9:
     print("WARNING: Suspiciously good performance")
     print("Leave each feature out in turn before proceeding")
@@ -245,8 +245,8 @@ If h=1 is dramatically better than h=2,3,4, you may have gap issues.
 ```python
 # If gap=0, the h=1 prediction can "see" y[t] in features
 # Compare performance across horizons
-mase_h1 = compute_mase(preds_h1, actuals_h1, naive_mae)
-mase_h4 = compute_mase(preds_h4, actuals_h4, naive_mae)
+mase_h1 = compute_mase(predictions=preds_h1, actuals=actuals_h1, naive_mae=naive_mae)
+mase_h4 = compute_mase(predictions=preds_h4, actuals=actuals_h4, naive_mae=naive_mae)
 
 if mase_h1 < 0.5 * mase_h4:
     print("WARNING: h=1 >> h=4 suggests gap enforcement issue")

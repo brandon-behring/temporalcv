@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
 from temporalcv._validation import require_finite, require_not_nan
 from temporalcv.gates import GateResult, GateStatus
 from temporalcv.simulators import simulate_ar
@@ -59,6 +60,7 @@ def _stationary_burn_in(max_root_modulus: float) -> int:
     return min(100_000, max(100, needed))
 
 
+@keyword_only_after(0)
 def theoretical_ar1_mse_bound(
     phi: float,
     sigma_sq: float,
@@ -124,6 +126,7 @@ def theoretical_ar1_mse_bound(
     return float(mse)
 
 
+@keyword_only_after(0)
 def theoretical_ar1_mae_bound(
     sigma: float,
     phi: float = 0.0,
@@ -164,6 +167,7 @@ def theoretical_ar1_mae_bound(
     return float(mae)
 
 
+@keyword_only_after(0)
 def theoretical_ar2_mse_bound(
     phi1: float,
     phi2: float,
@@ -233,6 +237,7 @@ def theoretical_ar2_mse_bound(
     return float(mse)
 
 
+@keyword_only_after(0)
 def check_against_ar1_bounds(
     model_mse: float,
     phi: float,
@@ -407,6 +412,7 @@ def check_against_ar1_bounds(
     )
 
 
+@keyword_only_after(0)
 def generate_ar1_series(
     phi: float,
     sigma: float,
@@ -462,9 +468,10 @@ def generate_ar1_series(
     # persistence-aware burn-in below keeps the draws statistically
     # indistinguishable from stationary even as |phi| -> 1.
     burn_in = _stationary_burn_in(abs(phi))
-    return np.asarray(simulate_ar([phi], n, sigma=sigma, burn_in=burn_in, rng=random_state)[0])
+    return np.asarray(simulate_ar([phi], n=n, sigma=sigma, burn_in=burn_in, rng=random_state)[0])
 
 
+@keyword_only_after(0)
 def generate_ar2_series(
     phi1: float,
     phi2: float,
@@ -523,7 +530,7 @@ def generate_ar2_series(
     dominant_root = float(np.max(np.abs(np.roots([1.0, -phi1, -phi2]))))
     burn_in = _stationary_burn_in(dominant_root)
     return np.asarray(
-        simulate_ar([phi1, phi2], n, sigma=sigma, burn_in=burn_in, rng=random_state)[0]
+        simulate_ar([phi1, phi2], n=n, sigma=sigma, burn_in=burn_in, rng=random_state)[0]
     )
 
 

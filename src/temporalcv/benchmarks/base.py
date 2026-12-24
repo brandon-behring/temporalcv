@@ -30,6 +30,8 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
+from temporalcv._keyword_only import keyword_only_after
+
 
 class DatasetNotFoundError(FileNotFoundError):
     """
@@ -325,6 +327,7 @@ def validate_dataset(dataset: Dataset) -> None:
         raise ValueError("Horizon must be >= 1")
 
 
+@keyword_only_after(0)
 def create_synthetic_dataset(
     n_obs: int = 200,
     n_series: int = 1,

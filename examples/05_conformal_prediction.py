@@ -242,15 +242,19 @@ def demonstrate_conformal_prediction():
 
     # Method 1: Split Conformal
     conformal = SplitConformalPredictor(alpha=alpha)
-    conformal.calibrate(cal_preds, cal_actuals)
+    conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
     conformal_intervals = conformal.predict_interval(holdout_preds)
-    conformal_quality = evaluate_interval_quality(conformal_intervals, holdout_actuals)
+    conformal_quality = evaluate_interval_quality(
+        intervals=conformal_intervals, actuals=holdout_actuals
+    )
 
     # Method 2: Bootstrap
     bootstrap = BootstrapUncertainty(alpha=alpha)  # ranks of the signed residuals
-    bootstrap.fit(cal_preds, cal_actuals)
+    bootstrap.fit(predictions=cal_preds, actuals=cal_actuals)
     bootstrap_intervals = bootstrap.predict_interval(holdout_preds)
-    bootstrap_quality = evaluate_interval_quality(bootstrap_intervals, holdout_actuals)
+    bootstrap_quality = evaluate_interval_quality(
+        intervals=bootstrap_intervals, actuals=holdout_actuals
+    )
 
     print(f"\n{'Method':<20} {'Coverage':<12} {'Width':<10} {'Int Score':<12}")
     print("-" * 54)
@@ -292,15 +296,19 @@ def demonstrate_conformal_prediction():
     # Static conformal (doesn't adapt)
     cal_size = int(0.3 * len(preds_shift))
     conformal_static = SplitConformalPredictor(alpha=0.10)
-    conformal_static.calibrate(preds_shift[:cal_size], actuals_shift[:cal_size])
+    conformal_static.calibrate(predictions=preds_shift[:cal_size], actuals=actuals_shift[:cal_size])
     static_intervals = conformal_static.predict_interval(preds_shift[cal_size:])
-    static_quality = evaluate_interval_quality(static_intervals, actuals_shift[cal_size:])
+    static_quality = evaluate_interval_quality(
+        intervals=static_intervals, actuals=actuals_shift[cal_size:]
+    )
 
     # Adaptive conformal (adjusts to shift), at the paper's step gamma=0.005, the default.
     # A larger step follows the shift faster, but with 75 calibration errors a few misses
     # in a row then make an interval unbounded, and the mean width infinite.
     adaptive = AdaptiveConformalPredictor(alpha=0.10)
-    adaptive.initialize(preds_shift[:cal_size], actuals_shift[:cal_size])
+    adaptive.initialize(
+        initial_predictions=preds_shift[:cal_size], initial_actuals=actuals_shift[:cal_size]
+    )
 
     # Online updates
     adaptive_lowers = []
@@ -309,7 +317,7 @@ def demonstrate_conformal_prediction():
         lower, upper = adaptive.predict_interval(pred)
         adaptive_lowers.append(lower)
         adaptive_uppers.append(upper)
-        adaptive.update(pred, actual)
+        adaptive.update(prediction=pred, actual=actual)
 
     # Evaluate adaptive
     adaptive_intervals = PredictionInterval(
@@ -319,7 +327,9 @@ def demonstrate_conformal_prediction():
         confidence=0.90,
         method="adaptive_conformal",
     )
-    adaptive_quality = evaluate_interval_quality(adaptive_intervals, actuals_shift[cal_size:])
+    adaptive_quality = evaluate_interval_quality(
+        intervals=adaptive_intervals, actuals=actuals_shift[cal_size:]
+    )
 
     print("\n--- Comparison Under Distribution Shift ---")
     print(f"{'Method':<20} {'Coverage':<12} {'Width':<10}")
@@ -420,7 +430,7 @@ holdout_preds, holdout_actuals = predictions[cal_size:], actuals[cal_size:]
 
 # Fit conformal predictor
 conformal = SplitConformalPredictor(alpha=0.10)
-conformal.calibrate(cal_preds, cal_actuals)
+conformal.calibrate(predictions=cal_preds, actuals=cal_actuals)
 intervals = conformal.predict_interval(holdout_preds)
 
 # Compute coverage
