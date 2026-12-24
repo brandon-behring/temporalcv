@@ -1283,8 +1283,8 @@ For the three tests delegated to arch, the scripts and their outputs are in
   The platform line named macOS, which CI did not test, and the dependency line gave numpy 1.21
   and statsmodels 0.13, below the declared floors; both now state what CI tests. The DM size row
   gave "5% ± 2%" beside a test that accepts 2% to 10%; it now gives the measured rate, 24 of 500
-  (4.8%), and the test's band. 18 example headers said "Real-World" about synthetic data; they
-  say "on Synthetic Data", and example 02 says when it loads M3.
+  (4.8%), and the test's band. 18 example headers said "Real-World"; the 17 whose data are
+  synthetic say "on Synthetic Data", and example 02 says when it loads M3.
 - **Example 09 forecasts each horizon**
   ([#118](https://github.com/brandon-behring/temporalcv/issues/118)). It trains one model per
   horizon on features known at the origin, every horizon forecasting the same test periods, and
