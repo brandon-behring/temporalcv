@@ -94,14 +94,14 @@ MISTAKES = [
         id="a name of tier 2 imported from the top level",
     ),
     pytest.param(
-        python_block("import temporalcv as tc", "print(tc.compute_mae(a, b))"),
+        python_block("import temporalcv as tc", "print(tc.compute_mae(predictions=a, actuals=b))"),
         "attribute",
         3,
         "tc.compute_mae leaves the top level in 3.0.0: from temporalcv.metrics import compute_mae",
         id="a name of tier 2 read from the package under another name",
     ),
     pytest.param(
-        python_block("from temporalcv import *", "print(compute_mae(a, b))"),
+        python_block("from temporalcv import *", "print(compute_mae(predictions=a, actuals=b))"),
         "import",
         2,
         "'from temporalcv import *' takes the names that leave the top level in 3.0.0",
@@ -122,6 +122,20 @@ MISTAKES = [
         id="a required argument left out",
     ),
     pytest.param(
+        python_block("from temporalcv import dm_test", "result = dm_test(errors_a, errors_b, h=2)"),
+        "keyword",
+        3,
+        "dm_test takes errors_1, errors_2 by keyword from 3.0.0: pass errors_1=..., errors_2=...",
+        id="paired arrays passed by position",
+    ),
+    pytest.param(
+        python_block("from temporalcv.cv import WalkForwardCV", "cv = WalkForwardCV(5, 2)"),
+        "keyword",
+        3,
+        "WalkForwardCV takes horizon by keyword from 3.0.0: pass horizon=...",
+        id="an option of a class passed by position",
+    ),
+    pytest.param(
         python_block(
             "from temporalcv.cv import WalkForwardCV",
             "cv = WalkForwardCV(n_splits=5)",
@@ -136,7 +150,7 @@ MISTAKES = [
     pytest.param(
         python_block(
             "from temporalcv import dm_test",
-            "result = dm_test(errors_a, errors_b)",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b)",
             "print(result.p_value)",
         ),
         "attribute",
@@ -215,6 +229,13 @@ MISTAKES = [
         "too many positional arguments",
         id="an inline call with more positional arguments than the function takes",
     ),
+    pytest.param(
+        "Call `dm_test(errors_a, errors_b, h=2)`.\n",
+        "keyword",
+        1,
+        "dm_test takes errors_1, errors_2 by keyword from 3.0.0",
+        id="an inline call that passes paired arrays by position",
+    ),
 ]
 
 
@@ -239,7 +260,7 @@ CORRECT = [
             "cv = WalkForwardCV(n_splits=5, horizon=2, extra_gap=1)",
             "for train, test in cv.split(X, y):",
             "    pass",
-            "result = dm_test(errors_a, errors_b, h=2)",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b, h=2)",
             "print(result.pvalue)",
         ),
         id="correct imports, calls and attributes",
@@ -277,7 +298,8 @@ CORRECT = [
         id="the reader's own names, about which the scan has no opinion",
     ),
     pytest.param(
-        "Call `dm_test(errors_a, errors_b)`, `dm_test()` or `gate_temporal_boundary(horizon=2)`.\n",
+        "Call `dm_test(errors_1=errors_a, errors_2=errors_b)`, `dm_test(..., h=2)`, `dm_test()` "
+        "or `gate_temporal_boundary(horizon=2)`.\n",
         id="an inline call that is abbreviated, which a sentence may do",
     ),
     pytest.param(
@@ -294,18 +316,30 @@ def test_correct_code_is_not_reported(checker: ModuleType, tmp_path: Path, text:
     assert report.findings == [], [str(f) for f in report.findings]
 
 
+def test_a_decision_record_may_quote_in_its_prose_the_calls_it_changes(
+    checker: ModuleType, tmp_path: Path
+) -> None:
+    """ADR 0003 states its problem with the orders of today: `compute_mae(predictions, actuals)`."""
+    text = "Today `compute_mae(predictions, actuals)` but `pt_test(actual, predicted)`.\n"
+
+    report = scan_page(checker, tmp_path, text, name="docs/adr/0009-a-decision.md")
+
+    assert report.findings == [], [str(f) for f in report.findings]
+    assert report.inline == 2
+
+
 def test_what_was_checked_is_counted(checker: ModuleType, tmp_path: Path) -> None:
     """The counts say how much was read, so a scan that read nothing cannot pass for one that did."""
     text = (
         python_block(
             "from temporalcv import dm_test",
-            "result = dm_test(errors_a, errors_b, h=2)",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b, h=2)",
             "print(result.pvalue)",
         )
         + python_block(
             "def theoretical_ar1_mae_bound(sigma: float, phi: float = 0.0, h: int = 1) -> float"
         )
-        + "Call `dm_test(errors_a, errors_b)`.\n"
+        + "Call `dm_test(errors_1=errors_a, errors_2=errors_b)`.\n"
     )
 
     report = scan_page(checker, tmp_path, text)

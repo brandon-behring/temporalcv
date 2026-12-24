@@ -4,7 +4,8 @@ Check the documentation's Python code against the package's API, without running
 Most of the documentation's code blocks are fragments: they need the reader's data and
 cannot be executed. What can be checked without running them is whether they use the
 package as it is. This script reads every Python code block of the README and of the
-pages Sphinx builds, and every docstring example that the doctests skip, and reports
+pages Sphinx builds, every code cell of the notebooks, and every docstring example that the
+doctests skip, and reports
 
 - an import of a ``temporalcv`` name that does not exist;
 - an import or attribute of a name that leaves the top level in 3.0.0
@@ -12,13 +13,18 @@ pages Sphinx builds, and every docstring example that the doctests skip, and rep
   (ADR 0003, decision 1);
 - a call to a ``temporalcv`` function, class or method whose arguments the signature
   does not accept (``inspect.signature(...).bind``);
+- a call that passes by position a parameter that is keyword-only from 3.0.0: more
+  positional arguments than the prefix ``keyword_only_after`` records (ADR 0003,
+  decision 2);
 - an attribute that a ``temporalcv`` module, class or result dataclass does not have;
 - a signature stub (``def name(...)`` shown without a body) whose parameters or
   defaults differ from the real signature;
 - a dataclass shown with its fields, where the fields are not those of the class;
 - a call quoted inline in a sentence or a table (```f(x, key=1)```) with a keyword the
-  callable does not take, or more positional arguments than it takes. Such a mention
-  is often abbreviated, so a missing argument is not reported there.
+  callable does not take, or more positional arguments than it takes, or than it keeps by
+  position from 3.0.0. Such a mention is often abbreviated, so a missing argument, or an
+  argument written ``...``, is not reported there; nor is the prose of a decision record,
+  which quotes the calls it changes.
 
 A name is only checked where the code says what it is: a name imported from
 ``temporalcv``, a variable assigned from a call to a ``temporalcv`` class, or one
@@ -54,6 +60,7 @@ import doctest
 import functools
 import importlib
 import inspect
+import json
 import pkgutil
 import re
 import sys
@@ -75,6 +82,8 @@ ROOT_PAGES = (
     "notebooks/README.md",
     "examples/README.rst",
 )
+# Decision records, which quote in their prose the calls they change
+RECORDS = ("docs/adr/",)
 # What Sphinx does not build (docs/conf.py), and what a build writes into ``docs/``.
 EXCLUDED_DOCS = ("audits", "plans", "_build", "auto_examples", "sg_execution_times.rst")
 
@@ -101,7 +110,7 @@ class Block:
 class Finding:
     file: str
     line: int
-    kind: str  # "import", "call", "attribute" or "stub"
+    kind: str  # "import", "call", "keyword", "attribute" or "stub"
     message: str
 
     def __str__(self) -> str:
@@ -268,18 +277,41 @@ def docstring_blocks(path: Path, root: Path) -> Iterator[tuple[Block, list[int],
         yield Block(rel, file_lines[0], code), file_lines, module
 
 
+def notebook_blocks(path: Path, root: Path) -> Iterator[Block]:
+    """
+    Every code cell of a notebook, named by its number among the cells.
+
+    A line of IPython syntax (``%matplotlib inline``, ``!pip``) is blanked: it is not Python.
+    """
+    rel = path.relative_to(root).as_posix()
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    for number, cell in enumerate(cells, start=1):
+        if cell["cell_type"] != "code":
+            continue
+        source = cell["source"]
+        code = "".join(source) if isinstance(source, list) else source
+        lines = ["" if ln.lstrip().startswith(("%", "!")) else ln for ln in code.split("\n")]
+        yield Block(f"{rel} cell {number}", 1, "\n".join(lines))
+
+
 def pages(root: Path) -> list[Path]:
-    """The README, the other root pages, and every page of ``docs/`` that Sphinx builds."""
+    """
+    The README, the other root pages, every page of ``docs/`` that Sphinx builds, and the
+    notebooks, which CI executes.
+    """
     docs = root / "docs"
     found = [
         path
         for path in sorted([*docs.rglob("*.md"), *docs.rglob("*.rst")])
         if path.relative_to(docs).parts[0] not in EXCLUDED_DOCS
     ]
-    return [root / name for name in ROOT_PAGES if (root / name).exists()] + found
+    notebooks = sorted((root / "notebooks").glob("*.ipynb"))
+    return [root / name for name in ROOT_PAGES if (root / name).exists()] + found + notebooks
 
 
 def page_blocks(path: Path, root: Path) -> Iterator[Block]:
+    if path.suffix == ".ipynb":
+        return notebook_blocks(path, root)
     return rst_blocks(path, root) if path.suffix == ".rst" else markdown_blocks(path, root)
 
 
@@ -425,6 +457,19 @@ def signature_of(obj: object) -> inspect.Signature | None:
         return inspect.signature(obj)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
+
+
+def positional_prefix(obj: object) -> int | None:
+    """
+    How many parameters a callable keeps by position in 3.0.0, or None if it is not decorated.
+
+    ``keyword_only_after`` records it on the function (``temporalcv._keyword_only``); a class
+    has it on its ``__init__``.
+    """
+    if inspect.isclass(obj):
+        obj = getattr(obj, "__init__", None)
+    prefix = getattr(obj, "_positional_prefix", None)
+    return prefix if isinstance(prefix, int) and not isinstance(prefix, bool) else None
 
 
 def method_signature(cls: type, name: str) -> inspect.Signature | None:
@@ -679,7 +724,9 @@ class BlockChecker:
 
     # -- checks --------------------------------------------------------------------------
 
-    def bind(self, node: ast.Call, signature: inspect.Signature, shown: str) -> None:
+    def bind(
+        self, node: ast.Call, signature: inspect.Signature, shown: str, prefix: int | None
+    ) -> None:
         if any(isinstance(a, ast.Starred) for a in node.args) or any(
             k.arg is None for k in node.keywords
         ):
@@ -691,6 +738,15 @@ class BlockChecker:
         except TypeError as exc:
             names = ", ".join(signature.parameters)
             self.flag(node, "call", f"{shown}({names}): {exc}")
+            return
+        if prefix is not None and len(node.args) > prefix:
+            passed = list(signature.parameters)[prefix : len(node.args)]
+            self.flag(
+                node,
+                "keyword",
+                f"{shown} takes {', '.join(passed)} by keyword from 3.0.0: pass "
+                f"{', '.join(f'{name}=...' for name in passed)} (ADR 0003, decision 2)",
+            )
 
     def check_call(self, node: ast.Call) -> None:
         func = node.func
@@ -702,7 +758,8 @@ class BlockChecker:
                 return
             signature = signature_of(target)
             if signature is not None:
-                self.bind(node, signature, getattr(target, "__qualname__", "?"))
+                shown = getattr(target, "__qualname__", "?")
+                self.bind(node, signature, shown, positional_prefix(target))
             return
         if isinstance(func, ast.Attribute):
             owner = self.expression_class(func.value)
@@ -726,7 +783,8 @@ class BlockChecker:
                 return
             signature = method_signature(owner, func.attr)
             if signature is not None:
-                self.bind(node, signature, f"{owner.__name__}.{func.attr}")
+                prefix = positional_prefix(getattr(owner, func.attr, None))
+                self.bind(node, signature, f"{owner.__name__}.{func.attr}", prefix)
 
     @staticmethod
     def sets_attributes_dynamically(cls: type) -> bool:
@@ -1117,6 +1175,22 @@ def check_inline_calls(
                 Finding(rel, number, "call", f"`{span}`: {call.func.id}({names}): {exc}"),
                 Block(rel, number, span),
             )
+            continue
+        prefix = positional_prefix(api[call.func.id][0])
+        abbreviated = any(isinstance(a, ast.Constant) and a.value is Ellipsis for a in call.args)
+        if prefix is None or len(call.args) <= prefix or abbreviated or rel.startswith(RECORDS):
+            continue
+        passed = list(signature.parameters)[prefix : len(call.args)]
+        report.add(
+            Finding(
+                rel,
+                number,
+                "keyword",
+                f"`{span}`: {call.func.id} takes {', '.join(passed)} by keyword from 3.0.0 "
+                "(ADR 0003, decision 2)",
+            ),
+            Block(rel, number, span),
+        )
 
 
 def scan(root: Path = ROOT) -> Report:
