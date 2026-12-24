@@ -2,8 +2,8 @@
 Example 13: Macro GDP Forecasting
 =================================
 
-Real-World Case Study: Quarterly Economic Forecasting
------------------------------------------------------
+Case Study on Synthetic Data: Quarterly Economic Forecasting
+------------------------------------------------------------
 Macroeconomic forecasting presents unique challenges:
 
 1. **Low-Frequency Data**: Quarterly observations = ~80-200 samples

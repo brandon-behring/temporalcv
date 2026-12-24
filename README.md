@@ -135,15 +135,23 @@ temporalcv provides:
 
 ## Feature Comparison
 
-| Feature | temporalcv | sklearn | sktime | darts |
-|---------|:----------:|:-------:|:------:|:-----:|
-| Horizon-derived gap (auto) | ✓ | Manual¹ | Manual | Manual |
-| Leakage checks as gates | ✓ | ✗ | ✗ | ✗ |
-| Conformal prediction | ✓ | ✗ | Partial | ✓ |
-| sklearn-compatible API | ✓ | ✓ | ✓ | ✗ |
-| Statistical tests (DM, PT) | ✓ | ✗ | Partial | ✗ |
+| | temporalcv | scikit-learn | sktime | Darts | statsmodels / arch | MAPIE |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Forecast horizon is a split parameter | ✓ `horizon` | `gap` (you compute it) | ✓ `fh` | ✓ `forecast_horizon` | n/a | n/a |
+| Splitters work in `cross_validate` / `GridSearchCV` | ✓ | ✓ | ✗ | n/a (own API) | n/a | n/a |
+| Purging / embargo for overlapping labels | ✓ (fixed horizon) | ✗ | ✗ | ✗ | n/a | n/a |
+| Shuffled-target test of a CV score | ✓ block or iid | ✓ `permutation_test_score` (iid) | ✗ | ✗ | ✗ | ~ exchangeability tests |
+| Pre-flight leakage-suspicion gates | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| Conformal intervals | ✓ (ACI from 2.6.0) | ✗ | ✓ | ✓ | ✗ | ✓ (incl. ACI) |
+| DM / PT tests | ✓ | ✗ | ✗ | ✗ | ✓ statsmodels ≥ 0.15 | ✗ |
+| SPA / MCS | SPA, computed by arch; no MCS | ✗ | ✗ | ✗ | ✓ arch | ✗ |
+| Persistence-aware skill (MC-SS) | ✓ | ✗ | MASE only | MASE only | ✗ | ✗ |
 
-¹ sklearn `TimeSeriesSplit(gap=N)` (since v0.24) requires the user to compute `N` from the forecast horizon themselves; temporalcv derives `gap = horizon + extra_gap` automatically from the `horizon` parameter.
+Versions compared: scikit-learn 1.9.1, sktime 1.3.0, Darts 0.48.1, statsmodels 0.15.0, arch 9.0.0
+and MAPIE 1.6.0, checked on 2026-12-08 by the
+[external audit](https://github.com/brandon-behring/temporalcv/blob/main/docs/audits/2026-12-08/11_external_landscape.md#2-refreshed-feature-comparison-table),
+which gives the source of each cell. For purged CV with label horizons that vary, see also
+skfolio and purgedcv.
 
 ---
 
@@ -260,9 +268,9 @@ pip install temporalcv[dev]          # Testing, linting
 pip install temporalcv[all]          # Everything
 ```
 
-**Core**: numpy >= 1.21, scipy >= 1.7, scikit-learn >= 1.0, statsmodels >= 0.13, matplotlib >= 3.5  •  **Optional**: pandas >= 1.3 (`pip install temporalcv[pandas]`)
+**Core**: numpy >= 1.22, scipy >= 1.7, scikit-learn >= 1.0, statsmodels >= 0.14, matplotlib >= 3.5  •  **Optional**: pandas >= 1.3 (`pip install temporalcv[pandas]`)
 
-**Platforms**: Linux, macOS, Windows | **Python**: 3.10+
+**Tested in CI**: Python 3.10 to 3.15 on Linux, 3.11 and 3.12 on Windows, 3.12 and 3.15 on macOS (Apple silicon), and the lowest declared dependency versions on Python 3.10; see the [support policy](https://brandon-behring.github.io/temporalcv/support.html)
 
 ---
 
@@ -273,7 +281,7 @@ pip install temporalcv[all]          # Everything
 | [Quickstart](https://brandon-behring.github.io/temporalcv/quickstart.html) | Get running in 5 minutes |
 | [Leakage Tutorial](https://brandon-behring.github.io/temporalcv/tutorials/leakage_detection.html) | Deep dive on detection |
 | [API Guides](https://brandon-behring.github.io/temporalcv/api/cv.html) | One page per module, starting with cross-validation |
-| [Examples Gallery](https://brandon-behring.github.io/temporalcv/auto_examples/) | 21 real-world cases |
+| [Examples Gallery](https://brandon-behring.github.io/temporalcv/auto_examples/) | 21 examples, on synthetic data |
 
 ---
 
@@ -282,7 +290,7 @@ pip install temporalcv[all]          # Everything
 | Test | Reference | Result |
 |------|-----------|--------|
 | DM statistic | R `forecast::dm.test()`, same data ([reference files](https://github.com/brandon-behring/temporalcv/tree/main/tests/cross_validation/r_reference)) | Release 2.5.0: agrees at h = 1 to 1e-14; for h > 1 the variance estimator differs, and so do the numbers. From 2.6.0: agrees to 1e-10 at h = 1, 2, 4 and 8 (the 270 rows of 288 where R's variance estimate is positive; `forecast` 9.1.0) |
-| Type I error rate | 500 Monte Carlo sims | 5% ± 2% |
+| DM test size | 500 simulations of two equally accurate forecasts (n = 100, h = 1) | 24 of 500 rejected at the 5% level (4.8%); the test fails outside 2% to 10% ([test](https://github.com/brandon-behring/temporalcv/blob/main/tests/monte_carlo/test_dm_coverage.py)) |
 | Conformal coverage | Synthetic AR(1) | 95% nominal |
 | Benchmark | M4 Competition (4,773 series) | Historical: 94.7% of the series were scored before M4's official forecast origin ([record](https://github.com/brandon-behring/temporalcv/blob/main/docs/audits/2026-12-08/evidence/resolve/r4_m4_origins.out)). To be rerun |
 

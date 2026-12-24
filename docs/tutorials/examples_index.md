@@ -92,7 +92,7 @@ Distribution-free prediction intervals. Demonstrates:
 
 ## Production Workflows
 
-Complete pipelines for real-world ML systems.
+Complete pipelines, on synthetic data.
 
 ### 06: Financial CV
 **File**: [`examples/06_financial_cv.py`](../../examples/06_financial_cv.py)

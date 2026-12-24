@@ -2,8 +2,8 @@
 Example 18: FAILURE CASE — Using DM Test for Nested Models
 ==========================================================
 
-Real-World Failure: Wrong Statistical Test Choice
--------------------------------------------------
+Failure Case on Synthetic Data: Wrong Statistical Test Choice
+-------------------------------------------------------------
 One of the most common mistakes in forecast comparison is using the
 Diebold-Mariano (DM) test to compare nested models. This leads to:
 

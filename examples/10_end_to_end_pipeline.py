@@ -2,8 +2,8 @@
 Example 10: End-to-End Time Series ML Pipeline
 ==============================================
 
-Real-World Case Study: Energy Load Forecasting
-----------------------------------------------
+Case Study on Synthetic Data: Energy Load Forecasting
+-----------------------------------------------------
 This example demonstrates a complete machine learning pipeline for time
 series forecasting, from data preparation through deployment-ready model.
 

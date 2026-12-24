@@ -2,8 +2,8 @@
 Example 08: Regime-Stratified Evaluation
 ========================================
 
-Real-World Case Study: Model Performance Varies by Market Regime
-----------------------------------------------------------------
+Case Study on Synthetic Data: Model Performance Varies by Market Regime
+-----------------------------------------------------------------------
 A model that looks great on average may fail catastrophically during market
 stress. This is one of the most expensive mistakes in production forecasting:
 

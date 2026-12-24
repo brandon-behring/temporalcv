@@ -2,8 +2,8 @@
 Example 06: Financial Cross-Validation with PurgedKFold
 =======================================================
 
-Real-World Case Study: Predicting Stock Returns
------------------------------------------------
+Case Study on Synthetic Data: Predicting Stock Returns
+------------------------------------------------------
 Financial data has unique challenges that standard cross-validation ignores:
 
 1. **Label Overlap**: If predicting 5-day returns, labels for adjacent days

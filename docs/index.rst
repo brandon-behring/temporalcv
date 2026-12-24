@@ -54,6 +54,7 @@ Installation
 
    quickstart
    known_issues
+   support
    guide/why_time_series_is_different
    guide/common_pitfalls
    guide/algorithm_decision_tree
