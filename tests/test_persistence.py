@@ -52,6 +52,41 @@ def persistence_predictions(sample_actuals: np.ndarray) -> np.ndarray:
     return np.zeros_like(sample_actuals)
 
 
+class TestInfiniteInputs:
+    """Reject infinities at the persistence boundary, before deriving a threshold (#199)."""
+
+    @pytest.mark.parametrize("bad", [np.inf, -np.inf])
+    def test_single_vector(self, bad: float) -> None:
+        values = [bad, 0.1, bad, -0.2]
+        with pytest.raises(ValueError, match="actuals.*infinite"):
+            compute_move_threshold(values)
+        with pytest.raises(ValueError, match="actuals.*infinite"):
+            compute_persistence_mae(values)
+        with pytest.raises(ValueError, match="values.*infinite"):
+            classify_moves(values, threshold=0.05)
+
+    @pytest.mark.parametrize("bad", [np.inf, -np.inf])
+    @pytest.mark.parametrize("name", ["predictions", "actuals"])
+    def test_paired_vectors(self, bad: float, name: str) -> None:
+        # The invalid prediction is on a flat day. Filtering moves first would hide it.
+        actuals = np.array([0.0, 0.1, -0.2, 0.3])
+        predictions = actuals.copy()
+        if name == "predictions":
+            predictions[0] = bad
+        else:
+            actuals[:2] = bad
+
+        with pytest.raises(ValueError, match=f"{name}.*infinite"):
+            compute_move_conditional_metrics(predictions=predictions, actuals=actuals)
+        with pytest.raises(ValueError, match=f"{name}.*infinite"):
+            compute_move_only_mae(predictions=predictions, actuals=actuals, threshold=0.05)
+        for threshold in (None, 0.05):
+            with pytest.raises(ValueError, match=f"{name}.*infinite"):
+                compute_direction_accuracy(
+                    predictions=predictions, actuals=actuals, move_threshold=threshold
+                )
+
+
 # =============================================================================
 # Move Threshold Tests
 # =============================================================================
