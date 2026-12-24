@@ -67,9 +67,7 @@ class TestFullValidationPipeline:
 
         # Run all gates
         gate_results = [
-            predictive_signal_test(model, X, y, n_shuffles=3, random_state=42).to_gate(
-                on_signal="halt"
-            ),
+            predictive_signal_test(model, X, y, n_shuffles=3, rng=42).to_gate(on_signal="halt"),
             gate_suspicious_improvement(
                 model_metric=1.05,  # Worse than baseline
                 baseline_metric=1.0,
@@ -108,7 +106,7 @@ class TestFullValidationPipeline:
                 n_shuffles=3,
                 threshold=0.05,
                 method="effect_size",  # Use effect_size mode for this test
-                random_state=42,
+                rng=42,
             ).to_gate(on_signal="halt"),
         ]
 
@@ -298,7 +296,7 @@ class TestSyntheticDataValidation:
 
         # This should pass - legitimate temporal model
         shuffled_result = predictive_signal_test(
-            model, X, y, n_shuffles=5, threshold=0.05, random_state=42
+            model, X, y, n_shuffles=5, threshold=0.05, rng=42
         ).to_gate(on_signal="halt")
 
         # Might trigger warn/halt due to strong lag relationship

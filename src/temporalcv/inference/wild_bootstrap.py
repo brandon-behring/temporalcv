@@ -35,10 +35,10 @@ Example
 >>>
 >>> # Per-fold DM test statistics
 >>> fold_statistics = np.array([0.15, 0.22, -0.05, 0.18, 0.12])
->>> result = wild_cluster_bootstrap(fold_statistics, n_bootstrap=999, random_state=0)
+>>> result = wild_cluster_bootstrap(fold_statistics, n_bootstrap=999, rng=0)
 >>> round(result.estimate, 3)  # mean of the fold statistics
 0.124
->>> bool(0.0 <= result.p_value <= 1.0)
+>>> bool(0.0 <= result.pvalue <= 1.0)
 True
 >>> bool(result.ci_lower < result.estimate < result.ci_upper)
 True
@@ -53,12 +53,15 @@ import numpy as np
 from scipy import stats
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_fields, renamed_keywords
+from temporalcv._rng import generator
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
 
 
+@renamed_fields(p_value="pvalue")
 @dataclass(frozen=True, slots=True, eq=False)
 class WildBootstrapResult:
     """
@@ -77,7 +80,7 @@ class WildBootstrapResult:
         t distribution with n_clusters - 1 degrees of freedom
     ci_upper : float
         Upper bound of the same interval, ``estimate + t * se``
-    p_value : float
+    pvalue : float
         Two-sided wild bootstrap p-value for H0: true statistic = 0
     n_bootstrap : int
         Number of bootstrap replications performed
@@ -96,7 +99,7 @@ class WildBootstrapResult:
     The p-value is two-sided: the share of bootstrap draws at least as far
     from their mean as the estimate is from 0. Halving it gives a one-sided
     p-value only when the sign of the estimate agrees with the alternative;
-    otherwise the one-sided p-value is about ``1 - p_value / 2``.
+    otherwise the one-sided p-value is about ``1 - pvalue / 2``.
 
     The interval and the p-value come from different procedures, so in a
     borderline case the interval can exclude 0 while the p-value exceeds
@@ -109,7 +112,7 @@ class WildBootstrapResult:
     se: float
     ci_lower: float
     ci_upper: float
-    p_value: float
+    pvalue: float
     n_bootstrap: int
     n_clusters: int
     weight_type: str
@@ -178,13 +181,14 @@ def _webb_weights(n: int, rng: np.random.Generator) -> np.ndarray:
     return rng.choice(_WEBB_POINTS, size=n)
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def wild_cluster_bootstrap(
     fold_statistics: ArrayLike,
     n_bootstrap: int = 999,
     weight_type: Literal["auto", "rademacher", "webb"] = "auto",
     alpha: float = 0.05,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> WildBootstrapResult:
     """
     Wild cluster bootstrap for CV fold-level inference.
@@ -214,8 +218,9 @@ def wild_cluster_bootstrap(
           (Webb 2014, eq. 4; variance 1)
     alpha : float, default=0.05
         Significance level for confidence interval (1 - alpha CI)
-    random_state : int, optional
-        Random seed for reproducibility
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the bootstrap weights: an int gives the same p-value at every call, a
+        Generator is drawn from and advances, and None draws new weights.
 
     Returns
     -------
@@ -279,7 +284,7 @@ def wild_cluster_bootstrap(
     >>> import numpy as np
     >>> # Per-fold error differences from DM test
     >>> fold_diffs = np.array([0.15, 0.22, -0.05, 0.18, 0.12])
-    >>> result = wild_cluster_bootstrap(fold_diffs, random_state=0)
+    >>> result = wild_cluster_bootstrap(fold_diffs, rng=0)
     >>> result.n_clusters
     5
     >>> bool(result.se > 0)
@@ -325,7 +330,7 @@ def wild_cluster_bootstrap(
     check_option("weight_type", weight_type, ("auto", "rademacher", "webb"))
 
     # Initialize RNG
-    rng = np.random.default_rng(random_state)
+    rng = generator(rng)
 
     # Select weight distribution
     if weight_type == "auto":
@@ -385,7 +390,7 @@ def wild_cluster_bootstrap(
         se=se,
         ci_lower=ci_lower,
         ci_upper=ci_upper,
-        p_value=p_value,
+        pvalue=p_value,
         n_bootstrap=n_bootstrap,
         n_clusters=n_folds,
         weight_type=actual_weight_type,

@@ -39,6 +39,7 @@ from __future__ import annotations
 import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
 from temporalcv._validation import require_finite, require_not_nan
 from temporalcv.gates import GateResult, GateStatus
 from temporalcv.simulators import simulate_ar
@@ -60,11 +61,12 @@ def _stationary_burn_in(max_root_modulus: float) -> int:
     return min(100_000, max(100, needed))
 
 
+@renamed_keywords(h="horizon")
 @keyword_only_after(0)
 def theoretical_ar1_mse_bound(
     phi: float,
     sigma_sq: float,
-    h: int = 1,
+    horizon: int = 1,
 ) -> float:
     """
     Compute theoretical minimum MSE for AR(1) process at horizon h.
@@ -78,7 +80,7 @@ def theoretical_ar1_mse_bound(
         AR(1) coefficient. Must satisfy |φ| < 1 for stationarity.
     sigma_sq : float
         Innovation variance σ².
-    h : int, default=1
+    horizon : int, default=1
         Forecast horizon.
 
     Returns
@@ -89,7 +91,7 @@ def theoretical_ar1_mse_bound(
     Raises
     ------
     ValueError
-        If |phi| >= 1 (non-stationary) or sigma_sq <= 0 or h < 1.
+        If |phi| >= 1 (non-stationary) or sigma_sq <= 0 or horizon < 1.
 
     Knowledge Tier: [T1] Standard time series theory (Hamilton 1994).
 
@@ -97,16 +99,16 @@ def theoretical_ar1_mse_bound(
     --------
     >>> # White noise (phi=0): y_t = e_t, so the optimal h-step forecast is 0
     >>> # and MSE = sigma_sq for EVERY horizon (error accumulation needs phi != 0)
-    >>> theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, h=1)
+    >>> theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, horizon=1)
     1.0
-    >>> theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, h=10)
+    >>> theoretical_ar1_mse_bound(phi=0.0, sigma_sq=1.0, horizon=10)
     1.0
 
     >>> # High persistence (phi=0.9): MSE grows with horizon toward the
     >>> # unconditional variance sigma_sq / (1 - phi**2) = 5.263...
-    >>> theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, h=1)
+    >>> theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, horizon=1)
     1.0
-    >>> theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, h=5)  # doctest: +ELLIPSIS
+    >>> theoretical_ar1_mse_bound(phi=0.9, sigma_sq=1.0, horizon=5)  # doctest: +ELLIPSIS
     3.428...
     """
     # Validation
@@ -114,23 +116,24 @@ def theoretical_ar1_mse_bound(
         raise ValueError(f"phi must satisfy |phi| < 1 for stationarity, got {phi}")
     if sigma_sq <= 0:
         raise ValueError(f"sigma_sq must be positive, got {sigma_sq}")
-    if h < 1:
-        raise ValueError(f"horizon h must be >= 1, got {h}")
+    if horizon < 1:
+        raise ValueError(f"horizon must be >= 1, got {horizon}")
 
     # MSE = σ² · Σ(φ^(2i) for i=0..h-1) = σ² · (1 - φ^(2h)) / (1 - φ²)
     # (handles phi=0 exactly: white noise has MSE = σ² at every horizon —
     # a former phi==0 special case wrongly returned σ²·h, the RANDOM-WALK
     # formula; fixed 2026-06-09, found by independent review)
     phi_sq = phi**2
-    mse = sigma_sq * (1.0 - phi_sq**h) / (1.0 - phi_sq)
+    mse = sigma_sq * (1.0 - phi_sq**horizon) / (1.0 - phi_sq)
     return float(mse)
 
 
+@renamed_keywords(h="horizon")
 @keyword_only_after(0)
 def theoretical_ar1_mae_bound(
     sigma: float,
     phi: float = 0.0,
-    h: int = 1,
+    horizon: int = 1,
 ) -> float:
     """
     Compute theoretical minimum MAE for AR(1) process at horizon h.
@@ -143,7 +146,7 @@ def theoretical_ar1_mae_bound(
         Innovation standard deviation σ (not variance).
     phi : float, default=0.0
         AR(1) coefficient. Must satisfy |φ| < 1.
-    h : int, default=1
+    horizon : int, default=1
         Forecast horizon.
 
     Returns
@@ -155,24 +158,25 @@ def theoretical_ar1_mae_bound(
 
     Examples
     --------
-    >>> # For h=1, MAE = sigma * sqrt(2/pi)
+    >>> # For horizon=1, MAE = sigma * sqrt(2/pi)
     >>> import numpy as np
-    >>> theoretical_ar1_mae_bound(sigma=1.0, phi=0.0, h=1)  # doctest: +ELLIPSIS
+    >>> theoretical_ar1_mae_bound(sigma=1.0, phi=0.0, horizon=1)  # doctest: +ELLIPSIS
     0.797...
     """
-    mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, h=h)
+    mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, horizon=horizon)
     rmse = np.sqrt(mse)
     # E[|X|] = σ·√(2/π) for X ~ N(0, σ²)
     mae = rmse * np.sqrt(2.0 / np.pi)
     return float(mae)
 
 
+@renamed_keywords(h="horizon")
 @keyword_only_after(0)
 def theoretical_ar2_mse_bound(
     phi1: float,
     phi2: float,
     sigma_sq: float,
-    h: int = 1,
+    horizon: int = 1,
 ) -> float:
     """
     Compute theoretical minimum MSE for AR(2) process at horizon h.
@@ -187,7 +191,7 @@ def theoretical_ar2_mse_bound(
         Second AR coefficient.
     sigma_sq : float
         Innovation variance σ².
-    h : int, default=1
+    horizon : int, default=1
         Forecast horizon.
 
     Returns
@@ -211,8 +215,8 @@ def theoretical_ar2_mse_bound(
     """
     if sigma_sq <= 0:
         raise ValueError(f"sigma_sq must be positive, got {sigma_sq}")
-    if h < 1:
-        raise ValueError(f"horizon h must be >= 1, got {h}")
+    if horizon < 1:
+        raise ValueError(f"horizon must be >= 1, got {horizon}")
 
     # Check stationarity conditions
     if phi1 + phi2 >= 1 or phi2 - phi1 >= 1 or abs(phi2) >= 1:
@@ -226,23 +230,24 @@ def theoretical_ar2_mse_bound(
     # y_t = Σ(ψⱼ·ε_{t-j}) where ψ₀=1, ψ₁=φ₁, ψⱼ=φ₁ψⱼ₋₁+φ₂ψⱼ₋₂
     # MSE(h) = σ² · Σ(ψⱼ² for j=0..h-1)
 
-    psi = np.zeros(h)
+    psi = np.zeros(horizon)
     psi[0] = 1.0
-    if h > 1:
+    if horizon > 1:
         psi[1] = phi1
-    for j in range(2, h):
+    for j in range(2, horizon):
         psi[j] = phi1 * psi[j - 1] + phi2 * psi[j - 2]
 
     mse = sigma_sq * np.sum(psi**2)
     return float(mse)
 
 
+@renamed_keywords(h="horizon")
 @keyword_only_after(0)
 def check_against_ar1_bounds(
     model_mse: float,
     phi: float,
     sigma_sq: float,
-    h: int = 1,
+    horizon: int = 1,
     tolerance: float = 1.5,
     metric_name: str = "MSE",
     warn_tolerance: float = 1.25,
@@ -262,7 +267,7 @@ def check_against_ar1_bounds(
         Estimated AR(1) coefficient.
     sigma_sq : float
         Estimated innovation variance.
-    h : int, default=1
+    horizon : int, default=1
         Forecast horizon.
     tolerance : float, default=1.5
         Factor to account for finite-sample variation.
@@ -327,7 +332,7 @@ def check_against_ar1_bounds(
         raise ValueError(f"warn_tolerance must be > 0, got {warn_tolerance}")
 
     try:
-        theoretical_mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma_sq, h=h)
+        theoretical_mse = theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma_sq, horizon=horizon)
     except ValueError as e:
         return GateResult(
             name="ar1_theoretical_bounds",
@@ -357,7 +362,7 @@ def check_against_ar1_bounds(
                 "theoretical_mse": theoretical_mse,
                 "phi": phi,
                 "sigma_sq": sigma_sq,
-                "horizon": h,
+                "horizon": horizon,
                 "ratio": ratio,
             },
             recommendation=(
@@ -385,7 +390,7 @@ def check_against_ar1_bounds(
                 "theoretical_mse": theoretical_mse,
                 "phi": phi,
                 "sigma_sq": sigma_sq,
-                "horizon": h,
+                "horizon": horizon,
                 "ratio": ratio,
             },
             recommendation="Verify feature engineering does not use future information",
@@ -406,18 +411,19 @@ def check_against_ar1_bounds(
             "theoretical_mse": theoretical_mse,
             "phi": phi,
             "sigma_sq": sigma_sq,
-            "horizon": h,
+            "horizon": horizon,
             "ratio": ratio,
         },
     )
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(0)
 def generate_ar1_series(
     phi: float,
     sigma: float,
     n: int,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> np.ndarray:
     """
     Generate a synthetic AR(1) time series.
@@ -432,8 +438,9 @@ def generate_ar1_series(
         Innovation standard deviation.
     n : int
         Number of observations to generate.
-    random_state : int, optional
-        Random seed for reproducibility.
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the innovations: an int gives the same series at every call, a Generator
+        is drawn from and advances, and None draws a new series.
 
     Returns
     -------
@@ -449,7 +456,7 @@ def generate_ar1_series(
 
     Examples
     --------
-    >>> series = generate_ar1_series(phi=0.9, sigma=1.0, n=100, random_state=42)
+    >>> series = generate_ar1_series(phi=0.9, sigma=1.0, n=100, rng=42)
     >>> len(series)
     100
     """
@@ -468,16 +475,17 @@ def generate_ar1_series(
     # persistence-aware burn-in below keeps the draws statistically
     # indistinguishable from stationary even as |phi| -> 1.
     burn_in = _stationary_burn_in(abs(phi))
-    return np.asarray(simulate_ar([phi], n=n, sigma=sigma, burn_in=burn_in, rng=random_state)[0])
+    return np.asarray(simulate_ar([phi], n=n, sigma=sigma, burn_in=burn_in, rng=rng)[0])
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(0)
 def generate_ar2_series(
     phi1: float,
     phi2: float,
     sigma: float,
     n: int,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> np.ndarray:
     """
     Generate a synthetic AR(2) time series.
@@ -494,8 +502,9 @@ def generate_ar2_series(
         Innovation standard deviation.
     n : int
         Number of observations to generate.
-    random_state : int, optional
-        Random seed for reproducibility.
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the innovations: an int gives the same series at every call, a Generator
+        is drawn from and advances, and None draws a new series.
 
     Returns
     -------
@@ -529,9 +538,7 @@ def generate_ar2_series(
     # indistinguishable from stationary.
     dominant_root = float(np.max(np.abs(np.roots([1.0, -phi1, -phi2]))))
     burn_in = _stationary_burn_in(dominant_root)
-    return np.asarray(
-        simulate_ar([phi1, phi2], n=n, sigma=sigma, burn_in=burn_in, rng=random_state)[0]
-    )
+    return np.asarray(simulate_ar([phi1, phi2], n=n, sigma=sigma, burn_in=burn_in, rng=rng)[0])
 
 
 # Type-only export for public API

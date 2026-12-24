@@ -292,7 +292,7 @@ gate2 = predictive_signal_test(
     X_train,
     y_train,
     n_shuffles=20,  # Reduced for speed
-    random_state=42,
+    rng=42,
 ).to_gate()
 gate_results.append(gate2)
 print(f"  Predictive Signal: {gate2.status.value} - {gate2.message}")
@@ -418,7 +418,7 @@ best_errors = errors[best_model_name]
 dm_result = dm_test(
     errors_1=np.abs(errors_naive),
     errors_2=np.abs(best_errors),
-    h=forecast_horizon,
+    horizon=forecast_horizon,
     harvey_correction=True,
     alternative="greater",  # H1: naive is worse
 )

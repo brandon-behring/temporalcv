@@ -114,11 +114,42 @@ def test_a_warning_raised_in_a_helper_names_the_caller(
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         call_line = sys._getframe().f_lineno + 1
-        pt_test(actual=actual, predicted=predicted, move_threshold=move_threshold)
+        pt_test(actuals=actual, predictions=predicted, move_threshold=move_threshold)
     coarse = [w for w in caught if "below one step" in str(w.message)]
 
     assert len(coarse) == 1, [str(w.message) for w in caught]
     assert (coarse[0].filename, coarse[0].lineno) == (__file__, call_line)
+
+
+def test_a_warning_raised_while_copy_calls_the_package_back_names_the_caller_of_copy() -> None:
+    """
+    copy.deepcopy calls __deepcopy__ for its caller, so its frames are skipped as the package's
+    are. The hook is compiled under a file name of the package, which is what makes a frame the
+    package's.
+    """
+    import copy
+    import os
+
+    import temporalcv._stacklevel
+
+    package = os.path.dirname(os.path.abspath(temporalcv._stacklevel.__file__))
+    source = (
+        "import warnings\n"
+        "from temporalcv._stacklevel import find_stack_level\n"
+        "def hook(self, memo):\n"
+        "    warnings.warn('copied', UserWarning, stacklevel=find_stack_level())\n"
+        "    return self\n"
+    )
+    namespace: dict[str, Any] = {}
+    exec(compile(source, os.path.join(package, "_a_module.py"), "exec"), namespace)
+    copied = type("Copied", (), {"__deepcopy__": namespace["hook"]})()
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        call_line = sys._getframe().f_lineno + 1
+        copy.deepcopy(copied)
+
+    assert [(w.filename, w.lineno) for w in caught] == [(__file__, call_line)]
 
 
 # A call: the public function, its arguments, and a pattern of the warning it gives.
@@ -155,7 +186,7 @@ def _compare_multiple_models(tmp_path: Path) -> Call:
     from temporalcv.statistical_tests import compare_multiple_models
 
     errors = dict(zip("abc", _errors(3)))
-    return compare_multiple_models, (errors,), {"h": 10}, "needs 9 autocovariances"
+    return compare_multiple_models, (errors,), {"horizon": 10}, "needs 9 autocovariances"
 
 
 def _walk_forward_conformal(tmp_path: Path) -> Call:
@@ -194,7 +225,7 @@ def _run_benchmark_suite(tmp_path: Path) -> Call:
     from temporalcv.compare import NaiveAdapter, SeasonalNaiveAdapter, run_benchmark_suite
     from temporalcv.compare.results import save_checkpoint
 
-    dataset = create_synthetic_dataset(seed=0)
+    dataset = create_synthetic_dataset(rng=0)
     stale = run_benchmark_suite([dataset], [SeasonalNaiveAdapter(season_length=4)]).results[0]
     save_checkpoint(
         stale, checkpoint_dir=tmp_path, dataset_name="synthetic_ar1"

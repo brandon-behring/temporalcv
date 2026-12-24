@@ -167,7 +167,7 @@ class TestStatistic:
             errors_restricted=y - pred_r,
             predictions_unrestricted=pred_u,
             predictions_restricted=pred_r,
-            h=3,
+            horizon=3,
             variance_method="self_normalized",
         )
 

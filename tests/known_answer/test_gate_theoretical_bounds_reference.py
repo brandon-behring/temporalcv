@@ -482,10 +482,10 @@ class TestASeasonLongerThanTheLags:
             top = min(10 + 10, (len(y_train) - details["ar_order"]) // 4)
 
             assert details["adequacy_lags"] == top, name
-            assert details["adequacy_p_value"] == pytest.approx(
+            assert details["adequacy_pvalue"] == pytest.approx(
                 further_lags_p_value(y_train, details["ar_order"], top), rel=1e-6
             ), name
-            assert details["ar1_assumption_warning"] is (details["adequacy_p_value"] < 0.01)
+            assert details["ar1_assumption_warning"] is (details["adequacy_pvalue"] < 0.01)
 
     def test_a_season_of_twelve_with_ten_lags_is_warn_not_halt(self) -> None:
         """Seed 3 of the review: the forecast with the innovations as errors was HALTed."""
@@ -497,7 +497,7 @@ class TestASeasonLongerThanTheLags:
         assert oracle_mae < result.threshold
         assert result.status == GateStatus.WARN
         assert result.details["ar1_assumption_warning"] is True
-        assert result.details["adequacy_p_value"] < 1e-6
+        assert result.details["adequacy_pvalue"] < 1e-6
         assert "max_lag" in result.recommendation
 
     def test_with_the_season_among_the_lags_it_passes_and_a_leak_halts(self) -> None:
@@ -563,7 +563,7 @@ class TestVolatilityThatClusters:
         assert details["ar_order"] == 0
         absolute = np.abs(y_train - np.mean(y_train) - np.median(y_train - np.mean(y_train)))
         reference = acorr_ljungbox(absolute, lags=[details["adequacy_lags"]])
-        assert details["margin_p_value"] == pytest.approx(float(reference["lb_pvalue"].iloc[0]))
+        assert details["margin_pvalue"] == pytest.approx(float(reference["lb_pvalue"].iloc[0]))
         assert details["margin_assumption_warning"] is True
 
     def test_a_correct_forecast_below_the_threshold_is_warn_not_halt(self) -> None:

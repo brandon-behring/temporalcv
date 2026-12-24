@@ -408,7 +408,7 @@ def test_dm_test_identical_models():
 
     # The loss differences are all zero, so their variance is zero: the test warns
     with pytest.warns(UserWarning, match="variance is non-positive"):
-        result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
+        result = dm_test(errors_1=errors1, errors_2=errors2, horizon=1)
 
     assert np.isnan(result.statistic)  # no statistic without a variance
     assert result.pvalue == 1.0
@@ -418,7 +418,7 @@ def test_dm_test_significantly_different():
     errors1 = np.zeros(100)  # Perfect model
     errors2 = np.random.default_rng(0).standard_normal(100)  # Random errors
 
-    result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
+    result = dm_test(errors_1=errors1, errors_2=errors2, horizon=1)
 
     assert result.pvalue < 0.01  # Highly significant
 ```
@@ -474,17 +474,17 @@ def test_with_random_data():
 
 ### Seeds in Production Code
 
-Functions that use randomness accept `random_state` parameter:
+Functions that use randomness take the seed as `rng` (ADR 0003, decision 3):
 
 ```python
-def predictive_signal_test(model, X, y, *, n_shuffles=None, random_state=None):
+def predictive_signal_test(model, X, y, *, n_shuffles=None, rng=None):
     """
     Parameters
     ----------
-    random_state : int or None
-        Random seed for reproducibility. If None, use system randomness.
+    rng : numpy.random.Generator, int or None
+        Seed, or a generator to draw from. If None, use system randomness.
     """
-    rng = np.random.default_rng(random_state)
+    rng = np.random.default_rng(rng)
     # ... use rng for all random operations
 ```
 

@@ -155,8 +155,12 @@ class TestDMTestHarveyIntegration:
         errors_1 = rng.normal(0, 1.0, n)
         errors_2 = rng.normal(0, 1.5, n)
 
-        result_with = dm_test(errors_1=errors_1, errors_2=errors_2, h=h, harvey_correction=True)
-        result_without = dm_test(errors_1=errors_1, errors_2=errors_2, h=h, harvey_correction=False)
+        result_with = dm_test(
+            errors_1=errors_1, errors_2=errors_2, horizon=h, harvey_correction=True
+        )
+        result_without = dm_test(
+            errors_1=errors_1, errors_2=errors_2, horizon=h, harvey_correction=False
+        )
 
         # Adjusted statistic should be smaller in magnitude
         # (adjustment factor < 1 for h > 1)
@@ -176,8 +180,12 @@ class TestDMTestHarveyIntegration:
         errors_1 = rng.normal(0, 1.0, 100)
         errors_2 = rng.normal(0, 1.5, 100)
 
-        result_with = dm_test(errors_1=errors_1, errors_2=errors_2, h=2, harvey_correction=True)
-        result_without = dm_test(errors_1=errors_1, errors_2=errors_2, h=2, harvey_correction=False)
+        result_with = dm_test(
+            errors_1=errors_1, errors_2=errors_2, horizon=2, harvey_correction=True
+        )
+        result_without = dm_test(
+            errors_1=errors_1, errors_2=errors_2, horizon=2, harvey_correction=False
+        )
 
         assert result_with.harvey_adjusted is True
         assert result_without.harvey_adjusted is False
@@ -195,8 +203,12 @@ class TestDMTestHarveyIntegration:
         errors_1 = rng.normal(0, 1.0, n)
         errors_2 = rng.normal(0, 1.5, n)
 
-        result_with = dm_test(errors_1=errors_1, errors_2=errors_2, h=h, harvey_correction=True)
-        result_without = dm_test(errors_1=errors_1, errors_2=errors_2, h=h, harvey_correction=False)
+        result_with = dm_test(
+            errors_1=errors_1, errors_2=errors_2, horizon=h, harvey_correction=True
+        )
+        result_without = dm_test(
+            errors_1=errors_1, errors_2=errors_2, horizon=h, harvey_correction=False
+        )
 
         # For h=1, adjustment = sqrt(99/100) ≈ 0.995
         expected_adjustment = np.sqrt((n - 1) / n)
@@ -351,9 +363,11 @@ class TestHarveySizeControl:
             errors_1 = rng.normal(0, 1.0, n)
             errors_2 = rng.normal(0, 1.0, n)
 
-            result_with = dm_test(errors_1=errors_1, errors_2=errors_2, h=h, harvey_correction=True)
+            result_with = dm_test(
+                errors_1=errors_1, errors_2=errors_2, horizon=h, harvey_correction=True
+            )
             result_without = dm_test(
-                errors_1=errors_1, errors_2=errors_2, h=h, harvey_correction=False
+                errors_1=errors_1, errors_2=errors_2, horizon=h, harvey_correction=False
             )
 
             if result_with.pvalue < alpha:

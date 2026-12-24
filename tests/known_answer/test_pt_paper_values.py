@@ -127,7 +127,7 @@ class TestStatsmodelsParity:
         actual = 0.3 + rng.standard_normal(n)
         predicted = 0.3 * actual + rng.standard_normal(n)
 
-        ours = pt_test(actual=actual, predicted=predicted)
+        ours = pt_test(actuals=actual, predictions=predicted)
         theirs = diagnostic.pesaran_timmermann(actual, predicted)
 
         # Dropping the term 4 P_y P_x (1-P_y)(1-P_x) / n^2 changes the variance by a
@@ -143,7 +143,7 @@ def _rejection_rate(mu: float, beta: float, n: int, reps: int, seed: int) -> flo
     for _ in range(reps):
         actual = mu + rng.standard_normal(n)
         predicted = mu + beta * (actual - mu) + rng.standard_normal(n)
-        rejections += pt_test(actual=actual, predicted=predicted).pvalue <= 0.05
+        rejections += pt_test(actuals=actual, predictions=predicted).pvalue <= 0.05
     return rejections / reps
 
 
@@ -179,7 +179,7 @@ class TestBehaviour:
         rng = np.random.default_rng(42)
         actual = rng.choice([-1.0, 1.0], size=100)
 
-        result = pt_test(actual=actual, predicted=actual.copy())
+        result = pt_test(actuals=actual, predictions=actual.copy())
 
         assert result.accuracy == 1.0
         assert result.pvalue < 1e-10
@@ -189,7 +189,7 @@ class TestBehaviour:
         rng = np.random.default_rng(7)
         actual = rng.choice([-1.0, 1.0], size=400)
 
-        result = pt_test(actual=actual, predicted=actual.copy())
+        result = pt_test(actuals=actual, predictions=actual.copy())
 
         assert result.statistic > 15
         assert 0.0 < result.pvalue < 1e-50
@@ -199,7 +199,7 @@ class TestBehaviour:
         rng = np.random.default_rng(42)
         actual = rng.choice([-1.0, 1.0], size=100)
 
-        result = pt_test(actual=actual, predicted=-actual)
+        result = pt_test(actuals=actual, predictions=-actual)
 
         assert result.accuracy == 0.0
         assert result.pvalue > 0.99
@@ -209,9 +209,9 @@ class TestBehaviour:
         actual = rng.choice([-1.0, 1.0], size=30)
         predicted = rng.choice([-1.0, 1.0], size=30)
 
-        assert pt_test(actual=actual, predicted=predicted).n == 30
+        assert pt_test(actuals=actual, predictions=predicted).n == 30
         with pytest.raises(ValueError, match="Insufficient samples"):
-            pt_test(actual=actual[:29], predicted=predicted[:29])
+            pt_test(actuals=actual[:29], predictions=predicted[:29])
 
     @pytest.mark.parametrize("constant", ["predicted", "actual", "both"])
     def test_constant_direction_carries_no_evidence(self, constant: str) -> None:
@@ -225,7 +225,7 @@ class TestBehaviour:
         predicted = np.ones(50) if constant in ("predicted", "both") else rng.standard_normal(50)
 
         with pytest.warns(UserWarning, match="variance is non-positive"):
-            result = pt_test(actual=actual, predicted=predicted)
+            result = pt_test(actuals=actual, predictions=predicted)
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -249,7 +249,7 @@ class TestBehaviour:
                     (np.full(n, constant), varying),
                 ):
                     with pytest.warns(UserWarning, match="variance is non-positive"):
-                        result = pt_test(actual=actual, predicted=predicted)
+                        result = pt_test(actuals=actual, predictions=predicted)
                     misses += not (math.isnan(result.statistic) and result.pvalue == 1.0)
 
         assert misses == 0
@@ -258,4 +258,4 @@ class TestBehaviour:
         actual = np.array([1.0, -1.0, 0.0, 1.0, -1.0, 0.0] * 10)
         predicted = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0] * 10)
 
-        assert pt_test(actual=actual, predicted=predicted).n == 40
+        assert pt_test(actuals=actual, predictions=predicted).n == 40

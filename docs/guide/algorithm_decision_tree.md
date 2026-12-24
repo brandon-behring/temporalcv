@@ -162,7 +162,7 @@ print(f"MASE: {score:.3f}")  # < 1 is better than naive
 # For direction prediction: compare changes, not levels
 actual_change = y_test - last_known
 da = compute_direction_accuracy(predictions=predicted_change, actuals=actual_change)
-pt_result = pt_test(actual=actual_change, predicted=predicted_change)
+pt_result = pt_test(actuals=actual_change, predictions=predicted_change)
 print(f"Directional Accuracy: {da:.1%}")
 print(f"PT test p-value: {pt_result.pvalue:.4f}")
 
@@ -184,7 +184,7 @@ START: Comparing forecast accuracy?
 ├─ Equal complexity models → Use DM test
 │   │
 │   └─ Is h > 1 (multi-step)? → Pass the horizon; the Harvey adjustment is on by default
-│       result = dm_test(e1, e2, h=h, harvey_correction=True)
+│       result = dm_test(e1, e2, horizon=h, harvey_correction=True)
 │
 ├─ Nested models (Model B = Model A + features)
 │   │
@@ -235,7 +235,7 @@ errors_model_b = y_true - predictions_model_b
 result = dm_test(
     errors_1=errors_model_a,
     errors_2=errors_model_b,
-    h=1,  # pass the forecast horizon; h=5 for 5-step ahead forecasts
+    horizon=1,  # pass the forecast horizon; horizon=5 for 5-step ahead forecasts
     harvey_correction=True,
 )
 print(f"DM statistic: {result.statistic:.3f}")
@@ -247,12 +247,12 @@ result = cw_test(
     errors_restricted=errors_model_a,
     predictions_unrestricted=predictions_model_b,
     predictions_restricted=predictions_model_a,
-    h=1,
+    horizon=1,
 )
 print(f"CW statistic: {result.statistic:.3f}")  # negative: the larger model has the lower adjusted loss
 
 # Directional accuracy
-result = pt_test(actual=y_true, predicted=predictions_model_b)
+result = pt_test(actuals=y_true, predictions=predictions_model_b)
 print(f"PT statistic: {result.statistic:.3f}")
 ```
 

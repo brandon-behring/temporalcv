@@ -87,7 +87,7 @@ class TestTheStatisticWithUnitWeights:
     def test_equals_the_exact_computation(self, h: int) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute")
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=h, loss="absolute")
 
         assert result.statistic == pytest.approx(exact_statistic(PERSISTENT, h), rel=1e-12)
 
@@ -102,7 +102,7 @@ class TestTheStatisticWithUnitWeights:
         bartlett = exact_statistic(PERSISTENT, 3, weights="bartlett")
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=3, loss="absolute")
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=3, loss="absolute")
 
         assert unit == pytest.approx(1.662278, abs=5e-7)
         assert bartlett == pytest.approx(1.917222, abs=5e-7)
@@ -111,7 +111,7 @@ class TestTheStatisticWithUnitWeights:
     def test_the_pvalue_is_students_t_on_n_minus_1(self) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=3, loss="absolute")
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=3, loss="absolute")
 
         expected = 2 * stats.t.sf(abs(exact_statistic(PERSISTENT, 3)), df=len(PERSISTENT) - 1)
         assert result.pvalue == pytest.approx(expected, rel=1e-12)
@@ -121,7 +121,9 @@ class TestTheStatisticWithUnitWeights:
         factor = math.sqrt((n + 1 - 2 * h + h * (h - 1) / n) / n)
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute", harvey_correction=False)
+        result = dm_test(
+            errors_1=e1, errors_2=e2, horizon=h, loss="absolute", harvey_correction=False
+        )
 
         unadjusted = exact_statistic(PERSISTENT, h) / factor
         assert result.statistic == pytest.approx(unadjusted, rel=1e-12)
@@ -134,7 +136,7 @@ class TestTheStatisticWithUnitWeights:
         mean = sum(PERSISTENT) / n
         variance = sum((x - mean) ** 2 for x in PERSISTENT) / n
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=1, loss="absolute")
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=1, loss="absolute")
 
         expected = mean / math.sqrt(variance / n) * math.sqrt((n - 1) / n)
         assert result.statistic == pytest.approx(expected, rel=1e-12)
@@ -160,7 +162,7 @@ class TestAVarianceThatIsNotPositive:
         e1, e2 = errors_with_absolute_loss_differential(series)
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            result = dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=h, loss="absolute")
 
         expected = exact_statistic(series, h, weights="bartlett")
         assert expected == pytest.approx(statistic, abs=5e-7)
@@ -170,7 +172,7 @@ class TestAVarianceThatIsNotPositive:
         e1, e2 = errors_with_absolute_loss_differential(ALTERNATING)
 
         with pytest.warns(UserWarning) as caught:
-            dm_test(errors_1=e1, errors_2=e2, h=4, loss="absolute")
+            dm_test(errors_1=e1, errors_2=e2, horizon=4, loss="absolute")
 
         message = str(caught[0].message)
         assert "unit weights to lag 3" in message
@@ -182,14 +184,14 @@ class TestAVarianceThatIsNotPositive:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            dm_test(errors_1=e1, errors_2=e2, h=4, loss="absolute")
+            dm_test(errors_1=e1, errors_2=e2, horizon=4, loss="absolute")
 
     def test_one_step_never_falls_back(self) -> None:
         e1, e2 = errors_with_absolute_loss_differential(ALTERNATING)
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = dm_test(errors_1=e1, errors_2=e2, h=1, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=1, loss="absolute")
 
         assert result.statistic == pytest.approx(exact_statistic(ALTERNATING, 1), rel=1e-12)
 
@@ -198,7 +200,7 @@ class TestAVarianceThatIsNotPositive:
         errors = np.linspace(-1.0, 1.0, 40)
 
         with pytest.warns(UserWarning, match="variance is non-positive") as caught:
-            result = dm_test(errors_1=errors, errors_2=errors, h=3)
+            result = dm_test(errors_1=errors, errors_2=errors, horizon=3)
 
         assert len(caught) == 1
         assert math.isnan(result.statistic)
@@ -223,7 +225,7 @@ class TestALongRunVarianceThatIsExactlyZero:
         e1, e2 = errors_with_absolute_loss_differential(ZERO_AT_THREE_STEPS)
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            result = dm_test(errors_1=scale * e1, errors_2=scale * e2, h=3, loss="absolute")
+            result = dm_test(errors_1=scale * e1, errors_2=scale * e2, horizon=3, loss="absolute")
 
         expected = exact_statistic(ZERO_AT_THREE_STEPS, 3, weights="bartlett")
         assert expected == pytest.approx(1.750676, abs=5e-7)
@@ -235,7 +237,7 @@ class TestALongRunVarianceThatIsExactlyZero:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         assert exact_statistic(ZERO_AT_THREE_STEPS, 2) == pytest.approx(1.628986, abs=5e-7)
         assert result.statistic == pytest.approx(exact_statistic(ZERO_AT_THREE_STEPS, 2), rel=1e-12)
@@ -267,7 +269,7 @@ class TestTheSignOfTheVarianceIsThatOfTheData:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         assert exact_statistic(WIDE_RANGE, 2) == pytest.approx(21.563859, abs=5e-7)
         assert result.statistic == pytest.approx(exact_statistic(WIDE_RANGE, 2), rel=1e-12)
@@ -285,7 +287,7 @@ class TestTheSignOfTheVarianceIsThatOfTheData:
         e1, e2 = errors_with_absolute_loss_differential(wide)
 
         with pytest.warns(UserWarning, match="too close to zero to be told from it"):
-            result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         assert 32 * exact_long_run(wide, 2) == 2
         expected = exact_statistic(wide, 2, weights="bartlett")
@@ -301,7 +303,7 @@ class TestTheSignOfTheVarianceIsThatOfTheData:
         e1, e2 = errors_with_absolute_loss_differential(NEAR_CONSTANT)
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         expected = exact_statistic(NEAR_CONSTANT, 2, weights="bartlett")
         assert expected == pytest.approx(5835.9017, abs=5e-5)
@@ -330,7 +332,9 @@ class TestTheDecisionIsTheDatas:
 
         for factor in (1.0, 1.0 + 2.0**-20):
             with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-                result = dm_test(errors_1=(1000 + d) * factor, errors_2=(1000 - d) * factor, h=3)
+                result = dm_test(
+                    errors_1=(1000 + d) * factor, errors_2=(1000 - d) * factor, horizon=3
+                )
             assert result.statistic == pytest.approx(expected, rel=1e-9)
 
     def test_nor_does_the_direction_of_time(self) -> None:
@@ -348,7 +352,7 @@ class TestTheDecisionIsTheDatas:
 
         for first, second in ((e1, e2), (e1[::-1], e2[::-1])):
             with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-                result = dm_test(errors_1=first, errors_2=second, h=2, loss="absolute")
+                result = dm_test(errors_1=first, errors_2=second, horizon=2, loss="absolute")
             assert result.statistic == pytest.approx(expected, rel=1e-9, abs=0)
             assert result.mean_loss_diff == 1.0
 
@@ -359,8 +363,8 @@ class TestTheDecisionIsTheDatas:
         rng = np.random.default_rng(20261222)
         e1, e2 = rng.standard_normal(200), 1.1 * rng.standard_normal(200)
 
-        forward = dm_test(errors_1=e1, errors_2=e2, h=h)
-        backward = dm_test(errors_1=e1[::-1], errors_2=e2[::-1], h=h)
+        forward = dm_test(errors_1=e1, errors_2=e2, horizon=h)
+        backward = dm_test(errors_1=e1[::-1], errors_2=e2[::-1], horizon=h)
 
         assert backward.statistic == pytest.approx(forward.statistic, rel=1e-12)
         assert backward.pvalue == pytest.approx(forward.pvalue, rel=1e-10)
@@ -408,7 +412,7 @@ class TestTheDecisionIsTheDatas:
         # the warnings it did not match, and the outer one saw none.
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = dm_test(errors_1=e1, errors_2=e2, h=31, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=31, loss="absolute")
 
         messages = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
         assert any("needs 30 autocovariances" in m for m in messages), messages
@@ -443,7 +447,7 @@ class TestTheDecisionIsTheDatas:
         monkeypatch.setattr(statistical_tests, "_exact_long_run_sums", refuse)
         d = 1 + 1e-4 * np.random.default_rng(123).standard_normal(10_000)
 
-        result = dm_test(errors_1=d, errors_2=np.zeros_like(d), h=365, loss="absolute")
+        result = dm_test(errors_1=d, errors_2=np.zeros_like(d), horizon=365, loss="absolute")
 
         assert math.isfinite(result.statistic)
 
@@ -471,7 +475,7 @@ class TestAVariationTheDataResolveIsUsed:
         differential = np.tile([1.0, 3.0], 50).tolist()
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         assert 100 * exact_long_run(differential, 2) == -98
         assert 100 * exact_long_run(differential, 2, weights="bartlett") == 1
@@ -493,7 +497,7 @@ class TestAVariationTheDataResolveIsUsed:
         e1, e2 = np.tile([size + 1, size + 3], n // 2), np.full(n, size)
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         expected = 2 * n * math.sqrt((n - 3 + 2 / n) / n)
         assert result.statistic == pytest.approx(expected, rel=1e-9)
@@ -528,7 +532,7 @@ class TestAVariationTheDataResolveIsUsed:
         d = 2.0**-25 + np.r_[1.0, -1.0, 0.0, a, 0.0, -a, np.zeros(26)]
         e1, e2 = errors_with_absolute_loss_differential(d.tolist())
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         assert 32 * exact_long_run(d.tolist(), 2) == 2 * Fraction(a) ** 2
         assert result.statistic == pytest.approx(exact_statistic(d.tolist(), 2), rel=1e-9)
@@ -597,7 +601,7 @@ class TestAVariationTheDataResolveIsUsed:
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
             result = dm_test(
-                errors_1=np.tile([1.0, 3.0], 50), errors_2=np.zeros(100), h=2, loss="absolute"
+                errors_1=np.tile([1.0, 3.0], 50), errors_2=np.zeros(100), horizon=2, loss="absolute"
             )
 
         assert result.statistic == pytest.approx(2 * 100 * math.sqrt(97.02 / 100), rel=1e-12)
@@ -627,7 +631,7 @@ class TestLossesThatDifferInTheirLastDigits:
         e1 = e2 * (1 + 2.0**-52 * rng.integers(-2, 3, 60))
 
         with pytest.warns(UserWarning, match="variance is (non-positive|zero)"):
-            result = dm_test(errors_1=e1, errors_2=e2, h=h, variance_method=variance_method)
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=h, variance_method=variance_method)
 
         assert np.any(e1 != e2)
         assert math.isnan(result.statistic)
@@ -652,7 +656,7 @@ class TestAConstantDifferentialThatIsNotZero:
             result = dm_test(
                 errors_1=np.full(30, 0.1),
                 errors_2=np.zeros(30),
-                h=h,
+                horizon=h,
                 loss=loss,
                 variance_method=variance_method,
             )
@@ -672,9 +676,9 @@ class TestTheUnitOfTheErrors:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
         scale = 2.0**exponent
 
-        result = dm_test(errors_1=scale * e1, errors_2=scale * e2, h=h, loss="absolute")
+        result = dm_test(errors_1=scale * e1, errors_2=scale * e2, horizon=h, loss="absolute")
 
-        reference = dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute")
+        reference = dm_test(errors_1=e1, errors_2=e2, horizon=h, loss="absolute")
         assert result.statistic == reference.statistic
         assert result.pvalue == reference.pvalue
         assert result.mean_loss_diff == scale * reference.mean_loss_diff
@@ -687,10 +691,10 @@ class TestTheUnitOfTheErrors:
         scale = 2.0**exponent
 
         result = dm_test(
-            errors_1=scale * e1, errors_2=scale * e2, h=2, variance_method=variance_method
+            errors_1=scale * e1, errors_2=scale * e2, horizon=2, variance_method=variance_method
         )
 
-        reference = dm_test(errors_1=e1, errors_2=e2, h=2, variance_method=variance_method)
+        reference = dm_test(errors_1=e1, errors_2=e2, horizon=2, variance_method=variance_method)
         assert result.statistic == reference.statistic
         assert result.pvalue == reference.pvalue
 
@@ -700,9 +704,9 @@ class TestTheUnitOfTheErrors:
         e1, e2 = np.tile([1.0, 2.0], 15), np.ones(30)
 
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            result = dm_test(errors_1=scale * e1, errors_2=scale * e2, h=2)
+            result = dm_test(errors_1=scale * e1, errors_2=scale * e2, horizon=2)
         with pytest.warns(UserWarning, match="Bartlett weights are used instead"):
-            reference = dm_test(errors_1=e1, errors_2=e2, h=2)
+            reference = dm_test(errors_1=e1, errors_2=e2, horizon=2)
 
         assert result.statistic == pytest.approx(reference.statistic, rel=1e-12)
 
@@ -751,7 +755,7 @@ class TestTheUnitOfTheErrors:
         differential = [0] * 40
         differential[1::2] = [a - b for a, b in zip(whole_1, whole_2)]
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=2, loss="absolute")
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=2, loss="absolute")
 
         assert exact_long_run(differential, 2) > 0
         assert exact_statistic(differential, 2) == pytest.approx(3.955210, abs=5e-7)
@@ -908,7 +912,7 @@ class TestTheUnitOfTheErrors:
         for k in (-400, 0, 3, 100, 600):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
-                results.append(dm_test(errors_1=e1 * 2.0**k, errors_2=e2 * 2.0**k, h=h))
+                results.append(dm_test(errors_1=e1 * 2.0**k, errors_2=e2 * 2.0**k, horizon=h))
             messages.append([str(w.message) for w in caught])
 
         assert len({(result.statistic, result.pvalue) for result in results}) == 1
@@ -984,10 +988,10 @@ class TestTheUnitOfTheErrors:
         """Values that fall below the smallest float are part of the arithmetic."""
         with warnings.catch_warnings(record=True) as default:
             warnings.simplefilter("always")
-            expected = dm_test(errors_1=e1, errors_2=e2, loss="absolute", h=2)
+            expected = dm_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
         with warnings.catch_warnings(record=True) as strict, np.errstate(under="raise"):
             warnings.simplefilter("always")
-            result = dm_test(errors_1=e1, errors_2=e2, loss="absolute", h=2)
+            result = dm_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert (result.statistic, result.pvalue) == (expected.statistic, expected.pvalue)
         assert [str(w.message) for w in strict] == [str(w.message) for w in default]
@@ -1247,39 +1251,48 @@ class TestTheHorizonIsAWholeNumber:
     def test_a_fraction_or_a_non_number_raises(self, h: float, variance_method: str) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        with pytest.raises(ValueError, match="Horizon h must be a whole number"):
-            dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute", variance_method=variance_method)
+        with pytest.raises(ValueError, match="horizon must be a whole number"):
+            dm_test(
+                errors_1=e1,
+                errors_2=e2,
+                horizon=h,
+                loss="absolute",
+                variance_method=variance_method,
+            )
 
     @pytest.mark.parametrize("h", ["2", None, [2], True, np.bool_(True), np.timedelta64(3)])
     def test_what_is_not_a_number_raises_a_type_error(self, h: object) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        with pytest.raises(TypeError, match="Horizon h must be a whole number"):
-            dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute")  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="horizon must be a whole number"):
+            dm_test(errors_1=e1, errors_2=e2, horizon=h, loss="absolute")  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("h", [Fraction(2**61 + 1, 2**60), np.longdouble("3.5")])
     def test_wholeness_is_decided_in_the_type_of_the_value(self, h: object) -> None:
         """As a float the fraction is 2.0: it must be refused before any conversion."""
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        with pytest.raises(ValueError, match="Horizon h must be a whole number"):
-            dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="horizon must be a whole number"):
+            dm_test(errors_1=e1, errors_2=e2, horizon=h, loss="absolute")  # type: ignore[arg-type]
 
     def test_an_infinite_horizon_raises_under_strict_floating_point_errors(self) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
         with np.errstate(invalid="raise"), pytest.raises(ValueError, match="whole number"):
-            dm_test(errors_1=e1, errors_2=e2, h=np.float64("inf"), loss="absolute")  # type: ignore[arg-type]
+            dm_test(errors_1=e1, errors_2=e2, horizon=np.float64("inf"), loss="absolute")  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("h", [3.0, np.int8(3), np.float32(3.0), Fraction(6, 2)])
     def test_a_whole_number_of_another_type_is_that_horizon(self, h: object) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        result = dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute")  # type: ignore[arg-type]
+        result = dm_test(errors_1=e1, errors_2=e2, horizon=h, loss="absolute")  # type: ignore[arg-type]
 
-        assert result.statistic == dm_test(errors_1=e1, errors_2=e2, h=3, loss="absolute").statistic
-        assert result.h == 3
-        assert type(result.h) is int
+        assert (
+            result.statistic
+            == dm_test(errors_1=e1, errors_2=e2, horizon=3, loss="absolute").statistic
+        )
+        assert result.horizon == 3
+        assert type(result.horizon) is int
 
     def test_a_narrow_integer_type_does_not_overflow(self) -> None:
         """Through 2.5.0 this raised OverflowError: n + 1 does not fit in an int8."""
@@ -1287,7 +1300,7 @@ class TestTheHorizonIsAWholeNumber:
         e1, e2 = rng.standard_normal(300), rng.standard_normal(300)
 
         with pytest.warns(UserWarning) as caught:
-            result = dm_test(errors_1=e1, errors_2=e2, h=np.int8(100))
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=np.int8(100))
 
         assert any("needs 99 autocovariances" in str(w.message) for w in caught)
         assert math.isfinite(result.statistic)
@@ -1298,22 +1311,22 @@ class TestTheHorizonAgainstTheSampleSize:
     def test_a_horizon_of_the_sample_size_or_more_raises(self, h: int) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
-        with pytest.raises(ValueError, match=f"below the number of observations. Got h={h}"):
-            dm_test(errors_1=e1, errors_2=e2, h=h, loss="absolute")
+        with pytest.raises(ValueError, match=f"below the number of observations. Got horizon={h}"):
+            dm_test(errors_1=e1, errors_2=e2, horizon=h, loss="absolute")
 
     def test_a_long_horizon_warns_that_the_variance_is_unreliable(self) -> None:
         """h - 1 = 10 autocovariances from 36 observations: more than a quarter."""
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
 
         with pytest.warns(UserWarning, match="needs 10 autocovariances, more than n/4"):
-            dm_test(errors_1=e1, errors_2=e2, h=11, loss="absolute")
+            dm_test(errors_1=e1, errors_2=e2, horizon=11, loss="absolute")
 
     def test_the_warning_prints_a_quarter_of_the_sample_as_it_is(self) -> None:
         """30 / 4 is 7.5. It was printed as 8, next to "8 autocovariances, more than"."""
         rng = np.random.default_rng(20261222)
 
         with pytest.warns(UserWarning, match=r"needs 8 autocovariances, more than n/4 \(7\.5\)"):
-            dm_test(errors_1=rng.standard_normal(30), errors_2=rng.standard_normal(30), h=9)
+            dm_test(errors_1=rng.standard_normal(30), errors_2=rng.standard_normal(30), horizon=9)
 
     def test_the_self_normalized_variance_has_no_lags_to_warn_about(self) -> None:
         e1, e2 = errors_with_absolute_loss_differential(PERSISTENT)
@@ -1321,7 +1334,11 @@ class TestTheHorizonAgainstTheSampleSize:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             dm_test(
-                errors_1=e1, errors_2=e2, h=11, loss="absolute", variance_method="self_normalized"
+                errors_1=e1,
+                errors_2=e2,
+                horizon=11,
+                loss="absolute",
+                variance_method="self_normalized",
             )
 
     def test_the_largest_horizon_without_that_warning(self) -> None:
@@ -1330,6 +1347,6 @@ class TestTheHorizonAgainstTheSampleSize:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = dm_test(errors_1=e1, errors_2=e2, h=10, loss="absolute")
+            result = dm_test(errors_1=e1, errors_2=e2, horizon=10, loss="absolute")
 
         assert result.statistic == pytest.approx(exact_statistic(PERSISTENT, 10), rel=1e-12)

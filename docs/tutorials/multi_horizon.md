@@ -82,7 +82,7 @@ On this series the skill falls from +29.78% at horizon 1 to +2.32% at horizon 20
 
 temporalcv's `compare_horizons(errors_1=errors_1, errors_2=errors_2)` does not fit or evaluate a model. It takes
 the errors of each horizon, `errors_1[h]` and `errors_2[h]`, and runs
-`dm_test(errors_1=errors_1[h], errors_2=errors_2[h], h=h)` at each, with the HAC bandwidth `h - 1` of `h`-step
+`dm_test(errors_1=errors_1[h], errors_2=errors_2[h], horizon=h)` at each, with the HAC bandwidth `h - 1` of `h`-step
 forecasts and the Harvey adjustment. It returns a `MultiHorizonResult`, with the tests in
 `dm_results` (a dictionary by `h`) and the summaries `significant_horizons`,
 `first_insignificant_horizon`, `best_horizon` and `degradation_pattern`.
@@ -307,7 +307,7 @@ for h in range(1, pred_horizon + 1):
     dm_result = dm_test(
         errors_1=model_errors,
         errors_2=baseline_errors,
-        h=h,  # Horizon for HAC variance
+        horizon=h,  # Horizon for HAC variance
         alternative="less",  # is the model the more accurate?
     )
 
@@ -366,7 +366,7 @@ for h in [1, 5, 10, 20]:
     skill = 1 - model_mae / baseline_mae
 
     # Statistical test: is the model more accurate than persistence?
-    dm = dm_test(errors_1=np.array(model_errors), errors_2=np.array(baseline_errors), h=h, alternative="less")
+    dm = dm_test(errors_1=np.array(model_errors), errors_2=np.array(baseline_errors), horizon=h, alternative="less")
 
     print(f"\nHorizon h={h}:")
     print(f"  Model MAE:    {model_mae:.4f}")

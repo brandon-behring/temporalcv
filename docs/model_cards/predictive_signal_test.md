@@ -62,10 +62,10 @@ arguments and reports signal as HALT. The gate is deprecated since 2.6.0 and is 
 | `alpha` | float | 0.05 | Significance level (permutation method) | [T3] |
 | `threshold` | float | 0.05 | Improvement ratio above which there is signal (effect_size method) | [T3] |
 | `permutation` | str | "block" | "iid" or "block" | [T1] |
-| `block_size` | int/"auto" | "auto" | Block size for block permutation | [T1] |
+| `block_length` | int/"auto" | "auto" | Length of the blocks of the block permutation | [T1] |
 | `n_cv_splits` | int | 3 | Walk-forward CV splits | [T2] |
 | `strict` | bool | False | If True, n_shuffles >= 199 | [T1] |
-| `random_state` | int | None | Random seed for reproducibility | - |
+| `rng` | int, Generator or None | None | Seed: an int or a `numpy.random.Generator` | - |
 
 Every argument after `y` is keyword-only.
 
@@ -197,7 +197,7 @@ result = predictive_signal_test(
     model, X, y,
     method="permutation",  # Statistical rigor
     strict=True,           # n_shuffles >= 199
-    random_state=42,       # Reproducibility
+    rng=42,       # Reproducibility
 )
 print(f"p-value: {result.pvalue:.4f}")
 if result.has_signal:
@@ -246,7 +246,7 @@ if report.status == "HALT":
 
 - `alpha=0.05`: Conventional significance level
 - `threshold=0.05`: Conservative improvement threshold
-- `block_size=n^(1/3)`: the order of the block bootstrap's length (Kunsch 1989), with the constant 1
+- `block_length=n^(1/3)`: the order of the block bootstrap's length (Kunsch 1989), with the constant 1
 
 ---
 

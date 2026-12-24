@@ -157,7 +157,7 @@ print(f"Direction accuracy: {da:.1%}")
 
 # Statistical significance via Pesaran-Timmermann test
 from temporalcv import pt_test
-result = pt_test(actual=actual_changes, predicted=predicted_changes)
+result = pt_test(actuals=actual_changes, predictions=predicted_changes)
 print(f"PT p-value: {result.pvalue:.4f}")
 ```
 
@@ -171,7 +171,7 @@ Tests whether direction forecasts have predictive ability beyond chance.
 ```python
 from temporalcv import pt_test
 
-result = pt_test(actual=actual_changes, predicted=predicted_changes)
+result = pt_test(actuals=actual_changes, predictions=predicted_changes)
 if result.pvalue < 0.05:
     print("Significant directional predictive ability")
 else:
@@ -246,7 +246,7 @@ The standard for comparing forecast accuracy.
 ```python
 from temporalcv import dm_test
 
-result = dm_test(errors_1=errors_model_a, errors_2=errors_model_b, h=1)
+result = dm_test(errors_1=errors_model_a, errors_2=errors_model_b, horizon=1)
 print(f"DM statistic: {result.statistic:.3f}")
 print(f"p-value: {result.pvalue:.4f}")
 
@@ -259,7 +259,7 @@ if result.pvalue < 0.05:
 
 **Key considerations**:
 - Use HAC variance for autocorrelated errors
-- For h > 1, set `h` to the forecast horizon to adjust variance
+- For h > 1, set `horizon` to the forecast horizon to adjust variance
 - See [Statistical Tests API](../api/statistical_tests.md) for full documentation
 
 ### Clark-West Test [T1]
@@ -438,7 +438,7 @@ START: What kind of prediction?
 | Test | When to Use | Code |
 |------|-------------|------|
 | DM | Compare 2 models | `dm_test(errors_1=errors_a, errors_2=errors_b)` |
-| PT | Direction significance | `pt_test(actual=actual_changes, predicted=predicted_changes)` |
+| PT | Direction significance | `pt_test(actuals=actual_changes, predictions=predicted_changes)` |
 | CW | Nested models | `cw_test(errors_unrestricted=errors_b, errors_restricted=errors_a, predictions_unrestricted=preds_b, predictions_restricted=preds_a)` (B is the larger model) |
 
 ---

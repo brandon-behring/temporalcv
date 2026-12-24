@@ -123,7 +123,9 @@ MISTAKES = [
         id="a required argument left out",
     ),
     pytest.param(
-        python_block("from temporalcv import dm_test", "result = dm_test(errors_a, errors_b, h=2)"),
+        python_block(
+            "from temporalcv import dm_test", "result = dm_test(errors_a, errors_b, horizon=2)"
+        ),
         "keyword",
         3,
         "dm_test takes errors_1, errors_2 by keyword from 3.0.0: pass errors_1=..., errors_2=...",
@@ -226,7 +228,7 @@ MISTAKES = [
         ),
         "stub",
         2,
-        "is shown with parameters (sigma, phi); it has (sigma, phi, h)",
+        "is shown with parameters (sigma, phi); it has (sigma, phi, horizon)",
         id="a signature stub that leaves a parameter out",
     ),
     pytest.param(
@@ -234,12 +236,12 @@ MISTAKES = [
             "def theoretical_ar1_mae_bound(",
             "    sigma: float,",
             "    phi: float = 0.0,",
-            "    h: int = 2,",
+            "    horizon: int = 2,",
             ") -> float",
         ),
         "stub",
         2,
-        "h=2 is shown; the default is 1",
+        "horizon=2 is shown; the default is 1",
         id="a signature stub with another default",
     ),
     pytest.param(
@@ -273,7 +275,7 @@ MISTAKES = [
         id="an inline call with more positional arguments than the function takes",
     ),
     pytest.param(
-        "Call `dm_test(errors_a, errors_b, h=2)`.\n",
+        "Call `dm_test(errors_a, errors_b, horizon=2)`.\n",
         "keyword",
         1,
         "dm_test takes errors_1, errors_2 by keyword from 3.0.0",
@@ -286,7 +288,100 @@ MISTAKES = [
         "dm_test takes errors_1, errors_2 by keyword from 3.0.0",
         id="an inline call with paired arrays by position before an ellipsis",
     ),
+    pytest.param(
+        python_block(
+            "from temporalcv import dm_test",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b, h=2)",
+        ),
+        "renamed",
+        3,
+        "dm_test(h=...) is deprecated: pass horizon=... (ADR 0003, decision 4)",
+        id="a keyword that ADR 0003 renamed",
+    ),
+    pytest.param(
+        python_block(
+            "from temporalcv.bagging import TimeSeriesBagger",
+            "bagger = TimeSeriesBagger(",
+            "    model,",
+            "    strategy=strategy,",
+            "    random_state=0,",
+            ")",
+        ),
+        "renamed",
+        6,
+        "TimeSeriesBagger(random_state=...) is deprecated: pass rng=...",
+        id="a renamed keyword of a class, at the line of the keyword",
+    ),
+    pytest.param(
+        python_block(
+            "from temporalcv.conformal import AdaptiveConformalPredictor",
+            "acp = AdaptiveConformalPredictor(alpha=0.1)",
+            "acp.initialize(predictions=p, initial_actuals=a)",
+        ),
+        "renamed",
+        4,
+        "AdaptiveConformalPredictor.initialize(initial_actuals=...) is deprecated: pass actuals=...",
+        id="a renamed keyword of a method of an instance",
+    ),
+    pytest.param(
+        python_block(
+            "from temporalcv import dm_test",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b)",
+            "print(result.h)",
+        ),
+        "renamed",
+        4,
+        "DMTestResult.h is deprecated: use horizon (ADR 0003, decision 4)",
+        id="a result field that ADR 0003 renamed",
+    ),
+    pytest.param(
+        "Call `dm_test(errors_1=e1, errors_2=e2, h=2)`.\n",
+        "renamed",
+        1,
+        "dm_test(h=...) is deprecated: pass horizon=...",
+        id="an inline call with a keyword that ADR 0003 renamed",
+    ),
+    pytest.param(
+        python_block(
+            "from temporalcv.bagging import TimeSeriesBagger",
+            "bagger = TimeSeriesBagger(model, strategy=strategy)",
+            "bagger.random_state = 7",
+        ),
+        "renamed",
+        4,
+        "TimeSeriesBagger.random_state is deprecated: use rng (ADR 0003, decision 4)",
+        id="an attribute that ADR 0003 renamed, set",
+    ),
+    pytest.param(
+        "Call `dm_test(*errors, h=2)`.\n",
+        "renamed",
+        1,
+        "dm_test(h=...) is deprecated: pass horizon=...",
+        id="an inline call with a renamed keyword beside an unpacked argument",
+    ),
 ]
+
+
+def test_two_names_of_one_parameter_are_a_call_that_fails(
+    checker: ModuleType, tmp_path: Path
+) -> None:
+    """The old name is mapped onto the new one only after this check: the two would merge."""
+    text = (
+        python_block(
+            "from temporalcv import dm_test",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b, h=2, horizon=2)",
+        )
+        + "\nInline, `dm_test(errors_1=e1, errors_2=e2, h=2, horizon=3)`.\n"
+    )
+
+    report = scan_page(checker, tmp_path, text)
+
+    calls = [f for f in report.findings if f.kind == "call"]
+    assert sorted(f.kind for f in report.findings) == ["call", "call", "renamed", "renamed"]
+    assert [f.line for f in calls] == [3, 6]
+    assert all(
+        "h and horizon are two names of horizon: pass horizon only" in f.message for f in calls
+    )
 
 
 @pytest.mark.parametrize(("text", "kind", "line", "message"), MISTAKES)
@@ -310,8 +405,8 @@ CORRECT = [
             "cv = WalkForwardCV(n_splits=5, horizon=2, extra_gap=1)",
             "for train, test in cv.split(X, y):",
             "    pass",
-            "result = dm_test(errors_1=errors_a, errors_2=errors_b, h=2)",
-            "print(result.pvalue)",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b, horizon=2)",
+            "print(result.pvalue, result.horizon)",
         ),
         id="correct imports, calls and attributes",
     ),
@@ -320,7 +415,7 @@ CORRECT = [
             "def theoretical_ar1_mae_bound(",
             "    sigma: float,",
             "    phi: float = 0.0,",
-            "    h: int = 1,",
+            "    horizon: int = 1,",
             ") -> float",
         ),
         id="a signature stub that matches the function",
@@ -348,7 +443,7 @@ CORRECT = [
         id="the reader's own names, about which the scan has no opinion",
     ),
     pytest.param(
-        "Call `dm_test(errors_1=errors_a, errors_2=errors_b)`, `dm_test(..., h=2)`, `dm_test()` "
+        "Call `dm_test(errors_1=errors_a, errors_2=errors_b)`, `dm_test(..., horizon=2)`, `dm_test()` "
         "or `gate_temporal_boundary(horizon=2)`.\n",
         id="an inline call that is abbreviated, which a sentence may do",
     ),
@@ -402,6 +497,18 @@ def test_a_decision_record_may_quote_in_its_prose_the_calls_it_changes(
     assert report.inline == 2
 
 
+def test_a_decision_record_may_quote_the_keywords_it_renames(
+    checker: ModuleType, tmp_path: Path
+) -> None:
+    """ADR 0003 quotes the warning ``dm_test(h=...) is deprecated``: the old name is its subject."""
+    text = "Today `dm_test(h=...)` warns; from 3.0.0 only `dm_test(horizon=...)` is accepted.\n"
+
+    report = scan_page(checker, tmp_path, text, name="docs/adr/0009-a-decision.md")
+
+    assert report.findings == [], [str(f) for f in report.findings]
+    assert report.inline == 2
+
+
 def test_a_decision_record_may_quote_a_call_that_the_signature_no_longer_takes(
     checker: ModuleType, tmp_path: Path
 ) -> None:
@@ -430,7 +537,7 @@ def test_a_notebook_cell_is_checked_with_the_imports_of_the_cells_before_it(
 ) -> None:
     text = notebook(
         "%matplotlib inline\nfrom temporalcv.statistical_tests import dm_test",
-        "if True:\n    !echo the shell\nresult = dm_test(e1, e2, h=2)",
+        "if True:\n    !echo the shell\nresult = dm_test(e1, e2, horizon=2)",
     )
 
     report = scan_page(checker, tmp_path, text, name="notebooks/n.ipynb")
@@ -457,11 +564,11 @@ def test_what_was_checked_is_counted(checker: ModuleType, tmp_path: Path) -> Non
     text = (
         python_block(
             "from temporalcv import dm_test",
-            "result = dm_test(errors_1=errors_a, errors_2=errors_b, h=2)",
+            "result = dm_test(errors_1=errors_a, errors_2=errors_b, horizon=2)",
             "print(result.pvalue)",
         )
         + python_block(
-            "def theoretical_ar1_mae_bound(sigma: float, phi: float = 0.0, h: int = 1) -> float"
+            "def theoretical_ar1_mae_bound(sigma: float, phi: float = 0.0, horizon: int = 1) -> float"
         )
         + "Call `dm_test(errors_1=errors_a, errors_2=errors_b)`.\n"
     )

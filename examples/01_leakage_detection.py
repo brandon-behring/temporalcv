@@ -216,7 +216,7 @@ def demonstrate_leakage_detection():
     print("CHECK 1: Does the model have signal? (shuffled target)")
     print("=" * 70)
     for name, (X, y) in feature_sets.items():
-        found = predictive_signal_test(Ridge(alpha=1.0), X, y, random_state=42)
+        found = predictive_signal_test(Ridge(alpha=1.0), X, y, rng=42)
         print(f"{name:>7}: {found.to_gate()}")
     print("\nBoth have signal. This check cannot tell them apart.")
 

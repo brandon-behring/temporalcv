@@ -55,7 +55,7 @@ print(f"Improvement: {(1 - model_mae / baseline_mae) * 100:.1f}%")
 
 # Step 3: Does the model have signal? A PASS says yes: expected of a model that works
 print("\n--- Signal ---")
-print(predictive_signal_test(model, X, y, random_state=42).to_gate())
+print(predictive_signal_test(model, X, y, rng=42).to_gate())
 
 # Step 4: Is the result too good to be true? This is the report to stop on
 print("\n--- Validation Gates ---")

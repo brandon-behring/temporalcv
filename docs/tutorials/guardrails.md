@@ -42,7 +42,7 @@ graph TD
 ```python
 from temporalcv.gates import predictive_signal_test
 
-result = predictive_signal_test(model, X, y, random_state=0)
+result = predictive_signal_test(model, X, y, rng=0)
 
 print(f"Signal: {result.has_signal}")
 print(f"p-value: {result.pvalue:.4f}")
@@ -133,7 +133,7 @@ from temporalcv.gates import (
 )
 
 # 1. Is there signal? No signal is a WARN
-signal = predictive_signal_test(model, X, y, random_state=0)
+signal = predictive_signal_test(model, X, y, rng=0)
 
 # 2. Is the result plausible, and the gap long enough?
 report = run_gates([

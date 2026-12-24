@@ -260,7 +260,7 @@ class TestDelegationPins:
 
     def test_generate_ar1_series_equals_simulate_ar(self) -> None:
         phi, sigma, n, seed = 0.9, 1.3, 250, 42
-        old_api = generate_ar1_series(phi=phi, sigma=sigma, n=n, random_state=seed)
+        old_api = generate_ar1_series(phi=phi, sigma=sigma, n=n, rng=seed)
         new_api = simulate_ar([phi], n=n, sigma=sigma, burn_in=_stationary_burn_in(phi), rng=seed)[
             0
         ]
@@ -270,7 +270,7 @@ class TestDelegationPins:
         # phi=0.99 needs burn_in 688 > the simulate_ar default of 100 — pins
         # that the delegation really passes the persistence-aware burn-in.
         phi, sigma, n, seed = 0.99, 1.0, 100, 11
-        old_api = generate_ar1_series(phi=phi, sigma=sigma, n=n, random_state=seed)
+        old_api = generate_ar1_series(phi=phi, sigma=sigma, n=n, rng=seed)
         new_api = simulate_ar([phi], n=n, sigma=sigma, burn_in=_stationary_burn_in(phi), rng=seed)[
             0
         ]
@@ -279,7 +279,7 @@ class TestDelegationPins:
 
     def test_generate_ar2_series_equals_simulate_ar(self) -> None:
         phi1, phi2, sigma, n, seed = 0.5, 0.2, 0.8, 250, 7
-        old_api = generate_ar2_series(phi1=phi1, phi2=phi2, sigma=sigma, n=n, random_state=seed)
+        old_api = generate_ar2_series(phi1=phi1, phi2=phi2, sigma=sigma, n=n, rng=seed)
         dominant = float(np.max(np.abs(np.roots([1.0, -phi1, -phi2]))))
         new_api = simulate_ar(
             [phi1, phi2], n=n, sigma=sigma, burn_in=_stationary_burn_in(dominant), rng=seed
@@ -293,7 +293,7 @@ class TestDelegationPins:
         phi = 0.99
         stationary_var = 1.0 / (1 - phi**2)
         first_obs = np.array(
-            [generate_ar1_series(phi=phi, sigma=1.0, n=1, random_state=s)[0] for s in range(800)]
+            [generate_ar1_series(phi=phi, sigma=1.0, n=1, rng=s)[0] for s in range(800)]
         )
         assert float(np.var(first_obs)) == pytest.approx(stationary_var, rel=0.2)
 

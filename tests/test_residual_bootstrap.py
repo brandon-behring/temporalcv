@@ -333,7 +333,7 @@ class TestCreateResidualBagger:
             DummyModel(),
             seasonal_period=12,
             n_estimators=5,
-            random_state=42,
+            rng=42,
         )
 
         assert isinstance(bagger, TimeSeriesBagger)
@@ -356,7 +356,7 @@ class TestCreateResidualBagger:
             SimpleModel(),
             seasonal_period=12,
             n_estimators=5,
-            random_state=42,
+            rng=42,
         )
 
         bagger.fit(X, y)
@@ -387,7 +387,7 @@ class TestIntegrationWithBagger:
             base_model=LinearModel(),
             strategy=strategy,
             n_estimators=10,
-            random_state=42,
+            rng=42,
         )
 
         bagger.fit(X, y)
@@ -416,7 +416,7 @@ class TestIntegrationWithBagger:
             LinearModel(),
             seasonal_period=12,
             n_estimators=20,
-            random_state=42,
+            rng=42,
         )
 
         bagger.fit(X, y)

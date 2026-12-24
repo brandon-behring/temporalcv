@@ -94,7 +94,7 @@ def _dm() -> DMTestResult:
     return DMTestResult(
         statistic=np.float64(1.5),
         pvalue=np.float64(0.03),
-        h=1,
+        horizon=1,
         n=100,
         loss="squared",
         alternative="two-sided",
@@ -112,7 +112,7 @@ def _encompassing() -> EncompassingTestResult:
         optimal_weight_b=0.1,
         direction="a_encompasses_b",
         n=100,
-        h=1,
+        horizon=1,
     )
 
 
@@ -194,7 +194,7 @@ RESULT_FACTORIES: list[tuple[str, Callable[[], object]]] = [
         lambda: CWTestResult(
             statistic=1.0,
             pvalue=0.05,
-            h=1,
+            horizon=1,
             n=100,
             loss="squared",
             alternative="two-sided",
@@ -246,7 +246,7 @@ RESULT_FACTORIES: list[tuple[str, Callable[[], object]]] = [
             individual_statistics={"A": 1.0},
             mean_losses={"A": 0.5},
             n_bootstrap=100,
-            block_size=5,
+            block_length=5,
             n=50,
         ),
     ),
@@ -262,7 +262,7 @@ RESULT_FACTORIES: list[tuple[str, Callable[[], object]]] = [
             individual_statistics={"A": 1.0},
             mean_losses={"A": 0.5},
             n_bootstrap=100,
-            block_size=5,
+            block_length=5,
             n=50,
         ),
     ),
@@ -435,7 +435,7 @@ RESULT_FACTORIES: list[tuple[str, Callable[[], object]]] = [
             se=0.1,
             ci_lower=0.8,
             ci_upper=1.2,
-            p_value=0.04,
+            pvalue=0.04,
             n_bootstrap=100,
             n_clusters=5,
             weight_type="rademacher",

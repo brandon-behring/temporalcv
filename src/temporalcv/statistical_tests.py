@@ -35,7 +35,7 @@ Example
 >>> baseline_errors = rng.normal(0.0, 1.5, n)
 >>>
 >>> # Compare model to baseline (unconditional)
->>> result = dm_test(errors_1=model_errors, errors_2=baseline_errors, h=2)
+>>> result = dm_test(errors_1=model_errors, errors_2=baseline_errors, horizon=2)
 >>> isinstance(result.statistic, float) and 0.0 <= result.pvalue <= 1.0
 True
 >>>
@@ -47,7 +47,7 @@ True
 >>> # Test directional accuracy
 >>> actual_changes = rng.normal(0.0, 1.0, n)
 >>> predicted_changes = actual_changes + rng.normal(0.0, 0.5, n)
->>> pt_result = pt_test(actual=actual_changes, predicted=predicted_changes, move_threshold=0.01)
+>>> pt_result = pt_test(actuals=actual_changes, predictions=predicted_changes, move_threshold=0.01)
 >>> 0.0 <= pt_result.accuracy <= 1.0
 True
 
@@ -89,6 +89,8 @@ from scipy.linalg import solve_triangular
 
 from temporalcv._keyword_only import keyword_only_after
 from temporalcv._optional import arch_scale, import_arch
+from temporalcv._renamed import renamed_fields, renamed_keywords
+from temporalcv._rng import check_seed
 from temporalcv._serialization import _jsonify, result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike, as_array
@@ -100,6 +102,7 @@ from temporalcv._validation import check_option as _check_option
 # =============================================================================
 
 
+@renamed_fields(h="horizon")
 @dataclass(frozen=True, slots=True)
 class DMTestResult:
     """
@@ -112,7 +115,7 @@ class DMTestResult:
         non-standard distribution for self-normalized)
     pvalue : float
         P-value for the test
-    h : int
+    horizon : int
         Forecast horizon used
     n : int
         Number of observations
@@ -132,7 +135,7 @@ class DMTestResult:
 
     statistic: float
     pvalue: float
-    h: int
+    horizon: int
     n: int
     loss: str
     alternative: str
@@ -155,7 +158,7 @@ class DMTestResult:
             if self.pvalue < 0.10
             else ""
         )
-        return f"DM({self.h}): {self.statistic:.3f} (p={self.pvalue:.4f}){sig}"
+        return f"DM({self.horizon}): {self.statistic:.3f} (p={self.pvalue:.4f}){sig}"
 
     @property
     def significant_at_05(self) -> bool:
@@ -353,6 +356,7 @@ class GWTestResult:
         return self.significant_at_05
 
 
+@renamed_fields(h="horizon")
 @dataclass(frozen=True, slots=True)
 class CWTestResult:
     """
@@ -371,7 +375,7 @@ class CWTestResult:
         CW test statistic (asymptotically N(0,1) under H0)
     pvalue : float
         P-value for the test
-    h : int
+    horizon : int
         Forecast horizon used
     n : int
         Number of observations
@@ -416,7 +420,7 @@ class CWTestResult:
 
     statistic: float
     pvalue: float
-    h: int
+    horizon: int
     n: int
     loss: str
     alternative: str
@@ -441,7 +445,10 @@ class CWTestResult:
             if self.pvalue < 0.10
             else ""
         )
-        return f"CW({self.h}): {self.statistic:.3f} (p={self.pvalue:.4f}, adj={self.adjustment_magnitude:.4f}){sig}"
+        return (
+            f"CW({self.horizon}): {self.statistic:.3f} (p={self.pvalue:.4f}, "
+            f"adj={self.adjustment_magnitude:.4f}){sig}"
+        )
 
     @property
     def significant_at_05(self) -> bool:
@@ -1870,11 +1877,12 @@ def _sn_pvalue(statistic: float, alternative: str) -> float:
 # =============================================================================
 
 
+@renamed_keywords(h="horizon")
 @keyword_only_after(0)
 def dm_test(
     errors_1: ArrayLike,
     errors_2: ArrayLike,
-    h: int = 1,
+    horizon: int = 1,
     loss: Literal["squared", "absolute"] = "squared",
     alternative: Literal["two-sided", "less", "greater"] = "two-sided",
     harvey_correction: bool = True,
@@ -1891,11 +1899,11 @@ def dm_test(
         Forecast errors from model 1 (actual - prediction)
     errors_2 : array-like
         Forecast errors from model 2 (baseline)
-    h : int, default=1
-        Forecast horizon: a whole number, at least 1 and below the number of
+    horizon : int, default=1
+        Forecast horizon h: a whole number, at least 1 and below the number of
         observations. The errors of an ``h``-step forecast are correlated up to
         lag ``h - 1``, so the autocovariances of the loss differential up to that
-        lag enter the variance. ``h`` also sets the Harvey adjustment.
+        lag enter the variance. ``horizon`` also sets the Harvey adjustment.
     loss : {"squared", "absolute"}, default="squared"
         Loss function for comparing forecasts
     alternative : {"two-sided", "less", "greater"}, default="two-sided"
@@ -1928,11 +1936,11 @@ def dm_test(
     ------
     ValueError
         If inputs are invalid (not one-dimensional, different lengths, NaN,
-        too few observations); if ``h`` is not a whole number, is below 1 or is
+        too few observations); if ``horizon`` is not a whole number, is below 1 or is
         not below the number of observations; if a loss is not finite (the
         square of an error above about 1e154 overflows).
     TypeError
-        If ``h`` is not a number.
+        If ``horizon`` is not a number.
 
     Warns
     -----
@@ -2031,7 +2039,7 @@ def dm_test(
     >>> persistence_errors = rng.normal(0.0, 1.5, n)
     >>> # Test if model beats persistence baseline (using HAC variance)
     >>> result = dm_test(
-    ...     errors_1=model_errors, errors_2=persistence_errors, h=2, alternative="less"
+    ...     errors_1=model_errors, errors_2=persistence_errors, horizon=2, alternative="less"
     ... )
     >>> result.significant_at_05  # model has lower loss
     True
@@ -2084,12 +2092,12 @@ def dm_test(
             f"For n < 30, consider bootstrap-based tests or qualitative comparison."
         )
 
-    h = _whole_number(h, "Horizon h")
-    if h < 1:
-        raise ValueError(f"Horizon h must be >= 1, got {h}")
-    if h >= n:
+    horizon = _whole_number(horizon, "horizon")
+    if horizon < 1:
+        raise ValueError(f"horizon must be >= 1, got {horizon}")
+    if horizon >= n:
         raise ValueError(
-            f"Horizon h must be below the number of observations. Got h={h} with n={n}."
+            f"horizon must be below the number of observations. Got horizon={horizon} with n={n}."
         )
 
     # The loss differential divided by a power of two, which is exact, and the precision
@@ -2124,7 +2132,7 @@ def dm_test(
             return DMTestResult(
                 statistic=float("nan"),
                 pvalue=1.0,
-                h=h,
+                horizon=horizon,
                 n=n,
                 loss=loss,
                 alternative=alternative,
@@ -2144,7 +2152,7 @@ def dm_test(
         return DMTestResult(
             statistic=float(dm_stat),
             pvalue=float(pvalue),
-            h=h,
+            horizon=horizon,
             n=n,
             loss=loss,
             alternative=alternative,
@@ -2155,9 +2163,9 @@ def dm_test(
 
     # Long-run variance: the errors of an h-step forecast are MA(h-1), so the
     # autocovariances up to lag h-1 enter, with unit weights (as in R's dm.test).
-    if h - 1 > n / 4:
+    if horizon - 1 > n / 4:
         warnings.warn(
-            f"DM test: the horizon h={h} needs {h - 1} autocovariances, more than n/4 "
+            f"DM test: horizon={horizon} needs {horizon - 1} autocovariances, more than n/4 "
             f"({n / 4:g}) for n={n}. Each of them then rests on few observations, and "
             "the test can reject a true hypothesis far more often than its level. "
             "Consider a larger sample or a shorter horizon.",
@@ -2165,10 +2173,10 @@ def dm_test(
             stacklevel=find_stack_level(),
         )
 
-    var_d, used_bartlett_weights = _dm_variance_of_mean(d, h, differential, centring)
+    var_d, used_bartlett_weights = _dm_variance_of_mean(d, horizon, differential, centring)
     if used_bartlett_weights:
         warnings.warn(
-            f"DM test: the long-run variance with unit weights to lag {h - 1} is not "
+            f"DM test: the long-run variance with unit weights to lag {horizon - 1} is not "
             "positive, or is too close to zero to be told from it at the precision of the "
             "losses. Bartlett weights are used instead; with them the test tends to reject "
             "more often than its nominal level. variance_method='self_normalized' cannot "
@@ -2191,7 +2199,7 @@ def dm_test(
         return DMTestResult(
             statistic=float("nan"),
             pvalue=1.0,
-            h=h,
+            horizon=horizon,
             n=n,
             loss=loss,
             alternative=alternative,
@@ -2205,7 +2213,7 @@ def dm_test(
 
     # Harvey et al. (1997) small-sample adjustment
     if harvey_correction:
-        adjustment = _harvey_factor(n, h)
+        adjustment = _harvey_factor(n, horizon)
         dm_stat = dm_stat * adjustment
 
     # Compute p-value
@@ -2221,7 +2229,7 @@ def dm_test(
     return DMTestResult(
         statistic=float(dm_stat),
         pvalue=float(pvalue),
-        h=h,
+        horizon=horizon,
         n=n,
         loss=loss,
         alternative=alternative,
@@ -4176,13 +4184,14 @@ def _clark_west_lags(h: int, n: int) -> int:
     return min(math.floor(_CLARK_WEST_BANDWIDTH_PER_STEP * h), n - 1)
 
 
+@renamed_keywords(h="horizon")
 @keyword_only_after(0)
 def cw_test(
     errors_unrestricted: ArrayLike,
     errors_restricted: ArrayLike,
     predictions_unrestricted: ArrayLike,
     predictions_restricted: ArrayLike,
-    h: int = 1,
+    horizon: int = 1,
     loss: Literal["squared"] = "squared",
     alternative: Literal["two-sided", "less", "greater"] = "two-sided",
     harvey_correction: bool = True,
@@ -4211,8 +4220,8 @@ def cw_test(
         Point forecasts from unrestricted model.
     predictions_restricted : array-like
         Point forecasts from restricted model.
-    h : int, default=1
-        Forecast horizon, a whole number below the number of observations, checked under
+    horizon : int, default=1
+        Forecast horizon h, a whole number below the number of observations, checked under
         every variance method. It sets the lags of the "hac" and "clark_west" variances
         and, under "hac", the small-sample factor; "self_normalized" does not use it.
     loss : {"squared"}, default="squared"
@@ -4239,12 +4248,12 @@ def cw_test(
         - "self_normalized": bandwidth-free and always positive [T1], with the critical values of the self-normalized statistic: two-sided from Lobato
           (2001), one-sided and in the far tail from recorded simulations, the p-value
           interpolated between them, as in :func:`dm_test`. It
-          ignores ``h``.
+          ignores ``horizon``.
         - "clark_west": the estimator of Clark and West (2007), for replicating their
-          results, with normal critical values. At ``h > 1``, Newey and West (1987)
-          with ``L = floor(1.5 h)`` lags (at most ``n - 1``), lag ``j`` weighted
+          results, with normal critical values. At ``horizon > 1``, Newey and West (1987)
+          with ``L = floor(1.5 * horizon)`` lags (at most ``n - 1``), lag ``j`` weighted
           ``1 - j/(L + 1)``, which cannot give a negative estimate; the variance of the
-          mean is ``long_run_covariance(d, bandwidth=L)[0, 0] / n``. At ``h = 1``,
+          mean is ``long_run_covariance(d, bandwidth=L)[0, 0] / n``. At ``horizon = 1``,
           ``sum(c**2) / (n (n - 1))``: the statistic is then the t-statistic of a
           regression of the adjusted differential on a constant (their section 2).
           It rejects more often than its level where there are few forecasts (see
@@ -4259,10 +4268,10 @@ def cw_test(
     ------
     ValueError
         If an array is not one-dimensional or holds NaN or an infinity, if the array
-        lengths don't match, if n < 30, if ``h`` is not a whole number from 1 to
+        lengths don't match, if n < 30, if ``horizon`` is not a whole number from 1 to
         ``n - 1``, or if a gap between the two forecasts exceeds the largest float.
     TypeError
-        If ``h`` is not a real number, or is a boolean.
+        If ``horizon`` is not a real number, or is a boolean.
 
     Warns
     -----
@@ -4428,9 +4437,9 @@ def cw_test(
             f"must match errors length ({n})"
         )
 
-    h = _whole_number(h, "Horizon h")
-    if h < 1:
-        raise ValueError(f"Horizon h must be >= 1, got {h}")
+    horizon = _whole_number(horizon, "horizon")
+    if horizon < 1:
+        raise ValueError(f"horizon must be >= 1, got {horizon}")
 
     # Minimum sample size [T2]
     if n < 30:
@@ -4439,9 +4448,9 @@ def cw_test(
             f"Need n >= 30, got {n}. "
             f"Small samples may not satisfy asymptotic normality assumption."
         )
-    if h >= n:
+    if horizon >= n:
         raise ValueError(
-            f"Horizon h must be below the number of observations. Got h={h} with n={n}."
+            f"horizon must be below the number of observations. Got horizon={horizon} with n={n}."
         )
 
     # The adjusted differential e_u**2 - e_r**2 - (yhat_r - yhat_u)**2, divided by a power
@@ -4457,8 +4466,8 @@ def cw_test(
     mean_d_adjusted = differential.in_loss_units(scaled_mean)
 
     # The factor of Harvey et al. (1997) multiplies the "hac" statistic at h > 1.
-    harvey_applied = harvey_correction and h > 1 and variance_method == "hac"
-    multistep_clark_west = variance_method == "clark_west" and h > 1
+    harvey_applied = harvey_correction and horizon > 1 and variance_method == "hac"
+    multistep_clark_west = variance_method == "clark_west" and horizon > 1
 
     if variance_method == "self_normalized":
         # A differential that varies by no more than its precision has no variance.
@@ -4466,10 +4475,10 @@ def cw_test(
         variance = _self_normalizer(centring.values) if varies else 0.0
     else:
         if multistep_clark_west:
-            wanted = math.floor(_CLARK_WEST_BANDWIDTH_PER_STEP * h)
-            lags = _clark_west_lags(h, n)
+            wanted = math.floor(_CLARK_WEST_BANDWIDTH_PER_STEP * horizon)
+            lags = _clark_west_lags(horizon, n)
         else:
-            wanted = lags = h - 1
+            wanted = lags = horizon - 1
         if lags > n / 4:
             available = "" if lags == wanted else f" (the data have {lags})"
             warnings.warn(
@@ -4491,10 +4500,12 @@ def cw_test(
             # 2), whose variance of the mean divides the sum of squares by n (n - 1)
             variance = _dm_variance_of_mean(d, 1, differential, centring)[0] * n / (n - 1)
         else:
-            variance, used_bartlett_weights = _dm_variance_of_mean(d, h, differential, centring)
+            variance, used_bartlett_weights = _dm_variance_of_mean(
+                d, horizon, differential, centring
+            )
             if used_bartlett_weights:
                 warnings.warn(
-                    f"CW test: the long-run variance with unit weights to lag {h - 1} is not "
+                    f"CW test: the long-run variance with unit weights to lag {horizon - 1} is not "
                     "positive, or is too close to zero to be told from it at the precision of "
                     "the inputs. Bartlett weights are used instead; with them the test tends "
                     "to reject more often than its nominal level.",
@@ -4518,7 +4529,7 @@ def cw_test(
     else:
         statistic = scaled_mean / math.sqrt(variance)
         if harvey_applied:
-            statistic *= _harvey_factor(n, h)
+            statistic *= _harvey_factor(n, horizon)
         # Under H0 the statistic is asymptotically N(0, 1). "less": the unrestricted model
         # is better (mean_d_adjusted < 0); "greater": the restricted model is better.
         pvalue = _tail_pvalue(statistic, alternative, stats.norm)
@@ -4526,7 +4537,7 @@ def cw_test(
     return CWTestResult(
         statistic=float(statistic),
         pvalue=float(np.clip(pvalue, 0.0, 1.0)),
-        h=h,
+        horizon=horizon,
         n=n,
         loss=loss,
         alternative=alternative,
@@ -4694,10 +4705,11 @@ def _pt_general_statistic(
     return diagonal / n, products / n**2, statistic
 
 
+@renamed_keywords(actual="actuals", predicted="predictions")
 @keyword_only_after(0)
 def pt_test(
-    actual: ArrayLike,
-    predicted: ArrayLike,
+    actuals: ArrayLike,
+    predictions: ArrayLike,
     move_threshold: float | None = None,
     variance_method: Literal["independence", "observed"] = "independence",
 ) -> PTTestResult:
@@ -4709,9 +4721,9 @@ def pt_test(
 
     Parameters
     ----------
-    actual : array-like
+    actuals : array-like
         Actual values (typically changes/returns)
-    predicted : array-like
+    predictions : array-like
         Predicted values (typically changes/returns)
     move_threshold : float, optional
         If provided, three classes: up (value > threshold), down
@@ -4879,7 +4891,7 @@ def pt_test(
     >>> # Predictions agree with actual direction most of the time
     >>> pred_changes = actual_changes + rng.normal(0.0, 0.3, n)
     >>> # Test with 3-class (UP/DOWN/FLAT)
-    >>> result = pt_test(actual=actual_changes, predicted=pred_changes, move_threshold=0.01)
+    >>> result = pt_test(actuals=actual_changes, predictions=pred_changes, move_threshold=0.01)
     >>> 0.0 <= result.accuracy <= 1.0 and isinstance(result.skill, float)
     True
 
@@ -4898,38 +4910,39 @@ def pt_test(
             "classes the variance is taken under independence (Pesaran and Timmermann 1992, "
             "section 1)."
         )
-    actual = as_vector(actual, "actual", allow_empty=True, allow_nan=True)
-    predicted = as_vector(predicted, "predicted", allow_empty=True, allow_nan=True)
+    actuals = as_vector(actuals, "actuals", allow_empty=True, allow_nan=True)
+    predictions = as_vector(predictions, "predictions", allow_empty=True, allow_nan=True)
 
     # Validate no NaN values
-    if np.any(np.isnan(actual)):
+    if np.any(np.isnan(actuals)):
         raise ValueError(
-            "actual contains NaN values. Clean data before processing. "
+            "actuals contains NaN values. Clean data before processing. "
             "Use np.nan_to_num() or dropna() to handle missing values."
         )
-    if np.any(np.isnan(predicted)):
+    if np.any(np.isnan(predictions)):
         raise ValueError(
-            "predicted contains NaN values. Clean data before processing. "
+            "predictions contains NaN values. Clean data before processing. "
             "Use np.nan_to_num() or dropna() to handle missing values."
         )
 
-    if len(actual) != len(predicted):
+    if len(actuals) != len(predictions):
         raise ValueError(
-            f"Arrays must have same length. Got actual={len(actual)}, predicted={len(predicted)}"
+            "Arrays must have same length. "
+            f"Got actuals={len(actuals)}, predictions={len(predictions)}"
         )
 
-    n = len(actual)
+    n = len(actuals)
 
     if n < 30:
         raise ValueError(f"Insufficient samples for PT test. Need >= 30, got {n}")
 
     if threshold is not None:
-        return _pt_three_classes(actual, predicted, threshold, variance_method)
+        return _pt_three_classes(actuals, predictions, threshold, variance_method)
 
     # 2-class: the signs, in the periods where both values have one. Section 1 assumes that
     # neither series is zero; a zero left in would count as wrong in P_hat but as "not up"
     # in P* (#196).
-    directed = (actual != 0.0) & (predicted != 0.0)
+    directed = (actuals != 0.0) & (predictions != 0.0)
     n_effective = int(np.count_nonzero(directed))
     if n_effective < 30:
         raise ValueError(
@@ -4946,8 +4959,8 @@ def pt_test(
             UserWarning,
             stacklevel=find_stack_level(),
         )
-    actual_up = actual[directed] > 0.0
-    predicted_up = predicted[directed] > 0.0
+    actual_up = actuals[directed] > 0.0
+    predicted_up = predictions[directed] > 0.0
     p_hat = float(np.mean(actual_up == predicted_up))
 
     # Marginal probabilities
@@ -5421,10 +5434,11 @@ class MultiModelComparisonResult:
         return None
 
 
+@renamed_keywords(h="horizon")
 @keyword_only_after(1)
 def compare_multiple_models(
     errors_dict: dict[str, np.ndarray],
-    h: int = 1,
+    horizon: int = 1,
     alpha: float = 0.05,
     loss: Literal["squared", "absolute"] = "squared",
     harvey_correction: bool = True,
@@ -5440,7 +5454,7 @@ def compare_multiple_models(
     errors_dict : Dict[str, np.ndarray]
         Mapping from model name to error array.
         All arrays must have the same length.
-    h : int, default=1
+    horizon : int, default=1
         Forecast horizon for DM test HAC bandwidth.
     alpha : float, default=0.05
         Family-wise significance level.
@@ -5493,7 +5507,7 @@ def compare_multiple_models(
     ...     "Lasso": rng.normal(0.0, 1.1, n),
     ...     "Persistence": rng.normal(0.0, 2.0, n),
     ... }
-    >>> result = compare_multiple_models(errors, h=2)
+    >>> result = compare_multiple_models(errors, horizon=2)
     >>> result.best_model
     'Ridge'
     >>> [name for name, _ in result.model_rankings]
@@ -5553,7 +5567,7 @@ def compare_multiple_models(
             pairwise_results[(better, worse)] = dm_test(
                 errors_1=errors_dict[better],
                 errors_2=errors_dict[worse],
-                h=h,
+                horizon=horizon,
                 loss=loss,
                 alternative="two-sided",
                 harvey_correction=harvey_correction,
@@ -6038,7 +6052,8 @@ def compare_horizons(
     The errors of forecasts made ``h`` periods ahead differ from those made one period
     ahead: each horizon has its own errors. ``errors_1[h]`` and ``errors_2[h]`` are those of
     the two models at horizon ``h``, and the result at ``h`` is
-    ``dm_test(errors_1[h], errors_2[h], h=h)``, whose HAC bandwidth ``h - 1`` allows for the
+    ``dm_test(errors_1=errors_1[h], errors_2=errors_2[h], horizon=h)``, whose HAC bandwidth
+    ``h - 1`` allows for the
     overlap of ``h``-step forecasts.
 
     Knowledge Tier: [T1] - Diebold and Mariano (1995) at each horizon.
@@ -6098,7 +6113,7 @@ def compare_horizons(
     >>> result = compare_horizons(errors_1=model, errors_2=baseline, alternative="less")
     >>> result.horizons
     (1, 4, 12)
-    >>> at_4 = dm_test(errors_1=model[4], errors_2=baseline[4], h=4, alternative="less")
+    >>> at_4 = dm_test(errors_1=model[4], errors_2=baseline[4], horizon=4, alternative="less")
     >>> result.dm_results[4].pvalue == at_4.pvalue
     True
 
@@ -6148,7 +6163,7 @@ def compare_horizons(
         result = dm_test(
             errors_1=by_horizon[h]["errors_1"],
             errors_2=by_horizon[h]["errors_2"],
-            h=h,
+            horizon=h,
             loss=loss,
             alternative=alternative,
             harvey_correction=harvey_correction,
@@ -6263,7 +6278,7 @@ def compare_models_horizons(
     for h in horizons_tuple:
         pairwise_by_horizon[h] = compare_multiple_models(
             {name: np.asarray(e, dtype=np.float64) for name, e in by_horizon[h].items()},
-            h=h,
+            horizon=h,
             alpha=alpha,
             loss=loss,
             harvey_correction=harvey_correction,
@@ -6282,6 +6297,7 @@ def compare_models_horizons(
 # =============================================================================
 
 
+@renamed_fields(h="horizon")
 @dataclass(frozen=True, slots=True)
 class EncompassingTestResult:
     """
@@ -6307,7 +6323,7 @@ class EncompassingTestResult:
         "a_encompasses_b" or "b_encompasses_a"
     n : int
         Number of observations
-    h : int
+    horizon : int
         Forecast horizon used for HAC variance
 
     Notes
@@ -6325,7 +6341,7 @@ class EncompassingTestResult:
     optimal_weight_b: float
     direction: str
     n: int
-    h: int
+    horizon: int
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable mapping of this result."""
@@ -6404,12 +6420,13 @@ def _mhln_statistic(error_a: np.ndarray, error_b: np.ndarray, h: int) -> float:
     return float(d.mean() / np.sqrt(variance / n) * correction)
 
 
+@renamed_keywords(actual="actuals", h="horizon")
 @keyword_only_after(0)
 def forecast_encompassing_test(
-    actual: ArrayLike,
+    actuals: ArrayLike,
     forecast_a: ArrayLike,
     forecast_b: ArrayLike,
-    h: int = 1,
+    horizon: int = 1,
     alpha: float = 0.05,
     alternative: Literal["two-sided", "a-encompasses-b"] = "two-sided",
 ) -> EncompassingTestResult:
@@ -6430,14 +6447,14 @@ def forecast_encompassing_test(
 
     Parameters
     ----------
-    actual : np.ndarray
+    actuals : np.ndarray
         Actual values y_t
     forecast_a : np.ndarray
         Forecasts from model A
     forecast_b : np.ndarray
         Forecasts from model B
-    h : int, default=1
-        Forecast horizon. The errors of an optimal h-step forecast are
+    horizon : int, default=1
+        Forecast horizon h. The errors of an optimal h-step forecast are
         autocorrelated to lag ``h - 1``, and the variance in the statistic
         uses the autocovariances to that lag.
     alpha : float, default=0.05
@@ -6492,7 +6509,7 @@ def forecast_encompassing_test(
     >>> y_pred_arima = y_test + rng.normal(0.0, 1.0, n)
     >>> y_pred_rf = y_test + rng.normal(0.0, 1.0, n)
     >>> result = forecast_encompassing_test(
-    ...     actual=y_test, forecast_a=y_pred_arima, forecast_b=y_pred_rf
+    ...     actuals=y_test, forecast_a=y_pred_arima, forecast_b=y_pred_rf
     ... )
     >>> bool(result.encompasses) in (True, False)
     True
@@ -6508,17 +6525,17 @@ def forecast_encompassing_test(
     _check_option("alternative", alternative, ("two-sided", "a-encompasses-b"))
 
     # float64 before any arithmetic: integer inputs overflow in the products below
-    actual = as_vector(actual, "actual", allow_empty=True, allow_nan=True)
+    actuals = as_vector(actuals, "actuals", allow_empty=True, allow_nan=True)
     forecast_a = as_vector(forecast_a, "forecast_a", allow_empty=True, allow_nan=True)
     forecast_b = as_vector(forecast_b, "forecast_b", allow_empty=True, allow_nan=True)
 
-    n = len(actual)
+    n = len(actuals)
     if n < 20:
         raise ValueError(f"Need at least 20 observations, got {n}")
     if len(forecast_a) != n or len(forecast_b) != n:
         raise ValueError("All arrays must have same length")
     for name, values in (
-        ("actual", actual),
+        ("actuals", actuals),
         ("forecast_a", forecast_a),
         ("forecast_b", forecast_b),
     ):
@@ -6526,13 +6543,16 @@ def forecast_encompassing_test(
             raise ValueError(
                 f"{name} contains NaN or infinite values. Clean data before processing."
             )
-    if h < 1:
-        raise ValueError(f"h must be >= 1, got {h}")
-    if h >= n:
-        raise ValueError(f"h must be less than the number of observations ({n}), got {h}")
+    horizon = _whole_number(horizon, "horizon")
+    if horizon < 1:
+        raise ValueError(f"horizon must be >= 1, got {horizon}")
+    if horizon >= n:
+        raise ValueError(
+            f"horizon must be less than the number of observations ({n}), got {horizon}"
+        )
 
     # Compute errors and forecast differential
-    error_a = actual - forecast_a
+    error_a = actuals - forecast_a
     diff = forecast_b - forecast_a  # ŷ_B - ŷ_A
 
     # λ of e_A = λ (ŷ_B - ŷ_A) + ε, the regression without a constant. It is the
@@ -6542,7 +6562,7 @@ def forecast_encompassing_test(
 
     # MHLN (Harvey, Leybourne and Newbold 1998): a DM-type statistic on
     # d_t = e_A,t (e_A,t - e_B,t), with t(n-1). It has no units.
-    t_stat = _mhln_statistic(error_a, actual - forecast_b, h)
+    t_stat = _mhln_statistic(error_a, actuals - forecast_b, horizon)
     df = n - 1
     if np.isinf(t_stat):
         warnings.warn(
@@ -6568,7 +6588,7 @@ def forecast_encompassing_test(
             optimal_weight_b=lambda_coef,
             direction="a_encompasses_b",
             n=n,
-            h=h,
+            horizon=horizon,
         )
 
     # P-value
@@ -6587,16 +6607,17 @@ def forecast_encompassing_test(
         optimal_weight_b=float(lambda_coef),
         direction="a_encompasses_b",
         n=n,
-        h=h,
+        horizon=horizon,
     )
 
 
+@renamed_keywords(actual="actuals", h="horizon")
 @keyword_only_after(0)
 def forecast_encompassing_bidirectional(
-    actual: ArrayLike,
+    actuals: ArrayLike,
     forecast_a: ArrayLike,
     forecast_b: ArrayLike,
-    h: int = 1,
+    horizon: int = 1,
     alpha: float = 0.05,
 ) -> BidirectionalEncompassingResult:
     """
@@ -6608,13 +6629,13 @@ def forecast_encompassing_bidirectional(
 
     Parameters
     ----------
-    actual : np.ndarray
+    actuals : np.ndarray
         Actual values y_t
     forecast_a : np.ndarray
         Forecasts from model A
     forecast_b : np.ndarray
         Forecasts from model B
-    h : int, default=1
+    horizon : int, default=1
         Forecast horizon
     alpha : float, default=0.05
         Significance level
@@ -6640,7 +6661,7 @@ def forecast_encompassing_bidirectional(
     >>> y = rng.normal(0.0, 1.0, n)
     >>> y_arima = y + rng.normal(0.0, 1.0, n)
     >>> y_rf = y + rng.normal(0.0, 1.0, n)
-    >>> result = forecast_encompassing_bidirectional(actual=y, forecast_a=y_arima, forecast_b=y_rf)
+    >>> result = forecast_encompassing_bidirectional(actuals=y, forecast_a=y_arima, forecast_b=y_rf)
     >>> result.recommendation in {"use_a", "use_b", "combine", "equivalent"}
     True
     >>> result.combined_weight_b is None or isinstance(result.combined_weight_b, float)
@@ -6648,12 +6669,12 @@ def forecast_encompassing_bidirectional(
     """
     # Test A encompasses B
     a_enc_b = forecast_encompassing_test(
-        actual=actual, forecast_a=forecast_a, forecast_b=forecast_b, h=h, alpha=alpha
+        actuals=actuals, forecast_a=forecast_a, forecast_b=forecast_b, horizon=horizon, alpha=alpha
     )
 
     # Test B encompasses A (swap forecasts)
     b_enc_a_raw = forecast_encompassing_test(
-        actual=actual, forecast_a=forecast_b, forecast_b=forecast_a, h=h, alpha=alpha
+        actuals=actuals, forecast_a=forecast_b, forecast_b=forecast_a, horizon=horizon, alpha=alpha
     )
     # Adjust direction label
     b_enc_a = EncompassingTestResult(
@@ -6664,7 +6685,7 @@ def forecast_encompassing_bidirectional(
         optimal_weight_b=b_enc_a_raw.optimal_weight_b,
         direction="b_encompasses_a",
         n=b_enc_a_raw.n,
-        h=b_enc_a_raw.h,
+        horizon=b_enc_a_raw.horizon,
     )
 
     # Determine recommendation
@@ -6695,6 +6716,7 @@ def forecast_encompassing_bidirectional(
 # =============================================================================
 
 
+@renamed_fields(block_size="block_length")
 @dataclass(frozen=True, slots=True, eq=False)
 class RealityCheckResult:
     """
@@ -6719,7 +6741,7 @@ class RealityCheckResult:
         Mean loss for each model, and for the benchmark under the key "benchmark"
     n_bootstrap : int
         Number of bootstrap replications
-    block_size : int
+    block_length : int
         Mean block length used for the stationary bootstrap
     n : int
         Number of observations
@@ -6738,7 +6760,7 @@ class RealityCheckResult:
     individual_statistics: dict[str, float]
     mean_losses: dict[str, float]
     n_bootstrap: int
-    block_size: int
+    block_length: int
     n: int
 
     def to_dict(self) -> dict[str, Any]:
@@ -6757,6 +6779,7 @@ class RealityCheckResult:
         return [model for model, stat in self.individual_statistics.items() if stat > 0]
 
 
+@renamed_fields(block_size="block_length")
 @dataclass(frozen=True, slots=True, eq=False)
 class SPATestResult:
     """
@@ -6791,7 +6814,7 @@ class SPATestResult:
         Mean loss for each model, and for the benchmark under the key "benchmark"
     n_bootstrap : int
         Number of bootstrap replications
-    block_size : int
+    block_length : int
         Mean block length used for the stationary bootstrap
     n : int
         Number of observations
@@ -6818,7 +6841,7 @@ class SPATestResult:
     individual_statistics: dict[str, float]
     mean_losses: dict[str, float]
     n_bootstrap: int
-    block_size: int
+    block_length: int
     n: int
     pvalue_upper: float
 
@@ -6854,7 +6877,7 @@ class _SnoopingInputs:
     loss_differentials: np.ndarray
     loss: str
     loss_unit: float
-    block_size: int
+    block_length: int
     n_bootstrap: int
     mean_losses: dict[str, float]  # in the units of the errors; the benchmark under "benchmark"
     best_model: str
@@ -6868,7 +6891,7 @@ class _SnoopingInputs:
         *,
         loss: str = "squared",
         loss_unit: float = 1.0,
-        block_size: int = 1,
+        block_length: int = 1,
         n_bootstrap: int = 1,
         mean_losses: dict[str, float] | None = None,
         best_model: str | None = None,
@@ -6890,7 +6913,7 @@ class _SnoopingInputs:
             loss_differentials=benchmark_loss[:, None] - model_losses,
             loss=loss,
             loss_unit=loss_unit,
-            block_size=block_size,
+            block_length=block_length,
             n_bootstrap=n_bootstrap,
             mean_losses=mean_losses,
             best_model=_best_model(names, model_losses) if best_model is None else best_model,
@@ -6951,36 +6974,38 @@ def _is_integer(value: object) -> bool:
     return isinstance(value, (int, np.integer)) and not isinstance(value, bool)
 
 
-def _snooping_block_size(block_size: int | None, h: int, n: int) -> int:
+def _snooping_block_length(block_length: int | None, horizon: int, n: int) -> int:
     """
     Return the mean block length of the stationary bootstrap, after checking it.
 
-    The default is ``max(floor(sqrt(n)), h)``. The loss differential of an
-    ``h``-step forecast is autocorrelated up to lag ``h - 1`` even when the
-    forecasts are optimal, so a mean block shorter than ``h`` is refused.
+    The default is ``max(floor(sqrt(n)), horizon)``. The loss differential of a
+    forecast ``horizon`` steps ahead is autocorrelated up to lag ``horizon - 1`` even
+    when the forecasts are optimal, so a mean block shorter than ``horizon`` is refused.
     """
-    if not _is_integer(h) or not 1 <= h <= n:
+    if not _is_integer(horizon) or not 1 <= horizon <= n:
         raise ValueError(
-            f"h must be an integer from 1 to the number of observations ({n}), got {h!r}"
+            f"horizon must be an integer from 1 to the number of observations ({n}), "
+            f"got {horizon!r}"
         )
-    if block_size is None:
-        return max(math.isqrt(n), int(h))
-    if not _is_integer(block_size) or not h <= block_size <= n:
+    if block_length is None:
+        return max(math.isqrt(n), int(horizon))
+    if not _is_integer(block_length) or not horizon <= block_length <= n:
         raise ValueError(
-            f"block_size must be an integer from h = {h} to the number of observations "
-            f"({n}), got {block_size!r}. The loss differential of an h-step forecast is "
-            "autocorrelated up to lag h - 1, and the mean block has to cover it."
+            f"block_length must be an integer from horizon = {horizon} to the number of "
+            f"observations ({n}), got {block_length!r}. The loss differential of a forecast "
+            f"{horizon} steps ahead is autocorrelated up to lag {horizon - 1}, and the mean "
+            "block has to cover it."
         )
-    return int(block_size)
+    return int(block_length)
 
 
 def _snooping_inputs(
     benchmark_errors: ArrayLike,
     model_errors_dict: dict[str, np.ndarray],
-    h: int,
+    horizon: int,
     loss: str,
     n_bootstrap: int,
-    block_size: int | None,
+    block_length: int | None,
     test: str,
 ) -> _SnoopingInputs:
     """
@@ -6989,7 +7014,7 @@ def _snooping_inputs(
     Raises ``ValueError`` for fewer than 30 observations, no model, a model named
     "benchmark", errors that are not finite, differ in length or are too large or small
     to report, a model whose loss differential is constant or is dwarfed by the largest
-    loss, or a ``block_size``, ``h`` or ``n_bootstrap`` out of range; ``TypeError`` if
+    loss, or a ``block_length``, ``horizon`` or ``n_bootstrap`` out of range; ``TypeError`` if
     ``model_errors_dict`` is not a mapping. Warns when bootstrap draws can tie with the
     statistic.
     """
@@ -7044,7 +7069,7 @@ def _snooping_inputs(
         transform(model_errors / unit),
         loss=loss,
         loss_unit=unit * unit if loss == "squared" else unit,
-        block_size=_snooping_block_size(block_size, h, n),
+        block_length=_snooping_block_length(block_length, horizon, n),
         n_bootstrap=int(n_bootstrap),
         mean_losses=mean_losses,
         best_model=best_model,
@@ -7279,7 +7304,7 @@ def _arch_spa_pvalues(
     inputs: _SnoopingInputs,
     *,
     studentize: bool,
-    random_state: int | None,
+    rng: np.random.Generator | int | None,
     needed_by: str,
 ) -> dict[str, float]:
     """
@@ -7291,28 +7316,32 @@ def _arch_spa_pvalues(
     period has then cancelled before the division, which could overflow on it.
     """
     bootstrap = import_arch("bootstrap", needed_by=needed_by)
+    # arch seeds an int with numpy.random.default_rng and draws from a RandomState itself, so
+    # the seed is handed on as it is, once checked
+    check_seed(rng)
     test = bootstrap.SPA(
         np.zeros(inputs.n),
         -(inputs.loss_differentials / inputs.scale),
-        block_size=inputs.block_size,
+        block_size=inputs.block_length,
         reps=inputs.n_bootstrap,
         bootstrap="stationary",
         studentize=studentize,
-        seed=random_state,
+        seed=rng,
     )
     test.compute()
     return {kind: float(value) for kind, value in test.pvalues.items()}
 
 
+@renamed_keywords(h="horizon", block_size="block_length", random_state="rng")
 @keyword_only_after(0)
 def reality_check_test(
     benchmark_errors: ArrayLike,
     model_errors_dict: dict[str, np.ndarray],
-    h: int = 1,
+    horizon: int = 1,
     loss: Literal["squared", "absolute"] = "squared",
     n_bootstrap: int = 1000,
-    block_size: int | None = None,
-    random_state: int | None = None,
+    block_length: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> RealityCheckResult:
     """
     White's Reality Check for data snooping.
@@ -7335,18 +7364,19 @@ def reality_check_test(
     model_errors_dict : dict
         Dictionary mapping model names to error arrays. No model may be named
         "benchmark".
-    h : int, default=1
-        Forecast horizon. It sets the smallest block length: the loss differential
+    horizon : int, default=1
+        Forecast horizon h. It sets the smallest block length: the loss differential
         of an h-step forecast is autocorrelated up to lag h - 1.
     loss : str, default="squared"
         Loss function: "squared" or "absolute"
     n_bootstrap : int, default=1000
         Number of bootstrap replications
-    block_size : int, optional
-        Mean block length of the stationary bootstrap, from ``h`` to the number
-        of observations. Default: ``max(floor(sqrt(n)), h)``.
-    random_state : int, optional
-        Random seed for reproducibility
+    block_length : int, optional
+        Mean block length of the stationary bootstrap, from ``horizon`` to the number
+        of observations. Default: ``max(floor(sqrt(n)), horizon)``.
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the bootstrap: an int gives the same p-values at every call, a Generator is
+        drawn from and advances, and None draws new ones.
 
     Returns
     -------
@@ -7412,7 +7442,7 @@ def reality_check_test(
     ...     benchmark_errors=persistence_errors,
     ...     model_errors_dict=models,
     ...     n_bootstrap=200,
-    ...     random_state=0,
+    ...     rng=0,
     ... )
     >>> 0.0 <= result.pvalue <= 1.0
     True
@@ -7427,11 +7457,9 @@ def reality_check_test(
          JASA, 89(428), 1303-1313.
     """
     inputs = _snooping_inputs(
-        benchmark_errors, model_errors_dict, h, loss, n_bootstrap, block_size, "RC"
+        benchmark_errors, model_errors_dict, horizon, loss, n_bootstrap, block_length, "RC"
     )
-    pvalues = _arch_spa_pvalues(
-        inputs, studentize=False, random_state=random_state, needed_by="reality_check_test"
-    )
+    pvalues = _arch_spa_pvalues(inputs, studentize=False, rng=rng, needed_by="reality_check_test")
     # In the units of the loss: the differentials were computed on rescaled errors. The
     # unit is restored last, so that a statistic at the edge of the range does not
     # underflow on the way.
@@ -7445,20 +7473,21 @@ def reality_check_test(
         individual_statistics=individual_stats,
         mean_losses=inputs.mean_losses,
         n_bootstrap=inputs.n_bootstrap,
-        block_size=inputs.block_size,
+        block_length=inputs.block_length,
         n=inputs.n,
     )
 
 
+@renamed_keywords(h="horizon", block_size="block_length", random_state="rng")
 @keyword_only_after(0)
 def spa_test(
     benchmark_errors: ArrayLike,
     model_errors_dict: dict[str, np.ndarray],
-    h: int = 1,
+    horizon: int = 1,
     loss: Literal["squared", "absolute"] = "squared",
     n_bootstrap: int = 1000,
-    block_size: int | None = None,
-    random_state: int | None = None,
+    block_length: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> SPATestResult:
     """
     Hansen's Superior Predictive Ability (SPA) test.
@@ -7477,19 +7506,20 @@ def spa_test(
     model_errors_dict : dict
         Dictionary mapping model names to error arrays. No model may be named
         "benchmark".
-    h : int, default=1
-        Forecast horizon. It sets the smallest block length: the loss differential
+    horizon : int, default=1
+        Forecast horizon h. It sets the smallest block length: the loss differential
         of an h-step forecast is autocorrelated up to lag h - 1.
     loss : str, default="squared"
         Loss function: "squared" or "absolute"
     n_bootstrap : int, default=1000
         Number of bootstrap replications
-    block_size : int, optional
-        Mean block length of the stationary bootstrap, from ``h`` to the number
-        of observations. Default: ``max(floor(sqrt(n)), h)``. The same length sets
+    block_length : int, optional
+        Mean block length of the stationary bootstrap, from ``horizon`` to the number
+        of observations. Default: ``max(floor(sqrt(n)), horizon)``. The same length sets
         the kernel of the variance that studentizes the statistic.
-    random_state : int, optional
-        Random seed
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the bootstrap: an int gives the same p-values at every call, a Generator is
+        drawn from and advances, and None draws new ones.
 
     Returns
     -------
@@ -7574,7 +7604,7 @@ def spa_test(
     ...     benchmark_errors=persistence_errors,
     ...     model_errors_dict=models,
     ...     n_bootstrap=200,
-    ...     random_state=0,
+    ...     rng=0,
     ... )
     >>> result.pvalue_lower <= result.pvalue <= result.pvalue_upper
     True
@@ -7589,20 +7619,19 @@ def spa_test(
          JASA, 89(428), 1303-1313.
     """
     inputs = _snooping_inputs(
-        benchmark_errors, model_errors_dict, h, loss, n_bootstrap, block_size, "SPA"
+        benchmark_errors, model_errors_dict, horizon, loss, n_bootstrap, block_length, "SPA"
     )
-    pvalues = _arch_spa_pvalues(
-        inputs, studentize=True, random_state=random_state, needed_by="spa_test"
-    )
-    # On the scale that arch computes with: the statistic does not depend on it.
+    # On the scale that arch computes with: the statistic does not depend on it. Checked
+    # before the bootstrap, which would draw from a Generator that is passed as rng.
     d = inputs.loss_differentials / inputs.scale
-    std_err = np.sqrt(_stationary_bootstrap_variance(d, inputs.block_size) / inputs.n)
+    std_err = np.sqrt(_stationary_bootstrap_variance(d, inputs.block_length) / inputs.n)
     if not (std_err > 0.0).all():
         names = [name for name, se in zip(inputs.names, std_err) if not se > 0.0]
         raise ValueError(
             f"The long-run variance of the loss differential of {names} is 0 at block length "
-            f"{inputs.block_size}, so its studentized statistic does not exist."
+            f"{inputs.block_length}, so its studentized statistic does not exist."
         )
+    pvalues = _arch_spa_pvalues(inputs, studentize=True, rng=rng, needed_by="spa_test")
     studentized = d.mean(axis=0) / std_err
     individual_stats = {name: float(v) for name, v in zip(inputs.names, studentized)}
 
@@ -7616,7 +7645,7 @@ def spa_test(
         individual_statistics=individual_stats,
         mean_losses=inputs.mean_losses,
         n_bootstrap=inputs.n_bootstrap,
-        block_size=inputs.block_size,
+        block_length=inputs.block_length,
         n=inputs.n,
     )
 

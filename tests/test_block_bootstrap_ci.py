@@ -57,7 +57,7 @@ class TestMovingBlockBootstrapBasic:
     def test_basic_bootstrap_runs(self) -> None:
         """Basic bootstrap should run without errors."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         assert isinstance(result, BlockBootstrapResult)
         assert result.n_bootstrap == 50
@@ -66,7 +66,7 @@ class TestMovingBlockBootstrapBasic:
     def test_estimate_matches_statistic(self) -> None:
         """Original estimate should match statistic_fn(data)."""
         data = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         expected_mean = np.mean(data)
         assert abs(result.estimate - expected_mean) < 1e-10
@@ -74,18 +74,14 @@ class TestMovingBlockBootstrapBasic:
     def test_standard_error_positive(self) -> None:
         """Standard error should be positive."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(
-            data, statistic_fn=np.mean, n_bootstrap=100, random_state=42
-        )
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=100, rng=42)
 
         assert result.std_error > 0
 
     def test_confidence_interval_contains_estimate(self) -> None:
         """Confidence interval should contain point estimate for most data."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(
-            data, statistic_fn=np.mean, n_bootstrap=200, random_state=42
-        )
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=200, rng=42)
 
         # CI should bracket or nearly bracket the estimate
         assert result.ci_lower <= result.estimate <= result.ci_upper
@@ -93,16 +89,14 @@ class TestMovingBlockBootstrapBasic:
     def test_ci_width_positive(self) -> None:
         """CI width should be positive."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(
-            data, statistic_fn=np.mean, n_bootstrap=100, random_state=42
-        )
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=100, rng=42)
 
         assert result.ci_upper > result.ci_lower
 
     def test_block_length_recorded(self) -> None:
         """Block length should be recorded in result."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         # n=100 -> block_length = 4 (100^(1/3) ≈ 4.64)
         assert result.block_length == 4
@@ -111,7 +105,7 @@ class TestMovingBlockBootstrapBasic:
         """Alpha should be recorded in result."""
         data = np.random.default_rng(42).standard_normal(100)
         result = moving_block_bootstrap(
-            data, statistic_fn=np.mean, alpha=0.10, n_bootstrap=50, random_state=42
+            data, statistic_fn=np.mean, alpha=0.10, n_bootstrap=50, rng=42
         )
 
         assert result.alpha == 0.10
@@ -195,12 +189,8 @@ class TestReproducibility:
         """Same random_state should produce identical results."""
         data = np.random.default_rng(42).standard_normal(100)
 
-        result1 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, n_bootstrap=50, random_state=42
-        )
-        result2 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, n_bootstrap=50, random_state=42
-        )
+        result1 = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
+        result2 = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         assert result1.std_error == result2.std_error
         assert result1.ci_lower == result2.ci_lower
@@ -213,12 +203,8 @@ class TestReproducibility:
         """Different random_state should produce different results."""
         data = np.random.default_rng(42).standard_normal(100)
 
-        result1 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, n_bootstrap=50, random_state=42
-        )
-        result2 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, n_bootstrap=50, random_state=123
-        )
+        result1 = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
+        result2 = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=123)
 
         assert not np.allclose(result1.bootstrap_distribution, result2.bootstrap_distribution)
 
@@ -229,7 +215,7 @@ class TestEdgeCases:
     def test_minimum_data_length(self) -> None:
         """Should work with minimum 2 data points."""
         data = np.array([1.0, 2.0])
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         assert isinstance(result, BlockBootstrapResult)
 
@@ -250,7 +236,7 @@ class TestEdgeCases:
     def test_constant_data(self) -> None:
         """Should handle constant data (zero variance)."""
         data = np.ones(50)
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         # All bootstrap samples should give same mean
         assert result.estimate == 1.0
@@ -266,7 +252,7 @@ class TestEdgeCases:
             return float(np.mean(x[:, 0]))
 
         result = moving_block_bootstrap(
-            data, statistic_fn=mean_of_first_col, n_bootstrap=50, random_state=42
+            data, statistic_fn=mean_of_first_col, n_bootstrap=50, rng=42
         )
 
         assert isinstance(result, BlockBootstrapResult)
@@ -313,23 +299,21 @@ class TestStatisticFunctions:
     def test_mean_statistic(self) -> None:
         """Should work with mean statistic."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         assert abs(result.estimate - np.mean(data)) < 1e-10
 
     def test_std_statistic(self) -> None:
         """Should work with std statistic."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(data, statistic_fn=np.std, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.std, n_bootstrap=50, rng=42)
 
         assert abs(result.estimate - np.std(data)) < 1e-10
 
     def test_median_statistic(self) -> None:
         """Should work with median statistic."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(
-            data, statistic_fn=np.median, n_bootstrap=50, random_state=42
-        )
+        result = moving_block_bootstrap(data, statistic_fn=np.median, n_bootstrap=50, rng=42)
 
         assert abs(result.estimate - np.median(data)) < 1e-10
 
@@ -340,7 +324,7 @@ class TestStatisticFunctions:
         def mae(x: np.ndarray) -> float:
             return float(np.mean(np.abs(x)))
 
-        result = moving_block_bootstrap(errors, statistic_fn=mae, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(errors, statistic_fn=mae, n_bootstrap=50, rng=42)
 
         assert result.estimate > 0
 
@@ -351,7 +335,7 @@ class TestConvenienceFunctions:
     def test_bootstrap_ci_mean(self) -> None:
         """bootstrap_ci_mean should work correctly."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = bootstrap_ci_mean(data, n_bootstrap=50, random_state=42)
+        result = bootstrap_ci_mean(data, n_bootstrap=50, rng=42)
 
         assert abs(result.estimate - np.mean(data)) < 1e-10
         assert isinstance(result, BlockBootstrapResult)
@@ -359,7 +343,7 @@ class TestConvenienceFunctions:
     def test_bootstrap_ci_mae(self) -> None:
         """bootstrap_ci_mae should work correctly."""
         errors = np.random.default_rng(42).standard_normal(100)
-        result = bootstrap_ci_mae(errors, n_bootstrap=50, random_state=42)
+        result = bootstrap_ci_mae(errors, n_bootstrap=50, rng=42)
 
         expected_mae = float(np.mean(np.abs(errors)))
         assert abs(result.estimate - expected_mae) < 1e-10
@@ -371,7 +355,7 @@ class TestDataclassProperties:
     def test_frozen_dataclass(self) -> None:
         """BlockBootstrapResult should be frozen."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         from dataclasses import FrozenInstanceError
 
@@ -381,7 +365,7 @@ class TestDataclassProperties:
     def test_all_fields_present(self) -> None:
         """Result should have all expected fields."""
         data = np.random.default_rng(42).standard_normal(100)
-        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, random_state=42)
+        result = moving_block_bootstrap(data, statistic_fn=np.mean, n_bootstrap=50, rng=42)
 
         assert hasattr(result, "estimate")
         assert hasattr(result, "ci_lower")
@@ -401,10 +385,10 @@ class TestCIAlphaLevels:
         data = np.random.default_rng(42).standard_normal(200)
 
         result_90 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, alpha=0.10, n_bootstrap=200, random_state=42
+            data, statistic_fn=np.mean, alpha=0.10, n_bootstrap=200, rng=42
         )
         result_95 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, alpha=0.05, n_bootstrap=200, random_state=42
+            data, statistic_fn=np.mean, alpha=0.05, n_bootstrap=200, rng=42
         )
 
         width_90 = result_90.ci_upper - result_90.ci_lower
@@ -417,10 +401,10 @@ class TestCIAlphaLevels:
         data = np.random.default_rng(42).standard_normal(200)
 
         result_95 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, alpha=0.05, n_bootstrap=200, random_state=42
+            data, statistic_fn=np.mean, alpha=0.05, n_bootstrap=200, rng=42
         )
         result_99 = moving_block_bootstrap(
-            data, statistic_fn=np.mean, alpha=0.01, n_bootstrap=200, random_state=42
+            data, statistic_fn=np.mean, alpha=0.01, n_bootstrap=200, rng=42
         )
 
         width_95 = result_95.ci_upper - result_95.ci_lower
@@ -454,9 +438,7 @@ class TestAR1Coverage:
             for t in range(1, n):
                 data[t] = phi * data[t - 1] + rng.standard_normal()
 
-            result = bootstrap_ci_mean(
-                data, n_bootstrap=n_bootstrap, random_state=rng.integers(1_000_000)
-            )
+            result = bootstrap_ci_mean(data, n_bootstrap=n_bootstrap, rng=rng.integers(1_000_000))
 
             if result.ci_lower <= true_mean <= result.ci_upper:
                 covered += 1
@@ -597,9 +579,9 @@ class TestPolitisWhiteBlockLength:
         x = _ar1(7, 0.9, 200)
 
         chosen = moving_block_bootstrap(
-            x, np.mean, n_bootstrap=20, block_length="politis_white", random_state=0
+            x, np.mean, n_bootstrap=20, block_length="politis_white", rng=0
         )
-        fixed = moving_block_bootstrap(x, np.mean, n_bootstrap=20, block_length=20, random_state=0)
+        fixed = moving_block_bootstrap(x, np.mean, n_bootstrap=20, block_length=20, rng=0)
 
         assert chosen.block_length == 20
         np.testing.assert_array_equal(chosen.bootstrap_distribution, fixed.bootstrap_distribution)
@@ -616,11 +598,9 @@ class TestPolitisWhiteBlockLength:
         size = np.exp(_ar1(14, 0.95, 400) / 4)
         errors = rng.choice([-1.0, 1.0], size=400) * size
 
-        result = bootstrap_ci_mae(
-            errors, n_bootstrap=20, block_length="politis_white", random_state=1
-        )
+        result = bootstrap_ci_mae(errors, n_bootstrap=20, block_length="politis_white", rng=1)
         length = bbci._politis_white_block_length(np.abs(errors))
-        fixed = bootstrap_ci_mae(errors, n_bootstrap=20, block_length=length, random_state=1)
+        fixed = bootstrap_ci_mae(errors, n_bootstrap=20, block_length=length, rng=1)
 
         assert result.block_length == length > 3 * bbci._politis_white_block_length(errors)
         np.testing.assert_array_equal(result.bootstrap_distribution, fixed.bootstrap_distribution)
@@ -632,7 +612,7 @@ class TestPolitisWhiteBlockLength:
             lambda x: float(np.mean(np.abs(x))),
             n_bootstrap=20,
             block_length=length,
-            random_state=1,
+            rng=1,
         )
         np.testing.assert_array_equal(signed.bootstrap_distribution, fixed.bootstrap_distribution)
         assert (signed.estimate, signed.ci_lower, signed.ci_upper) == (

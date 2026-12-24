@@ -375,7 +375,7 @@ predictor = AdaptiveConformalPredictor(
 )
 
 # Initialize with calibration set
-predictor.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
+predictor.initialize(predictions=cal_preds, actuals=cal_actuals)
 ```
 
 ---

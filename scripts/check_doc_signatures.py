@@ -18,14 +18,19 @@ pages Sphinx builds, every code cell of the notebooks (a line of IPython, such a
   positional arguments than the prefix ``keyword_only_after`` records (ADR 0003,
   decision 2), counting those before an unpacked ``*args`` or ``**options``;
 - an attribute that a ``temporalcv`` module, class or result dataclass does not have;
+- a keyword, result field or attribute that ADR 0003 renamed (decision 4), such as
+  ``dm_test(..., h=2)`` or ``result.h``: it works with a warning until 3.0.0, and the
+  pages show the canon's name. The package records the old names (``renamed_keywords``,
+  ``RenamedField``, ``RenamedAttribute``), and the scan reads them there;
 - a signature stub (``def name(...)`` shown without a body) whose parameters or
   defaults differ from the real signature;
 - a dataclass shown with its fields, where the fields are not those of the class;
 - a call quoted inline in a sentence or a table (```f(x, key=1)```) with a keyword the
   callable does not take, or more positional arguments than it takes, or than it keeps by
-  position from 3.0.0. Such a mention is often abbreviated, so a missing argument is not
-  reported there, and ``...`` ends the arguments that are counted. A decision record quotes
-  the calls it changes as well as those it makes, so only its keywords are checked.
+  position from 3.0.0, or with a keyword that ADR 0003 renamed. Such a mention is often
+  abbreviated, so a missing argument is not reported there, and ``...`` ends the arguments
+  that are counted. A decision record quotes the calls it changes as well as those it
+  makes, so only its keywords are checked, and an old keyword it quotes is not reported.
 
 A name is only checked where the code says what it is: a name imported from
 ``temporalcv``, a variable assigned from a call to a ``temporalcv`` class, or one
@@ -111,7 +116,7 @@ class Block:
 class Finding:
     file: str
     line: int
-    kind: str  # "import", "call", "keyword", "attribute" or "stub"
+    kind: str  # "import", "call", "keyword", "renamed", "attribute" or "stub"
     message: str
 
     def __str__(self) -> str:
@@ -492,10 +497,54 @@ def positional_prefix(obj: object) -> int | None:
     return prefix if isinstance(prefix, int) and not isinstance(prefix, bool) else None
 
 
+def renamed_keywords_of(target: object) -> dict[str, str]:
+    """
+    The old keywords a callable takes until 3.0.0, each with its new name (ADR 0003, decision
+    4). For a class, those of its ``__init__``.
+    """
+    renamed = importlib.import_module(f"{PACKAGE}._renamed")
+    if inspect.isclass(target):
+        target = getattr(target, "__init__", None)
+    found = getattr(target, renamed.RENAMED_ATTRIBUTE, None)
+    return dict(found) if isinstance(found, dict) else {}
+
+
+def renamed_attribute(cls: type, name: str) -> str | None:
+    """The new name of a result field or an attribute that ADR 0003 renamed, if ``name`` is one."""
+    renamed = importlib.import_module(f"{PACKAGE}._renamed")
+    attribute = inspect.getattr_static(cls, name, None)
+    if isinstance(attribute, (renamed.RenamedField, renamed.RenamedAttribute)):
+        return str(attribute.new)
+    return None
+
+
 def positional_names(signature: inspect.Signature) -> list[str]:
     """The parameters a call can fill by position, in order."""
     kinds = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     return [name for name, p in signature.parameters.items() if p.kind in kinds]
+
+
+def repeated_parameters(keywords: list[ast.keyword], renamed: dict[str, str]) -> list[str]:
+    """
+    The keywords of a call that name one parameter twice: an old name beside its new one.
+
+    The call raises ``TypeError``. Mapping the old names onto the new would merge the two, so
+    this is checked first.
+    """
+    seen: dict[str, str] = {}
+    repeated: list[str] = []
+    for keyword in keywords:
+        if keyword.arg is None:
+            continue
+        parameter = renamed.get(keyword.arg, keyword.arg)
+        if parameter in seen:
+            repeated.append(
+                f"{seen[parameter]} and {keyword.arg} are two names of {parameter}: pass "
+                f"{parameter} only"
+            )
+        else:
+            seen[parameter] = keyword.arg
+    return repeated
 
 
 def leading_positional(args: list[ast.expr], *, until_ellipsis: bool = False) -> int:
@@ -769,12 +818,32 @@ class BlockChecker:
     # -- checks --------------------------------------------------------------------------
 
     def bind(
-        self, node: ast.Call, signature: inspect.Signature, shown: str, prefix: int | None
+        self,
+        node: ast.Call,
+        signature: inspect.Signature,
+        shown: str,
+        prefix: int | None,
+        renamed: dict[str, str],
     ) -> None:
+        for keyword in node.keywords:
+            if keyword.arg in renamed:
+                new = renamed[keyword.arg]
+                self.flag(
+                    keyword,
+                    "renamed",
+                    f"{shown}({keyword.arg}=...) is deprecated: pass {new}=... "
+                    "(ADR 0003, decision 4)",
+                )
+        repeated = repeated_parameters(node.keywords, renamed)
+        if repeated:
+            self.report.calls += 1
+            for message in repeated:
+                self.flag(node, "call", f"{shown}: {message}")
+            return
         explicit = leading_positional(node.args)
         if explicit == len(node.args) and all(k.arg is not None for k in node.keywords):
             self.report.calls += 1
-            keywords = {k.arg: None for k in node.keywords if k.arg is not None}
+            keywords = {renamed.get(k.arg, k.arg): None for k in node.keywords if k.arg is not None}
             try:
                 signature.bind(*[None] * len(node.args), **keywords)
             except TypeError as exc:
@@ -805,7 +874,7 @@ class BlockChecker:
                 prefix = positional_prefix(target)
                 if prefix is not None and receives_instance(target, signature):
                     prefix += 1  # ``Class.method(instance, ...)`` passes the receiver itself
-                self.bind(node, signature, shown, prefix)
+                self.bind(node, signature, shown, prefix, renamed_keywords_of(target))
             return
         if isinstance(func, ast.Attribute):
             owner = self.expression_class(func.value)
@@ -829,16 +898,35 @@ class BlockChecker:
                 return
             signature = method_signature(owner, func.attr)
             if signature is not None:
-                prefix = positional_prefix(getattr(owner, func.attr, None))
-                self.bind(node, signature, f"{owner.__name__}.{func.attr}", prefix)
+                method = getattr(owner, func.attr, None)
+                prefix = positional_prefix(method)
+                shown = f"{owner.__name__}.{func.attr}"
+                self.bind(node, signature, shown, prefix, renamed_keywords_of(method))
 
     @staticmethod
     def sets_attributes_dynamically(cls: type) -> bool:
         return hasattr(cls, "__getattr__")
 
-    def check_attribute(self, node: ast.Attribute) -> None:
+    def check_attribute(self, node: ast.Attribute, *, written: bool = False) -> None:
+        """
+        Check an attribute that is read, or with ``written``, set or deleted.
+
+        An old name is reported either way. Only a read is checked against the class: code may
+        set an attribute that the class does not define.
+        """
         owner = self.expression_class(node.value)
         if owner is None:
+            return
+        new = renamed_attribute(owner, node.attr)
+        if new is not None:
+            self.report.attributes += 1
+            self.flag(
+                node,
+                "renamed",
+                f"{owner.__name__}.{node.attr} is deprecated: use {new} (ADR 0003, decision 4)",
+            )
+            return
+        if written:
             return
         known = has_attribute(owner, node.attr)
         if known is None:
@@ -886,8 +974,7 @@ class BlockChecker:
                 called.add(id(node.func))
         for node in nodes:
             if isinstance(node, ast.Attribute) and id(node) not in called:
-                if isinstance(node.ctx, ast.Load):
-                    self.check_attribute(node)
+                self.check_attribute(node, written=not isinstance(node.ctx, ast.Load))
         self.record_assignments(statement, nodes)
 
         if not bodies:
@@ -1202,21 +1289,42 @@ def check_inline_calls(
     for number, span, call in inline_calls(path):
         if not isinstance(call.func, ast.Name) or len(api.get(call.func.id, [])) != 1:
             continue
-        if any(isinstance(a, ast.Starred) for a in call.args) or any(
-            k.arg is None for k in call.keywords
-        ):
-            continue
         if not call.args and not call.keywords:
             continue  # ``name()`` only names the function
         signature = signature_of(api[call.func.id][0])
         if signature is None:
             continue
-        report.inline += 1
-        keywords = {k.arg: None for k in call.keywords if k.arg is not None}
         # ``...`` abbreviates what follows it. A decision record quotes calls of either API, so
-        # only its keywords are checked.
-        concrete = leading_positional(call.args, until_ellipsis=True)
+        # only its keywords are checked, and the old names it quotes are taken for the new.
         record = rel.startswith(RECORDS)
+        renamed = renamed_keywords_of(api[call.func.id][0])
+        # The keywords that are written out are checked even beside an unpacked argument
+        for message in repeated_parameters(call.keywords, renamed):
+            report.add(
+                Finding(rel, number, "call", f"`{span}`: {call.func.id}: {message}"),
+                Block(rel, number, span),
+            )
+        for keyword in call.keywords:
+            if keyword.arg in renamed and not record:
+                new = renamed[keyword.arg]
+                report.add(
+                    Finding(
+                        rel,
+                        number,
+                        "renamed",
+                        f"`{span}`: {call.func.id}({keyword.arg}=...) is deprecated: pass "
+                        f"{new}=... (ADR 0003, decision 4)",
+                    ),
+                    Block(rel, number, span),
+                )
+        unpacked = any(isinstance(a, ast.Starred) for a in call.args) or any(
+            k.arg is None for k in call.keywords
+        )
+        if unpacked or repeated_parameters(call.keywords, renamed):
+            continue
+        report.inline += 1
+        concrete = leading_positional(call.args, until_ellipsis=True)
+        keywords = {renamed.get(k.arg, k.arg): None for k in call.keywords if k.arg is not None}
         try:
             signature.bind_partial(*[None] * (0 if record else concrete), **keywords)
         except TypeError as exc:

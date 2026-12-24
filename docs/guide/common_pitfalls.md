@@ -250,7 +250,7 @@ from temporalcv.statistical_tests import dm_test
 result = dm_test(
     errors_1=errors_naive,
     errors_2=errors_model,
-    h=forecast_horizon
+    horizon=forecast_horizon
 )
 print(f"p-value: {result.pvalue:.4f}")
 ```

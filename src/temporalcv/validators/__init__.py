@@ -25,7 +25,7 @@ Example
 >>>
 >>> # AR(1) 1-step minimum MSE is the innovation variance sigma**2
 >>> phi, sigma = 0.9, 1.0
->>> theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, h=1)
+>>> theoretical_ar1_mse_bound(phi=phi, sigma_sq=sigma**2, horizon=1)
 1.0
 >>> # A model with MSE = 0.5 beats that floor -> HALT (likely leakage)
 >>> result = check_against_ar1_bounds(model_mse=0.5, phi=phi, sigma_sq=sigma**2)

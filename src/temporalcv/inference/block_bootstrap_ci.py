@@ -47,7 +47,7 @@ Example
 ...     statistic_fn=np.mean,
 ...     n_bootstrap=200,
 ...     alpha=0.05,
-...     random_state=42,
+...     rng=42,
 ... )
 >>> round(result.estimate, 1)  # mean of 0..99 is exactly 49.5
 49.5
@@ -67,6 +67,8 @@ from numpy.typing import NDArray
 
 from temporalcv._integer import floor_cuberoot
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
+from temporalcv._rng import generator
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._validation import InvalidOptionError, check_option_or
@@ -382,6 +384,7 @@ def _create_block_indices(
     return np.array(indices[:n], dtype=np.intp)
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(2)
 def moving_block_bootstrap(
     data: NDArray[np.floating],
@@ -389,7 +392,7 @@ def moving_block_bootstrap(
     n_bootstrap: int = 100,
     block_length: int | Literal["auto", "politis_white"] = "auto",
     alpha: float = 0.05,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> BlockBootstrapResult:
     """
     Compute block bootstrap confidence interval for a statistic.
@@ -420,8 +423,9 @@ def moving_block_bootstrap(
         vary. It needs at least 9 rows of finite values.
     alpha : float, default=0.05
         Significance level for confidence interval (1 - alpha CI).
-    random_state : int, optional
-        Random seed for reproducibility.
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the bootstrap: an int gives the same interval at every call, a Generator
+        is drawn from and advances, and None draws new resamples.
 
     Returns
     -------
@@ -500,7 +504,7 @@ def moving_block_bootstrap(
     >>> data = np.zeros(n)
     >>> for t in range(1, n):
     ...     data[t] = phi * data[t - 1] + rng.standard_normal()
-    >>> result = moving_block_bootstrap(data, np.mean, n_bootstrap=500, random_state=0)
+    >>> result = moving_block_bootstrap(data, np.mean, n_bootstrap=500, rng=0)
     >>> bool(result.std_error > 0)
     True
     >>> bool(result.ci_lower < result.estimate < result.ci_upper)
@@ -574,7 +578,7 @@ def moving_block_bootstrap(
         )
 
     # Initialize RNG
-    rng = np.random.default_rng(random_state)
+    rng = generator(rng)
 
     # Compute original estimate
     try:
@@ -641,13 +645,14 @@ def moving_block_bootstrap(
 # =============================================================================
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def bootstrap_ci_mean(
     data: NDArray[np.floating],
     n_bootstrap: int = 100,
     block_length: int | Literal["auto", "politis_white"] = "auto",
     alpha: float = 0.05,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> BlockBootstrapResult:
     """
     Compute block bootstrap CI for the mean.
@@ -664,8 +669,9 @@ def bootstrap_ci_mean(
         Block length for MBB, as in ``moving_block_bootstrap``.
     alpha : float, default=0.05
         Significance level (1 - alpha CI).
-    random_state : int, optional
-        Random seed for reproducibility.
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the bootstrap: an int gives the same interval at every call, a Generator
+        is drawn from and advances, and None draws new resamples.
 
     Returns
     -------
@@ -678,17 +684,18 @@ def bootstrap_ci_mean(
         n_bootstrap=n_bootstrap,
         block_length=block_length,
         alpha=alpha,
-        random_state=random_state,
+        rng=rng,
     )
 
 
+@renamed_keywords(random_state="rng")
 @keyword_only_after(1)
 def bootstrap_ci_mae(
     errors: NDArray[np.floating],
     n_bootstrap: int = 100,
     block_length: int | Literal["auto", "politis_white"] = "auto",
     alpha: float = 0.05,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> BlockBootstrapResult:
     """
     Compute block bootstrap CI for Mean Absolute Error.
@@ -706,8 +713,9 @@ def bootstrap_ci_mae(
         estimated on the absolute errors, whose mean is the statistic.
     alpha : float, default=0.05
         Significance level (1 - alpha CI).
-    random_state : int, optional
-        Random seed for reproducibility.
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the bootstrap: an int gives the same interval at every call, a Generator
+        is drawn from and advances, and None draws new resamples.
 
     Returns
     -------
@@ -722,7 +730,7 @@ def bootstrap_ci_mae(
         n_bootstrap=n_bootstrap,
         block_length=block_length,
         alpha=alpha,
-        random_state=random_state,
+        rng=rng,
     )
 
 

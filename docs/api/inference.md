@@ -23,7 +23,7 @@ class WildBootstrapResult:
     se: float                  # s / sqrt(G): sd of the fold statistics over sqrt(folds)
     ci_lower: float            # estimate - t * se (Student t, G - 1 degrees of freedom)
     ci_upper: float            # estimate + t * se
-    p_value: float             # Two-sided wild bootstrap p-value for H0: mean = 0
+    pvalue: float              # Two-sided wild bootstrap p-value for H0: mean = 0
     n_bootstrap: int           # Number of bootstrap draws
     n_clusters: int            # Number of folds G
     weight_type: str           # "rademacher" or "webb"
@@ -46,7 +46,7 @@ def wild_cluster_bootstrap(
     n_bootstrap: int = 999,
     weight_type: Literal["auto", "rademacher", "webb"] = "auto",
     alpha: float = 0.05,
-    random_state: int | None = None,
+    rng: np.random.Generator | int | None = None,
 ) -> WildBootstrapResult
 ```
 
@@ -58,12 +58,12 @@ result = wild_cluster_bootstrap(
     fold_statistics=fold_mae_differences,
     n_bootstrap=999,
     alpha=0.05,
-    random_state=0,
+    rng=0,
 )
 
 print(f"Estimate: {result.estimate:.4f} (SE {result.se:.4f})")
 print(f"95% CI: [{result.ci_lower:.4f}, {result.ci_upper:.4f}]")
-print(f"p-value: {result.p_value:.4f}")
+print(f"p-value: {result.pvalue:.4f}")
 ```
 
 **What is computed**:
@@ -83,7 +83,7 @@ print(f"p-value: {result.p_value:.4f}")
 **Changed in 2.5.0**: the Webb points were ±1.5, ±1, ±0.5 (variance 7/6), and the
 interval was a percentile interval of the draws, which is centred at 0 and not at
 the estimate. For the folds `[0.3, 0.32, 0.29, 0.31, 0.33, 0.3, 0.28]` (mean 0.304)
-with `random_state=0`, the old interval was [−0.241, 0.221] with `se` 0.118; it is
+with the seed 0, the old interval was [−0.241, 0.221] with `se` 0.118; it is
 now [0.288, 0.320] with `se` 0.0065.
 
 **Calibration** (simulation, 10,000 samples per cell, nominal 5%):
@@ -154,7 +154,7 @@ result = moving_block_bootstrap(
     n_bootstrap=1000,
     block_length='auto',  # floor(n ** (1/3)), 5 here
     alpha=0.05,           # A 95% interval
-    random_state=0,
+    rng=0,
 )
 
 print(f"Point estimate: {result.estimate:.4f}")
@@ -186,11 +186,11 @@ model_b_maes = np.array([0.42, 0.48, 0.44, 0.46, 0.43, 0.45, 0.49, 0.42, 0.46, 0
 # Test if Model B is significantly better
 differences = model_a_maes - model_b_maes  # Positive = B is better
 
-result = wild_cluster_bootstrap(differences, n_bootstrap=999, random_state=0)
+result = wild_cluster_bootstrap(differences, n_bootstrap=999, rng=0)
 
 print(f"Mean improvement: {result.estimate:.4f}")
 print(f"95% CI: [{result.ci_lower:.4f}, {result.ci_upper:.4f}]")
-print(f"p-value (two-sided): {result.p_value:.4f}")
+print(f"p-value (two-sided): {result.pvalue:.4f}")
 
 if result.ci_lower > 0:
     print("Model B is significantly better (CI excludes zero)")

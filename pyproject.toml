@@ -135,10 +135,13 @@ testpaths = ["tests"]
 addopts = "-v --cov=temporalcv --cov-report=term-missing"
 filterwarnings = [
     "ignore::DeprecationWarning",
-    # A call or an import that temporalcv 3.0.0 refuses fails the run (ADR 0003, decisions 1
-    # and 2). A test of those warnings records them itself.
+    # A call, an import or a name that temporalcv 3.0.0 refuses fails the run (ADR 0003,
+    # decisions 1 to 4). A test of those warnings records them itself.
     'error:Passing .+ by position is deprecated and will raise TypeError in temporalcv:FutureWarning',
     'error:Importing \w+ from temporalcv is deprecated:FutureWarning',
+    'error:[\w.]+\(\w+=\.\.\.\) is deprecated and will be removed in temporalcv 3\.0\.0:FutureWarning',
+    'error:\w+\.\w+ is deprecated and will be removed in temporalcv 3\.0\.0\. The (field|attribute) is named:FutureWarning',
+    'error:A numpy\.random\.RandomState seed is deprecated:FutureWarning',
 ]
 
 [tool.mypy]

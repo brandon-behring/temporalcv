@@ -75,6 +75,7 @@ from typing import Any, ClassVar, Literal, cast
 import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import renamed_keywords
 from temporalcv._serialization import result_to_dict
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -824,7 +825,7 @@ class AdaptiveConformalPredictor:
     >>> initial_preds = rng.standard_normal(100)
     >>> initial_actuals = initial_preds + rng.standard_normal(100) * 0.5
     >>> acp = AdaptiveConformalPredictor(alpha=0.10)
-    >>> _ = acp.initialize(initial_predictions=initial_preds, initial_actuals=initial_actuals)
+    >>> _ = acp.initialize(predictions=initial_preds, actuals=initial_actuals)
     >>>
     >>> # Online updates over a stream of (prediction, actual) pairs
     >>> stream_preds = rng.standard_normal(20)
@@ -838,7 +839,7 @@ class AdaptiveConformalPredictor:
     >>> # The same errors in other units give the same intervals in those units
     >>> scaled = AdaptiveConformalPredictor(alpha=0.10)
     >>> _ = scaled.initialize(
-    ...     initial_predictions=1024 * initial_preds, initial_actuals=1024 * initial_actuals
+    ...     predictions=1024 * initial_preds, actuals=1024 * initial_actuals
     ... )
     >>> for pred, actual in zip(stream_preds, stream_actuals):
     ...     _ = scaled.update(prediction=1024 * pred, actual=1024 * actual)
@@ -955,11 +956,12 @@ class AdaptiveConformalPredictor:
         """
         return prediction - half_width, prediction + half_width
 
+    @renamed_keywords(initial_predictions="predictions", initial_actuals="actuals")
     @keyword_only_after(0)
     def initialize(
         self,
-        initial_predictions: ArrayLike,
-        initial_actuals: ArrayLike,
+        predictions: ArrayLike,
+        actuals: ArrayLike,
     ) -> AdaptiveConformalPredictor:
         """
         Initialize with calibration data, and set ``alpha_t`` to ``alpha``.
@@ -971,9 +973,9 @@ class AdaptiveConformalPredictor:
 
         Parameters
         ----------
-        initial_predictions : array-like
+        predictions : array-like
             Initial predictions, one-dimensional
-        initial_actuals : array-like
+        actuals : array-like
             Initial actuals, of the same length
 
         Returns
@@ -995,11 +997,11 @@ class AdaptiveConformalPredictor:
             When the first interval is unbounded: fewer than ``(1 - alpha) / alpha`` errors in
             the window, as split conformal's cutoff is then infinite.
         """
-        predictions = _real_vector(initial_predictions, "initial_predictions")
-        actuals = _real_vector(initial_actuals, "initial_actuals")
+        predictions = _real_vector(predictions, "predictions")
+        actuals = _real_vector(actuals, "actuals")
         if len(predictions) != len(actuals):
             raise ValueError(
-                f"initial_predictions and initial_actuals have different lengths: "
+                f"predictions and actuals have different lengths: "
                 f"{len(predictions)} and {len(actuals)}"
             )
         if len(predictions) == 0:
@@ -1009,7 +1011,7 @@ class AdaptiveConformalPredictor:
         if not np.all(np.isfinite(scores)):
             i = int(np.argmin(np.isfinite(scores)))
             raise ValueError(
-                f"initial_actuals[{i}] - initial_predictions[{i}] = {float(actuals[i])!r} - "
+                f"actuals[{i}] - predictions[{i}] = {float(actuals[i])!r} - "
                 f"{float(predictions[i])!r} overflows: the error is beyond the largest float."
             )
 

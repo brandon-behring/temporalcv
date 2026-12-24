@@ -45,7 +45,7 @@ class TestDMGoldenReference:
         result = dm_test(
             errors_1=np.array(inputs["errors1"]),
             errors_2=np.array(inputs["errors2"]),
-            h=inputs["h"],
+            horizon=inputs["h"],
             loss=inputs["loss"],
             harvey_correction=inputs["harvey_correction"],
         )
@@ -64,7 +64,7 @@ class TestDMGoldenReference:
         result = dm_test(
             errors_1=np.array(inputs["errors1"]),
             errors_2=np.array(inputs["errors2"]),
-            h=inputs["h"],
+            horizon=inputs["h"],
             loss=inputs["loss"],
             harvey_correction=inputs["harvey_correction"],
         )
@@ -88,7 +88,7 @@ class TestDMGoldenReference:
         result = dm_test(
             errors_1=np.array(inputs["errors1"]),
             errors_2=np.array(inputs["errors2"]),
-            h=inputs["h"],
+            horizon=inputs["h"],
             loss=inputs["loss"],
             harvey_correction=inputs["harvey_correction"],
         )
@@ -116,7 +116,7 @@ class TestWildBootstrapGoldenReference:
         result = wild_cluster_bootstrap(
             np.array(inputs["fold_statistics"]),
             n_bootstrap=inputs["n_bootstrap"],
-            random_state=inputs["random_state"],
+            rng=inputs["random_state"],
         )
 
         # Check estimate matches expected
@@ -126,7 +126,7 @@ class TestWildBootstrapGoldenReference:
         )
 
         # Check p-value indicates rejection
-        assert result.p_value < 0.05, (
+        assert result.pvalue < 0.05, (
             f"p-value {result.p_value:.4f} should be < 0.05 for clearly positive mean"
         )
 
@@ -139,13 +139,13 @@ class TestWildBootstrapGoldenReference:
         result = wild_cluster_bootstrap(
             np.array(inputs["fold_statistics"]),
             n_bootstrap=inputs["n_bootstrap"],
-            random_state=inputs["random_state"],
+            rng=inputs["random_state"],
         )
 
         # Check estimate is near zero
         assert abs(result.estimate) < 0.1, f"Estimate {result.estimate:.4f} should be near zero"
 
         # Check p-value indicates non-rejection
-        assert result.p_value > 0.10, (
+        assert result.pvalue > 0.10, (
             f"p-value {result.p_value:.4f} should be > 0.10 for zero-mean data"
         )

@@ -16,7 +16,7 @@ Example
 >>> X_test = rng.standard_normal((10, 3))
 >>>
 >>> strategy = MovingBlockBootstrap(block_length=10)
->>> bagger = TimeSeriesBagger(Ridge(), strategy=strategy, n_estimators=20, random_state=42)
+>>> bagger = TimeSeriesBagger(Ridge(), strategy=strategy, n_estimators=20, rng=42)
 >>> _ = bagger.fit(X_train, y_train)
 >>> predictions = bagger.predict(X_test)
 >>> mean, std = bagger.predict_with_uncertainty(X_test)
@@ -33,11 +33,13 @@ from __future__ import annotations
 
 import copy
 from abc import ABC, abstractmethod
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import RenamedAttribute, renamed_keywords, renamed_state
+from temporalcv._rng import refuse_random_state, seed_sequence
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import check_option
 from temporalcv.protocols import SupportsBootstrap, SupportsFitPredict
@@ -196,8 +198,9 @@ class TimeSeriesBagger:
         Number of bootstrap samples/estimators
     aggregation : {"mean", "median"}, default="mean"
         How to combine predictions
-    random_state : int or None, default=None
-        For reproducibility. None for non-deterministic behavior. One child
+    rng : numpy.random.Generator, int or None, default=None
+        For reproducibility: an int gives the same ensemble at every fit, a
+        Generator is drawn from at each fit, and None gives a new ensemble. One child
         seed drives the bootstrap samples; each estimator gets its own child
         seed, which sets every ``random_state`` parameter of the cloned base
         model that is None (scikit-learn parameter protocol, nested
@@ -233,7 +236,7 @@ class TimeSeriesBagger:
     ...     Ridge(alpha=1.0),
     ...     strategy=MovingBlockBootstrap(block_length=10),
     ...     n_estimators=50,
-    ...     random_state=42,
+    ...     rng=42,
     ... )
     >>> _ = bagger.fit(X_train, y_train)
     >>> predictions = bagger.predict(X_test)
@@ -252,6 +255,10 @@ class TimeSeriesBagger:
     BootstrapUncertainty : Alternative uncertainty quantification.
     """
 
+    # The old name of rng, until 3.0.0 (ADR 0003, decision 4)
+    random_state = RenamedAttribute("random_state", "rng")
+
+    @renamed_keywords(random_state="rng")
     @keyword_only_after(1)
     def __init__(
         self,
@@ -259,20 +266,26 @@ class TimeSeriesBagger:
         strategy: SupportsBootstrap,
         n_estimators: int = 20,
         aggregation: Literal["mean", "median"] = "mean",
-        random_state: int | None = None,
+        rng: np.random.Generator | int | None = None,
     ):
         if n_estimators < 1:
             raise ValueError(f"n_estimators must be >= 1, got {n_estimators}")
         check_option("aggregation", aggregation, ("mean", "median"))
+        # Refused here and again at fit, where numpy.random.SeedSequence refuses it
+        refuse_random_state(rng)
 
         self.base_model = base_model
         self.strategy = strategy
         self.n_estimators = n_estimators
         self.aggregation = aggregation
-        self.random_state = random_state
+        self.rng = rng
         self.estimators_: list[SupportsFitPredict] = []
         self.strategy_: SupportsBootstrap | None = None
         self._fitted = False
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # A bagger pickled by 2.5.0 holds its seed under random_state
+        self.__dict__.update(renamed_state(state, random_state="rng"))
 
     @property
     def is_fitted(self) -> bool:
@@ -311,7 +324,7 @@ class TimeSeriesBagger:
             raise ValueError("Cannot fit on empty data")
 
         # Use SeedSequence for reproducible per-estimator seeds
-        ss = np.random.SeedSequence(self.random_state)
+        ss = seed_sequence(self.rng)
         child_seeds = ss.spawn(self.n_estimators + 1)
 
         # First child seed for bootstrap sample generation

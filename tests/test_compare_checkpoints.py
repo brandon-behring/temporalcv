@@ -68,7 +68,7 @@ def _key(dataset: Any, adapters: list[Any], **settings: Any) -> str:
 
 class TestAStoredResultIsReturnedOnlyForTheSameRun:
     def test_another_model_is_not_given_the_stored_result(self, tmp_path: Path) -> None:
-        dataset = create_synthetic_dataset(seed=0)
+        dataset = create_synthetic_dataset(rng=0)
         first = run_benchmark_suite([dataset], [NaiveAdapter()], checkpoint_dir=tmp_path)
         second = run_benchmark_suite(
             [dataset], [SeasonalNaiveAdapter(season_length=4)], checkpoint_dir=tmp_path
@@ -81,7 +81,7 @@ class TestAStoredResultIsReturnedOnlyForTheSameRun:
 
     def test_datasets_that_share_a_name_keep_their_own_results(self, tmp_path: Path) -> None:
         """Three synthetic series, all named ``synthetic_ar1``, as in the function's example."""
-        datasets = [create_synthetic_dataset(seed=seed) for seed in range(3)]
+        datasets = [create_synthetic_dataset(rng=seed) for seed in range(3)]
         assert {d.metadata.name for d in datasets} == {"synthetic_ar1"}
 
         expected = _maes(run_benchmark_suite(datasets, [NaiveAdapter()]))
@@ -107,7 +107,7 @@ class TestAStoredResultIsReturnedOnlyForTheSameRun:
     def test_another_setting_is_not_given_the_stored_result(
         self, tmp_path: Path, setting: dict[str, Any]
     ) -> None:
-        dataset = create_synthetic_dataset(seed=0)
+        dataset = create_synthetic_dataset(rng=0)
         adapter = CountingAdapter()
         run_benchmark_suite([dataset], [adapter], checkpoint_dir=tmp_path)
         second = run_benchmark_suite([dataset], [adapter], checkpoint_dir=tmp_path, **setting)
@@ -118,7 +118,7 @@ class TestAStoredResultIsReturnedOnlyForTheSameRun:
     def test_another_parameter_of_the_same_model_is_not_given_the_stored_result(
         self, tmp_path: Path
     ) -> None:
-        dataset = create_synthetic_dataset(seed=0)
+        dataset = create_synthetic_dataset(rng=0)
         run_benchmark_suite([dataset], [CountingAdapter(level=0.0)], checkpoint_dir=tmp_path)
         second = run_benchmark_suite(
             [dataset], [CountingAdapter(level=5.0)], checkpoint_dir=tmp_path
@@ -132,17 +132,17 @@ class TestAStoredResultIsReturnedOnlyForTheSameRun:
         self, tmp_path: Path
     ) -> None:
         first = run_benchmark_suite(
-            [create_synthetic_dataset(seed=0)], [NaiveAdapter()], checkpoint_dir=tmp_path
+            [create_synthetic_dataset(rng=0)], [NaiveAdapter()], checkpoint_dir=tmp_path
         )
         second = run_benchmark_suite(
-            [create_synthetic_dataset(seed=1)], [NaiveAdapter()], checkpoint_dir=tmp_path
+            [create_synthetic_dataset(rng=1)], [NaiveAdapter()], checkpoint_dir=tmp_path
         )
         assert _maes(first) != _maes(second)
 
     def test_another_package_version_is_not_given_the_stored_result(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        dataset = create_synthetic_dataset(seed=0)
+        dataset = create_synthetic_dataset(rng=0)
         adapter = CountingAdapter()
         run_benchmark_suite([dataset], [adapter], checkpoint_dir=tmp_path)
         monkeypatch.setattr(temporalcv, "__version__", "0.0.0+other")
@@ -152,7 +152,7 @@ class TestAStoredResultIsReturnedOnlyForTheSameRun:
 
 class TestTheSameRunResumes:
     def test_an_identical_run_is_served_from_the_checkpoint(self, tmp_path: Path) -> None:
-        datasets = [create_synthetic_dataset(seed=seed) for seed in range(2)]
+        datasets = [create_synthetic_dataset(rng=seed) for seed in range(2)]
         adapter = CountingAdapter(level=1.0)
         seen: list[str] = []
 
@@ -169,7 +169,7 @@ class TestTheSameRunResumes:
         assert _maes(second) == _maes(first)
 
     def test_an_interrupted_run_recomputes_only_what_is_missing(self, tmp_path: Path) -> None:
-        datasets = [create_synthetic_dataset(seed=seed) for seed in range(3)]
+        datasets = [create_synthetic_dataset(rng=seed) for seed in range(3)]
         adapter = CountingAdapter()
         run_benchmark_suite(datasets[:2], [adapter], checkpoint_dir=tmp_path)
         report = run_benchmark_suite(datasets, [adapter], checkpoint_dir=tmp_path)
@@ -201,19 +201,19 @@ class TestTheSameRunResumes:
             timeout=120,
             check=True,
         )
-        here = _key(create_synthetic_dataset(seed=3), [SeasonalNaiveAdapter(season_length=4)])
+        here = _key(create_synthetic_dataset(rng=3), [SeasonalNaiveAdapter(season_length=4)])
         assert done.stdout.strip() == here
         assert len(here) == 64 and int(here, 16) >= 0
 
 
 class TestTheKey:
-    dataset = create_synthetic_dataset(seed=0)
+    dataset = create_synthetic_dataset(rng=0)
 
     def test_it_changes_with_each_input(self) -> None:
         base = _key(self.dataset, [NaiveAdapter()])
         others = [
-            _key(create_synthetic_dataset(seed=1), [NaiveAdapter()]),
-            _key(create_synthetic_dataset(seed=0, horizon=3), [NaiveAdapter()]),
+            _key(create_synthetic_dataset(rng=1), [NaiveAdapter()]),
+            _key(create_synthetic_dataset(rng=0, horizon=3), [NaiveAdapter()]),
             _key(self.dataset, [SeasonalNaiveAdapter(season_length=4)]),
             _key(self.dataset, [NaiveAdapter(), SeasonalNaiveAdapter(season_length=4)]),
             _key(self.dataset, [NaiveAdapter()], primary_metric="rmse"),
@@ -228,7 +228,7 @@ class TestTheKey:
         assert _key(self.dataset, [a, b]) != _key(self.dataset, [b, a])
 
     def test_equal_inputs_give_the_same_key(self) -> None:
-        again = create_synthetic_dataset(seed=0)
+        again = create_synthetic_dataset(rng=0)
         assert _key(self.dataset, [CountingAdapter(2.0)]) == _key(again, [CountingAdapter(2.0)])
 
     def test_parameters_that_are_arrays_or_objects_are_hashed(self) -> None:
@@ -248,11 +248,11 @@ class TestTheKey:
 
 class TestCheckpointFiles:
     def _result(self) -> Any:
-        return run_benchmark_suite([create_synthetic_dataset(seed=0)], [NaiveAdapter()]).results[0]
+        return run_benchmark_suite([create_synthetic_dataset(rng=0)], [NaiveAdapter()]).results[0]
 
     def test_a_checkpoint_without_a_key_is_ignored_with_a_warning(self, tmp_path: Path) -> None:
         """A file written by 2.5.0 does not say which data and settings it holds."""
-        dataset = create_synthetic_dataset(seed=0)
+        dataset = create_synthetic_dataset(rng=0)
         stale = run_benchmark_suite([dataset], [SeasonalNaiveAdapter(season_length=4)]).results[0]
         old_file = save_checkpoint(stale, checkpoint_dir=tmp_path, dataset_name="synthetic_ar1")
         assert old_file.name == "synthetic_ar1.json"

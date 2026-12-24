@@ -373,6 +373,9 @@ def gate_and_its_replacement(*args: Any, **kwargs: Any) -> Any:
     shared_draws: contextlib.AbstractContextManager[Any] = contextlib.nullcontext()
     if arguments.get("random_state") is None:
         shared_draws = mock.patch.object(np.random, "default_rng", _none_seeded_with(seed))
+    # The replacement names two of the parameters as the canon does (ADR 0003, decision 4)
+    canon = {"random_state": "rng", "block_size": "block_length"}
+    arguments = {canon.get(name, name): value for name, value in arguments.items()}
     with shared_draws:
         try:
             gate = gate_signal_verification(*args, **kwargs)

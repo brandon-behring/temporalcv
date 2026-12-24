@@ -72,7 +72,7 @@ def pvalues() -> dict[int, np.ndarray]:
                 errors_restricted=actual,
                 predictions_unrestricted=unrestricted,
                 predictions_restricted=zeros,
-                h=h,
+                horizon=h,
                 alternative="less",
             )
             # A nan compares false with the level and would pass for a non-rejection.

@@ -149,8 +149,8 @@ from temporalcv.compare import run_benchmark_suite
 
 # Run across multiple datasets
 datasets = [
-    create_synthetic_dataset(n_obs=200, seed=42),
-    create_synthetic_dataset(n_obs=300, seed=1),
+    create_synthetic_dataset(n_obs=200, rng=42),
+    create_synthetic_dataset(n_obs=300, rng=1),
 ]
 
 report = run_benchmark_suite(

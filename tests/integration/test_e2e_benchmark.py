@@ -59,7 +59,7 @@ class TestE2EBenchmarkPipeline:
                 n_obs=150,
                 ar_coef=0.9,
                 noise_std=0.1,
-                seed=seed,
+                rng=seed,
                 horizon=2,
             )
             for seed in [42, 123, 456]
@@ -114,7 +114,7 @@ class TestE2EBenchmarkPipeline:
     def test_dm_tests_run_in_pipeline(self, bundled_datasets) -> None:
         """DM tests should actually execute with sufficient data."""
         # Use larger dataset for reliable DM test
-        large_dataset = create_synthetic_dataset(n_obs=200, seed=42)
+        large_dataset = create_synthetic_dataset(n_obs=200, rng=42)
 
         adapters = [
             NaiveAdapter(),
@@ -147,7 +147,7 @@ class TestE2EBenchmarkPipeline:
         dataset = create_synthetic_dataset(
             n_obs=100,
             n_series=5,
-            seed=42,
+            rng=42,
         )
 
         # Test each aggregation mode
@@ -166,7 +166,7 @@ class TestE2EBenchmarkPipeline:
 
     def test_compare_to_baseline(self) -> None:
         """Test single model vs baseline comparison."""
-        dataset = create_synthetic_dataset(n_obs=100, seed=42)
+        dataset = create_synthetic_dataset(n_obs=100, rng=42)
 
         result = compare_to_baseline(
             dataset=dataset,
@@ -182,7 +182,7 @@ class TestE2EBenchmarkPipeline:
 
     def test_benchmark_reproducibility(self) -> None:
         """Same inputs should produce same outputs."""
-        datasets = [create_synthetic_dataset(seed=42)]
+        datasets = [create_synthetic_dataset(rng=42)]
         adapters = [NaiveAdapter()]
 
         report1 = run_benchmark_suite(
@@ -218,7 +218,7 @@ class TestBenchmarkDatasetIntegrity:
 
     def test_synthetic_dataset_structure(self) -> None:
         """Synthetic dataset should have valid structure."""
-        dataset = create_synthetic_dataset(n_obs=100, seed=42)
+        dataset = create_synthetic_dataset(n_obs=100, rng=42)
 
         assert dataset.metadata.name == "synthetic_ar1"
         assert dataset.metadata.n_series == 1
@@ -231,7 +231,7 @@ class TestBenchmarkDatasetIntegrity:
 
     def test_multi_series_synthetic(self) -> None:
         """Multi-series synthetic dataset."""
-        dataset = create_synthetic_dataset(n_obs=50, n_series=3, seed=42)
+        dataset = create_synthetic_dataset(n_obs=50, n_series=3, rng=42)
 
         assert dataset.metadata.n_series == 3
         assert dataset.values.shape == (3, 50)
@@ -243,7 +243,7 @@ class TestBenchmarkDatasetIntegrity:
             n_obs=500,
             ar_coef=0.95,
             noise_std=0.1,
-            seed=42,
+            rng=42,
         )
 
         # Compute lag-1 autocorrelation
@@ -269,7 +269,7 @@ class TestBenchmarkDatasetIntegrity:
             dataset = create_synthetic_dataset(
                 n_obs=n_obs,
                 ar_coef=0.7,
-                seed=42,
+                rng=42,
             )
 
             # Add seasonal adapter only if season_len > 1

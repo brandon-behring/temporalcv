@@ -220,7 +220,7 @@ class TestNonFiniteInputRaises:
 
     def test_synthetic_ar1_nan_predictions(self) -> None:
         with pytest.raises(ValueError, match="non-finite"):
-            gate_synthetic_ar1(NaNModel(), n_samples=120, random_state=0)
+            gate_synthetic_ar1(NaNModel(), n_samples=120, rng=0)
 
     @pytest.mark.parametrize("bad", NON_FINITE)
     def test_synthetic_ar1_sigma(self, bad: float) -> None:
@@ -246,7 +246,7 @@ class TestNonFiniteInputRaises:
         # It did so before, and it is the plain way to say "no limit"
         off = float("inf")
         results = [
-            gate_synthetic_ar1(LinearRegression(), n_samples=120, tolerance=off, random_state=0),
+            gate_synthetic_ar1(LinearRegression(), n_samples=120, tolerance=off, rng=0),
             gate_theoretical_bounds(model_mae=0.001, y_train=_ar1()[1], tolerance=off),
             gate_suspicious_improvement(
                 model_metric=0.1, baseline_metric=1.0, threshold=off, warn_threshold=off

@@ -42,14 +42,15 @@ graph TD
   - DM is biased when one model nests another
   - Example 18 shows Monte Carlo evidence of bias
 
-- **Ignoring h in multi-step forecasts**
-  - `dm_test(errors_1=e1, errors_2=e2, h=5)` for 5-step forecasts
-  - The variance uses the autocovariances up to lag `h − 1`: without `h` it leaves them out
+- **Ignoring the horizon in multi-step forecasts**
+  - `dm_test(errors_1=e1, errors_2=e2, horizon=5)` for 5-step forecasts
+  - The variance uses the autocovariances up to lag `horizon − 1`: without `horizon` it leaves
+    them out
 
 - **Comparing horizons with the errors of one horizon**
   - The errors of an h-step forecast are a different series for each h: compute them for each
     horizon and pass them by horizon, `compare_horizons(errors_1={1: e1_h1, 4: e1_h4}, errors_2={1: e2_h1, 4: e2_h4})`,
-    which runs `dm_test(errors_1=errors_1[h], errors_2=errors_2[h], h=h)` at each
+    which runs `dm_test(errors_1=errors_1[h], errors_2=errors_2[h], horizon=h)` at each
   - Since 2.6.0 one pair of arrays with several horizons raises; release 2.5.0 tested that one
     pair at every `h` (see its section below)
 
@@ -68,7 +69,7 @@ Result from Diebold-Mariano test.
 class DMTestResult:
     statistic: float       # DM test statistic
     pvalue: float          # P-value for the test
-    h: int                 # Forecast horizon used
+    horizon: int           # Forecast horizon used
     n: int                 # Number of observations
     loss: str              # Loss function ("squared" or "absolute")
     alternative: str       # Alternative hypothesis
@@ -86,7 +87,7 @@ class DMTestResult:
 | `significant_at_05` | `bool` | Is p-value < 0.05? |
 | `significant_at_01` | `bool` | Is p-value < 0.01? |
 
-**String representation**: `DM(h): statistic (p=pvalue)` with significance stars
+**String representation**: `DM(horizon): statistic (p=pvalue)` with significance stars
 
 ---
 
@@ -172,7 +173,7 @@ The CW test adjusts the DM test for the bias caused by estimating extra paramete
 |-----------|------|-------------|
 | `statistic` | `float` | CW test statistic (asymptotically N(0,1)) |
 | `pvalue` | `float` | P-value for the test |
-| `h` | `int` | Forecast horizon used |
+| `horizon` | `int` | Forecast horizon used; `h` before 2.6.0 |
 | `n` | `int` | Number of observations |
 | `loss` | `str` | Loss function ("squared", the only one supported) |
 | `alternative` | `str` | Alternative hypothesis |
@@ -223,7 +224,7 @@ Diebold-Mariano test for equal predictive accuracy.
 def dm_test(
     errors_1: np.ndarray,
     errors_2: np.ndarray,
-    h: int = 1,
+    horizon: int = 1,
     loss: Literal["squared", "absolute"] = "squared",
     alternative: Literal["two-sided", "less", "greater"] = "two-sided",
     harvey_correction: bool = True,
@@ -237,7 +238,7 @@ def dm_test(
 |-----------|------|---------|-------------|
 | `errors_1` | `np.ndarray` | required | Errors from model 1 (`actual - prediction`) |
 | `errors_2` | `np.ndarray` | required | Errors from model 2 (baseline) |
-| `h` | `int` | `1` | Forecast horizon, below the number of observations |
+| `horizon` | `int` | `1` | Forecast horizon, below the number of observations; `h` before 2.6.0 |
 | `loss` | `str` | `"squared"` | Loss function: `"squared"` or `"absolute"` |
 | `alternative` | `str` | `"two-sided"` | `"two-sided"`, `"less"`, or `"greater"` |
 | `harvey_correction` | `bool` | `True` | Apply small-sample adjustment (HAC only) |
@@ -245,7 +246,7 @@ def dm_test(
 
 **Returns**: `DMTestResult`
 
-**Raises**: `ValueError` if fewer than 30 samples, if `h` is not a whole number from 1 to
+**Raises**: `ValueError` if fewer than 30 samples, if `horizon` is not a whole number from 1 to
 below their number, or if a loss is not finite (the square of an error above about 1e154)
 
 **Alternative hypotheses**:
@@ -317,7 +318,7 @@ persistence_errors = actuals - 0  # Persistence predicts 0
 result = dm_test(
     errors_1=model_errors,
     errors_2=persistence_errors,
-    h=2,
+    horizon=2,
     loss="absolute",
     alternative="less"  # Test if model 1 is better
 )
@@ -343,8 +344,8 @@ Pesaran-Timmermann test for directional accuracy.
 
 ```python
 def pt_test(
-    actual: np.ndarray,
-    predicted: np.ndarray,
+    actuals: np.ndarray,
+    predictions: np.ndarray,
     move_threshold: Optional[float] = None,
     variance_method: Literal["independence", "observed"] = "independence",
 ) -> PTTestResult
@@ -354,8 +355,8 @@ def pt_test(
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `actual` | `np.ndarray` | required | Actual values (changes) |
-| `predicted` | `np.ndarray` | required | Predicted values (changes) |
+| `actuals` | `np.ndarray` | required | Actual values (changes); `actual` before 2.6.0 |
+| `predictions` | `np.ndarray` | required | Predicted values (changes); `predicted` before 2.6.0 |
 | `move_threshold` | `float` | `None` | Three classes (up, flat, down) when given: a real number, finite and at least 0; values within it, the endpoints included, are flat |
 | `variance_method` | `str` | `"independence"` | The variance of the three-class statistic: under independence, or `"observed"`, at the observed shares as in the paper's Table 2 |
 
@@ -486,8 +487,8 @@ threshold = compute_move_threshold(train_actuals, percentile=70)
 
 # Test directional accuracy with 3-class
 result = pt_test(
-    actual=test_actuals,
-    predicted=test_preds,
+    actuals=test_actuals,
+    predictions=test_preds,
     move_threshold=threshold
 )
 
@@ -657,7 +658,7 @@ def cw_test(
     errors_restricted: np.ndarray,
     predictions_unrestricted: np.ndarray,
     predictions_restricted: np.ndarray,
-    h: int = 1,
+    horizon: int = 1,
     loss: Literal["squared"] = "squared",
     alternative: Literal["two-sided", "less", "greater"] = "two-sided",
     harvey_correction: bool = True,
@@ -673,7 +674,7 @@ def cw_test(
 | `errors_restricted` | `np.ndarray` | required | Errors from restricted model (nested) |
 | `predictions_unrestricted` | `np.ndarray` | required | Forecasts from unrestricted model |
 | `predictions_restricted` | `np.ndarray` | required | Forecasts from restricted model |
-| `h` | `int` | `1` | Forecast horizon, a whole number from 1 to `n − 1`, checked under every variance method. It sets the lags of the `"hac"` and `"clark_west"` variances and, under `"hac"`, the small-sample factor |
+| `horizon` | `int` | `1` | Forecast horizon (`h` before 2.6.0), a whole number from 1 to `n − 1`, checked under every variance method. It sets the lags of the `"hac"` and `"clark_west"` variances and, under `"hac"`, the small-sample factor |
 | `loss` | `str` | `"squared"` | Loss function. Only `"squared"` is supported: the Clark–West adjustment is derived for squared error, and `"absolute"` raises `ValueError` |
 | `alternative` | `str` | `"two-sided"` | Alternative hypothesis |
 | `harvey_correction` | `bool` | `True` | The factor of Harvey, Leybourne and Newbold (1997) at `h > 1`, with `variance_method="hac"` only |
@@ -720,7 +721,7 @@ in 0.072 of samples at 5% and 0.123 at 10%.
 divided by a power of two before any square, the mean is removed in two passes, and an adjusted
 differential that does not vary beyond the precision of its inputs has zero variance, as in
 `dm_test`: a constant differential of −0.18 gave −3.55e16 with p = 0, and now warns and returns
-`nan` with p = 1. Infinite inputs raise `ValueError`, and `h` must be a whole number below `n`.
+`nan` with p = 1. Infinite inputs raise `ValueError`, and `horizon` must be a whole number below `n`.
 
 **Example: Comparing AR(2) vs AR(1)**:
 
@@ -858,7 +859,7 @@ model_errors = {
     "poor": rng.normal(0.0, 1.5, 300),
 }
 
-result = spa_test(benchmark_errors=benchmark_errors, model_errors_dict=model_errors, n_bootstrap=2000, random_state=0)
+result = spa_test(benchmark_errors=benchmark_errors, model_errors_dict=model_errors, n_bootstrap=2000, rng=0)
 print(result.best_model)            # better
 print(result.pvalue < 0.05)         # True
 print(result.pvalue_lower <= result.pvalue <= result.pvalue_upper)  # True
@@ -872,14 +873,14 @@ print(result.pvalue_lower <= result.pvalue <= result.pvalue_upper)  # True
 | `statistic`, `individual_statistics` | The largest studentized mean loss differential, and each model's |
 | `best_model` | The model with the lowest mean loss |
 | `mean_losses` | Mean loss of each model, and of the benchmark under the key `"benchmark"` |
-| `block_size`, `n_bootstrap`, `n` | What was used |
+| `block_length`, `n_bootstrap`, `n` | What was used (`block_length` was `block_size` before 2.6.0) |
 
 **Options.**
 - `loss`: `"squared"` or `"absolute"`.
-- `block_size`: the mean block length of the stationary bootstrap. The default is
-  `max(floor(√n), h)`. A block shorter than `h` raises `ValueError`: the loss differential of an
+- `block_length`: the mean block length of the stationary bootstrap (`block_size` before 2.6.0).
+  The default is `max(floor(√n), horizon)`. A block shorter than `horizon` raises `ValueError`: the loss differential of an
   `h`-step forecast is autocorrelated up to lag `h − 1`.
-- `random_state`: an integer seed.
+- `rng`: an integer seed or a `numpy.random.Generator` (`random_state` before 2.6.0).
 
 **Refused with `ValueError`:** fewer than 30 observations; a model whose loss differential is
 constant up to the rounding error of the losses (for example a copy of the benchmark); a model
@@ -917,7 +918,7 @@ rng = np.random.default_rng(0)
 benchmark_errors = rng.normal(0.0, 1.0, 300)
 model_errors = {"better": rng.normal(0.0, 0.8, 300), "equal": rng.normal(0.0, 1.0, 300)}
 
-result = reality_check_test(benchmark_errors=benchmark_errors, model_errors_dict=model_errors, n_bootstrap=2000, random_state=0)
+result = reality_check_test(benchmark_errors=benchmark_errors, model_errors_dict=model_errors, n_bootstrap=2000, rng=0)
 print(result.best_model, result.pvalue < 0.05)   # better True
 ```
 
@@ -976,7 +977,7 @@ lost its advantage there: a small advantage, or few errors, also gives a large p
 
 Run the DM test at each horizon, on the errors of that horizon: `errors_1[h]` and `errors_2[h]`
 are the errors of the two models' forecasts made `h` periods ahead, and the result at `h` is
-`dm_test(errors_1=errors_1[h], errors_2=errors_2[h], h=h)`.
+`dm_test(errors_1=errors_1[h], errors_2=errors_2[h], horizon=h)`.
 
 ```{versionchanged} 2.6.0
 `errors_1` and `errors_2` map each horizon to its errors, and `horizons` defaults to their

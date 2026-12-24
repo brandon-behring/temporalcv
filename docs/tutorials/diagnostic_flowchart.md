@@ -331,7 +331,7 @@ from temporalcv.gates import (
 def full_validation_check(model, X, y, horizon=1):
     """Check the signal, the gap, the plausibility, and the comparison with persistence."""
     # 1. Does the model have signal? Expected of a model that works: PASS, and WARN without
-    signal = predictive_signal_test(model, X, y, random_state=42).to_gate()
+    signal = predictive_signal_test(model, X, y, rng=42).to_gate()
     print(signal)
 
     # 2. Walk-forward errors of the model and of persistence, y[t - horizon]
@@ -352,7 +352,7 @@ def full_validation_check(model, X, y, horizon=1):
     print(report.summary())
 
     # 4. Is the model better than persistence?
-    print(dm_test(errors_1=model_errors, errors_2=naive_errors, h=horizon, loss="absolute"))
+    print(dm_test(errors_1=model_errors, errors_2=naive_errors, horizon=horizon, loss="absolute"))
     return report
 
 

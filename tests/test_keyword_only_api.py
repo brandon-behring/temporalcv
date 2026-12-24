@@ -292,7 +292,7 @@ def _normal(seed: int, size: int | tuple[int, ...] = N) -> np.ndarray:
 def _comparison_dataset() -> Any:
     from temporalcv.benchmarks import create_synthetic_dataset
 
-    return create_synthetic_dataset(n_obs=80, seed=0)
+    return create_synthetic_dataset(n_obs=80, rng=0)
 
 
 def _report() -> Any:
@@ -527,15 +527,13 @@ def _instance(owner: type) -> Any:
     """A fresh instance for a method of ``owner``, ready for the method to be called."""
     name = owner.__name__
     if name == "AdaptiveConformalPredictor":
-        return owner(alpha=0.1).initialize(
-            initial_predictions=_normal(2, 30), initial_actuals=_normal(1, 30)
-        )
+        return owner(alpha=0.1).initialize(predictions=_normal(2, 30), actuals=_normal(1, 30))
     if name == "BellmanConformalPredictor":
         return owner(alpha=0.1).initialize(predictions=_normal(2, 30), actuals=_normal(1, 30))
     if name == "TimeSeriesBagger":
-        return owner(
-            base_model=_ridge(), strategy=_block_bootstrap(), n_estimators=3, random_state=0
-        ).fit(VALUES["X"](), VALUES["y"]())
+        return owner(base_model=_ridge(), strategy=_block_bootstrap(), n_estimators=3, rng=0).fit(
+            VALUES["X"](), VALUES["y"]()
+        )
     if name == "HACResult":
         from temporalcv.hac import newey_west_se
 

@@ -206,9 +206,9 @@ For the three tests delegated to arch, the scripts and their outputs are in
   rejected at a nominal 5% in 6.0% to 7.0% of 2,000 data sets with `floor(√n)`, and in 5.6% to
   13.3% with `floor(n^(1/3))` (the 13.3% at coefficient 0.9 with 100 observations;
   `docs/audits/evidence_2.6.0/arch_delegation/block_length_rule.py`).
-- **`spa_test` and `reality_check_test`: `h` sets the smallest block length** and no longer a HAC
-  bandwidth. The loss differential of an `h`-step forecast is autocorrelated up to lag `h − 1`, so
-  `block_size` must be an integer from `h` to the number of observations; anything else raises
+- **`spa_test` and `reality_check_test`: `horizon` sets the smallest block length** and no longer a
+  HAC bandwidth. The loss differential of an `h`-step forecast is autocorrelated up to lag `h − 1`,
+  so `block_length` must be an integer from `horizon` to the number of observations; anything else raises
   `ValueError`. The variance that studentizes the SPA statistic is the one the stationary
   bootstrap implies at that block length.
 - **`spa_test` and `reality_check_test` refuse six inputs with `ValueError`** where 2.5.0 returned
@@ -256,7 +256,7 @@ For the three tests delegated to arch, the scripts and their outputs are in
   (it raised statsmodels' `MissingDataError`). A series that is exactly the trend `regression`
   removes raises `ValueError`; with `regression="ct"` a straight line returned a statistic of
   −2.3e14 and a p-value of 0.
-- **Results for a given `random_state` differ from 2.5.0** in `spa_test` and `reality_check_test`:
+- **Results for a given seed differ from 2.5.0** in `spa_test` and `reality_check_test`:
   the draws are arch's.
 - **`tolerance` of `gate_theoretical_bounds` is a ratio, as in the two other AR(1) checks**
   ([#128](https://github.com/brandon-behring/temporalcv/issues/128); audit of 2026-12-08, C03
@@ -404,7 +404,7 @@ For the three tests delegated to arch, the scripts and their outputs are in
   arrays and every option are keyword-only. 174 callables change: the 135 of the top level
   (appendix B) and 39 that are public through their module only (appendix B2, added to the ADR
   in this release, each row read by hand). Until 3.0.0 such a call keeps its result and warns
-  with `FutureWarning`, which shows the call to write: `dm_test(e1, e2, h=2)` warns "Passing
+  with `FutureWarning`, which shows the call to write: `dm_test(e1, e2, horizon=2)` warns "Passing
   errors_1, errors_2 to dm_test by position is deprecated and will raise TypeError in temporalcv
   3.0.0. Pass them by keyword: dm_test(errors_1=..., errors_2=...)." A call with more positional
   arguments than the signature takes raises `TypeError` as before, without the warning.
@@ -416,8 +416,75 @@ For the three tests delegated to arch, the scripts and their outputs are in
   A record of every public signature (`tests/fixtures/public_signatures.json`, 411 of them)
   makes a renamed, reordered or re-defaulted parameter a reviewable diff.
 
+- **Fifteen spellings give way to one name per concept, and the old ones warn until 3.0.0**
+  ([#164](https://github.com/brandon-behring/temporalcv/issues/164); ADR 0003, decision 4 and
+  appendix C). 44 parameters are renamed: `h` becomes `horizon` in 12 callables; `random_state`
+  and `seed` become `rng` in 17 (next entry); `block_size` becomes `block_length` in
+  `predictive_signal_test`, `reality_check_test` and `spa_test`; `max_lags` becomes `max_lag` in
+  `adf_test`; `nlags` becomes `bandwidth` in `kpss_test`; `significance` becomes `alpha` in
+  `gate_residual_diagnostics`; `n_boot` becomes `n_bootstrap` in `check_bootstrap_strategy`;
+  `actual` and `predicted` become `actuals` and `predictions` in `pt_test` and the two
+  encompassing tests, as `initial_predictions` and `initial_actuals` do in
+  `AdaptiveConformalPredictor.initialize`; and `errors1` and `errors2` become `errors_1` and
+  `errors_2` in `compute_dm_influence`. An old keyword gives the result of the new one and warns
+  with `FutureWarning` at the caller's line: "dm_test(h=...) is deprecated and will be removed in
+  temporalcv 3.0.0. The parameter is named horizon: pass horizon=...". Both names in one call
+  raise `TypeError`. The signatures, and so `help()`, show the new names only.
+  - Type checkers read the signatures, so they report an old keyword or field as an error while
+    it still runs with the warning. For the same reason `inspect.signature` refuses a
+    `functools.partial` that binds an old keyword; calling it works, with the warning.
+  - Six result fields are renamed where they stand: `DMTestResult.h`, `CWTestResult.h` and
+    `EncompassingTestResult.h` become `horizon`, `RealityCheckResult.block_size` and
+    `SPATestResult.block_size` become `block_length`, and `WildBootstrapResult.p_value` becomes
+    `pvalue`. The old name reads the new field with a warning, and the constructor and
+    `dataclasses.replace(result, h=3)` take it with a warning. `to_dict()` writes both keys, the
+    old one right after the new, until 3.0.0, and the constructor takes such a mapping back
+    without a warning when both keys hold one value. `dataclasses.asdict` and
+    `dataclasses.fields` give the new names only. Each field keeps its position, so a result
+    pickled by 2.5.0 loads into it.
+  - In the `details` of `gate_residual_diagnostics` each test's p-value is under `"pvalue"` and
+    the level under `"alpha"`; the keys of 2.5.0, `"p_value"` and `"significance"`, stay beside
+    them until 3.0.0. The two shuffled-target gates report `"block_length"` beside
+    `"block_size"`. The keys new in this release take the canon's names: `adequacy_pvalue` and
+    `margin_pvalue`.
+  - `kpss_test` checks `bandwidth` itself: a value other than `"auto"`, `"legacy"`, `None` or an
+    integer from 0 to `n - 1` raises `ValueError` naming `bandwidth`. statsmodels' error named
+    `nlags`, and it took a negative count for 0. The docstring said that `"auto"` was `sqrt(n)`;
+    it is the data-dependent choice of Hobijn et al. (1998).
+  - Kept on purpose: `BlockedTimeSeriesCV(block_size=)`, the size of a fold's block;
+    `expected_block_length`, a mean; the scalar `actual` of the conformal predictors' `update`;
+    and `block_size` and `random_state` of `gate_signal_verification`, which leaves in 3.0.0.
+  - `STYLE.md` holds the canon. `tests/test_naming_canon.py` fails on a public parameter or field
+    that carries a retired spelling, and the documentation scan reports an old keyword or field
+    in the pages. The package's own calls, the documentation, the examples, the notebooks and the
+    tests use the new names.
+
+- **The seed is `rng`, and it also takes a `numpy.random.Generator`**
+  ([#163](https://github.com/brandon-behring/temporalcv/issues/163); ADR 0003, decision 3).
+  `random_state` becomes `rng` in 16 callables, among them `TimeSeriesBagger`,
+  `NestedWalkForwardCV`, the four bagger factories, `spa_test`, `reality_check_test`,
+  `predictive_signal_test`, `gate_synthetic_ar1`, `wild_cluster_bootstrap`, the block bootstraps
+  and the AR simulators, and `create_synthetic_dataset(seed=42)` becomes `rng=42`, the same
+  default. An integer gives the same numbers under either name: where a callable draws in two
+  stages, as `gate_synthetic_ar1` and `predictive_signal_test` with `bootstrap_ci=True` do, the
+  integer seeds each stage as before, and a Generator is drawn from by both in turn. A sequence
+  of integers still seeds a bagger as in 2.5.0. `True` and `False` raise `TypeError`: NumPy
+  took them for the seeds 1 and 0. `TimeSeriesBagger` and `NestedWalkForwardCV` store `rng` as
+  given and build the generator when they fit; their attribute `random_state` warns, and reads,
+  sets and deletes `rng`. One pickled by 2.5.0 loads with its seed under `rng`.
+  - **A `numpy.random.RandomState` warns, and 3.0.0 refuses it.** Where it worked, it works as in
+    2.5.0 and warns "A numpy.random.RandomState seed is deprecated and will raise TypeError in
+    temporalcv 3.0.0: pass the int seed, or numpy.random.default_rng(seed)". Where NumPy itself
+    refused it, in `default_rng` of NumPy 1.22 and in every `fit` of `TimeSeriesBagger`, the
+    `TypeError` now names that fix; `TimeSeriesBagger` also refuses it when it is built. Where a
+    callable draws in two stages, it warns once.
+
 ### Fixed
 
+- **`forecast_encompassing_test` checks `horizon` as `dm_test` does.** `True` ran as 1, and
+  `1.5` and `nan` failed inside the statistic with "'float' object cannot be interpreted as an
+  integer". `2.0` and NumPy integers become an `int`; `1.5` and `nan` raise `ValueError` and a
+  bool raises `TypeError`, each naming `horizon`.
 - **`AdaptiveConformalPredictor` moves its level, as Gibbs and Candès do, and its coverage no longer depends on the units of y** ([#55](https://github.com/brandon-behring/temporalcv/issues/55)).
   Each interval is now the prediction ± the ⌈(n+1)(1−α_t)⌉-th smallest of the latest n absolute
   errors, the cutoff of `SplitConformalPredictor`, and the level moves after each step by their
@@ -932,7 +999,7 @@ For the three tests delegated to arch, the scripts and their outputs are in
     when `model_metric < baseline_metric * (1 - E) * (1 - threshold)`. On a random walk `E` is 0 and
     the rule is the old one. `details` gains `expected_improvement`, `reference_ratio`,
     `halt_above`, `warn_above`, `improvement_beyond_expected`, `ar_order`, `max_lag`,
-    `lag_autocorrelation`, `horizon`, `n_actuals`, `autoregression_adequate`, `adequacy_p_value`
+    `lag_autocorrelation`, `horizon`, `n_actuals`, `autoregression_adequate`, `adequacy_pvalue`
     and `adequacy_lags`.
   - **A call without `actuals` gives the results of 2.5.0 and a `FutureWarning`.** The fixed
     thresholds assume a series close to a random walk. `actuals` will be required in 3.0.0. The
@@ -1055,8 +1122,8 @@ For the three tests delegated to arch, the scripts and their outputs are in
     with a tolerance scaled to the data, so `[0, 1, 0, 1, ...]` and a noiseless seasonal series
     are exact fits and a series with noise of relative size 1e-9 is not.
   - `details` gains `ar_order`, `ar_coefficients`, `max_lag`, `standard_error`, `margin`, `alpha`,
-    `n_test`, `n_residuals`, `adequacy_p_value`, `adequacy_lags`, `margin_assumption_warning`,
-    `margin_p_value` and `few_forecasts_warning`. `theoretical_mae` is the bound, and
+    `n_test`, `n_residuals`, `adequacy_pvalue`, `adequacy_lags`, `margin_assumption_warning`,
+    `margin_pvalue` and `few_forecasts_warning`. `theoretical_mae` is the bound, and
     `phi_estimate` is still the lag-1 autocorrelation.
   - Not changed: the bound is for a forecast from the series' own past. A correct model that uses
     another regressor is HALTed as before (98.6% of series when the regressor explains 64% of the
@@ -1104,7 +1171,7 @@ For the three tests delegated to arch, the scripts and their outputs are in
   - New keyword `halt_on_bias` (default `True`): with `False` a rejected mean is a WARN, as
     `halt_on_autocorr` and `halt_on_normality` do for the other two tests.
   - `details["tests"]["mean_zero"]` gains `ar_order`, `degrees_of_freedom`, `method`, `conclusive`,
-    `reason`, `unit_root_statistic`, `unit_root_critical_value`, `adequacy_p_value` and
+    `reason`, `unit_root_statistic`, `unit_root_critical_value`, `adequacy_pvalue` and
     `adequacy_lags`.
   - Constant residuals: all zeros give a p-value of 1 (it was NaN); another constant gives 0, as
     before. Residuals in two columns raise `ValueError` naming `residuals` (they raised

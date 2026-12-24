@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from temporalcv import _rng
 from temporalcv._keyword_only import keyword_only_after
 from temporalcv._typing import ArrayLike
 
@@ -222,7 +223,7 @@ def simulate_arma(
     else:
         burn_in = _validate_int(burn_in, "burn_in", minimum=0)
 
-    generator = np.random.default_rng(rng)
+    generator = _rng.generator(rng)
     total = burn_in + n
     eps = generator.normal(0.0, sigma, size=(n_paths, total))
     y = np.zeros((n_paths, total))

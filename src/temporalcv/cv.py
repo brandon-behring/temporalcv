@@ -64,6 +64,8 @@ from sklearn.base import clone
 from sklearn.model_selection import BaseCrossValidator
 
 from temporalcv._keyword_only import keyword_only_after
+from temporalcv._renamed import RenamedAttribute, renamed_keywords, renamed_state
+from temporalcv._rng import generator
 from temporalcv._serialization import _jsonify, date_to_json
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
@@ -2511,8 +2513,9 @@ class NestedWalkForwardCV:
         the search warns and takes the first candidate without scoring any.
     refit : bool, default=True
         If True, refit the estimator on all data using best_params after CV.
-    random_state : int, optional
-        Random seed for reproducible randomized search.
+    rng : numpy.random.Generator, int or None, optional
+        Seed of the randomized search: an int gives the same candidates at every fit, a
+        Generator is drawn from at each fit and advances, and None gives new candidates.
     n_jobs : int, default=1
         Number of parallel jobs. -1 uses all cores.
     verbose : int, default=0
@@ -2608,6 +2611,14 @@ class NestedWalkForwardCV:
     sklearn.model_selection.GridSearchCV : sklearn's grid search (non-temporal).
     """
 
+    # The old name of rng, until 3.0.0 (ADR 0003, decision 4)
+    random_state = RenamedAttribute("random_state", "rng")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # A search pickled by 2.5.0 holds its seed under random_state
+        self.__dict__.update(renamed_state(state, random_state="rng"))
+
+    @renamed_keywords(random_state="rng")
     @keyword_only_after(1)
     def __init__(
         self,
@@ -2624,7 +2635,7 @@ class NestedWalkForwardCV:
         window_size: int | None = None,
         scoring: str | Any = "neg_mean_squared_error",
         refit: bool = True,
-        random_state: int | None = None,
+        rng: np.random.Generator | int | None = None,
         n_jobs: int = 1,
         verbose: int = 0,
     ) -> None:
@@ -2675,7 +2686,7 @@ class NestedWalkForwardCV:
         self.window_size = window_size
         self.scoring = scoring
         self.refit = refit
-        self.random_state = random_state
+        self.rng = rng
         self.n_jobs = n_jobs
         self.verbose = verbose
 
@@ -2709,7 +2720,7 @@ class NestedWalkForwardCV:
             assert self.n_iter is not None
 
             if rng is None:
-                rng = np.random.default_rng(self.random_state)
+                rng = generator(self.rng)
 
             combinations = []
             for _ in range(self.n_iter):
@@ -2895,7 +2906,7 @@ class NestedWalkForwardCV:
         y_arr = np.asarray(y)
 
         # Get parameter combinations
-        rng = np.random.default_rng(self.random_state)
+        rng = generator(self.rng)
         param_combinations = self._get_param_combinations(rng)
         if not param_combinations:
             raise ValueError(

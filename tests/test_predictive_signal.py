@@ -102,7 +102,7 @@ class TestTheNumbersAreTheDocumentedTest:
         expected = _by_hand(X, y, n_shuffles=39, seed=7)
 
         result = predictive_signal_test(
-            LinearRegression(), X, y, n_shuffles=39, permutation="iid", random_state=7
+            LinearRegression(), X, y, n_shuffles=39, permutation="iid", rng=7
         )
 
         assert result.mae_model == pytest.approx(expected["mae_model"], rel=1e-12)
@@ -118,7 +118,7 @@ class TestTheNumbersAreTheDocumentedTest:
     ) -> None:
         X, y = with_signal
 
-        result = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+        result = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, rng=0)
 
         assert result.has_signal is True
         assert result.pvalue == pytest.approx(1 / 100)  # no shuffle did as well as the target
@@ -129,7 +129,7 @@ class TestTheNumbersAreTheDocumentedTest:
     ) -> None:
         X, y = without_signal
 
-        result = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+        result = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, rng=0)
 
         assert result.has_signal is False
         assert result.pvalue >= result.alpha
@@ -140,10 +140,10 @@ class TestTheNumbersAreTheDocumentedTest:
         X, y = with_signal
 
         loose = predictive_signal_test(
-            LinearRegression(), X, y, method="effect_size", threshold=0.05, random_state=0
+            LinearRegression(), X, y, method="effect_size", threshold=0.05, rng=0
         )
         strict = predictive_signal_test(
-            LinearRegression(), X, y, method="effect_size", threshold=0.99, random_state=0
+            LinearRegression(), X, y, method="effect_size", threshold=0.99, rng=0
         )
 
         assert loose.improvement_ratio == strict.improvement_ratio
@@ -162,10 +162,10 @@ class TestSignalIsAPassInAReport:
         without_signal: tuple[np.ndarray, np.ndarray],
     ) -> None:
         found = predictive_signal_test(
-            LinearRegression(), *with_signal, n_shuffles=99, random_state=0
+            LinearRegression(), *with_signal, n_shuffles=99, rng=0
         ).to_gate()
         missing = predictive_signal_test(
-            LinearRegression(), *without_signal, n_shuffles=99, random_state=0
+            LinearRegression(), *without_signal, n_shuffles=99, rng=0
         ).to_gate()
 
         assert (found.name, found.status) == ("predictive_signal", GateStatus.PASS)
@@ -179,9 +179,9 @@ class TestSignalIsAPassInAReport:
         self, with_signal: tuple[np.ndarray, np.ndarray]
     ) -> None:
         X, y = with_signal
-        by_p = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+        by_p = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, rng=0)
         by_size = predictive_signal_test(
-            LinearRegression(), X, y, method="effect_size", threshold=0.1, random_state=0
+            LinearRegression(), X, y, method="effect_size", threshold=0.1, rng=0
         )
 
         assert (by_p.to_gate().metric_value, by_p.to_gate().threshold) == (by_p.pvalue, 0.05)
@@ -204,7 +204,7 @@ class TestSignalIsAPassInAReport:
         halting_reports = {}
         for name, X in (("clean", lags), ("leaking", np.column_stack([lags, centred_mean]))):
             model_mae = float(np.mean(_walk_forward_errors(X, y)))
-            signal = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+            signal = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, rng=0)
             plausible = gate_suspicious_improvement(
                 model_metric=model_mae, baseline_metric=persistence_mae
             )
@@ -220,16 +220,17 @@ class TestSignalIsAPassInAReport:
     def test_a_misspelled_on_signal_raises(
         self, with_signal: tuple[np.ndarray, np.ndarray]
     ) -> None:
-        result = predictive_signal_test(
-            LinearRegression(), *with_signal, n_shuffles=20, random_state=0
-        )
+        result = predictive_signal_test(LinearRegression(), *with_signal, n_shuffles=20, rng=0)
 
         with pytest.raises(ValueError, match="on_signal must be one of 'pass', 'halt'; got 'Pass'"):
             result.to_gate(on_signal="Pass")  # type: ignore[arg-type]
 
 
 class TestTheGateIsUnchanged:
-    """``gate_signal_verification`` returns what it returned, plus two keys in ``details``."""
+    """``gate_signal_verification`` returns what it returned, plus three keys in ``details``.
+
+    ``block_length`` is ``block_size`` under the canon's name (ADR 0003, decision 4).
+    """
 
     KEYS_OF_2_4_1 = {
         "mae_real",
@@ -262,7 +263,12 @@ class TestTheGateIsUnchanged:
 
         assert gate.name == "signal_verification"
         assert gate.status == (GateStatus.HALT if expected_signal else GateStatus.PASS)
-        assert set(gate.details) == self.KEYS_OF_2_4_1 | {"signal_detected", "interpretation"}
+        assert set(gate.details) == self.KEYS_OF_2_4_1 | {
+            "signal_detected",
+            "interpretation",
+            "block_length",
+        }
+        assert gate.details["block_length"] == gate.details["block_size"]
         assert gate.details["signal_detected"] is expected_signal
         assert ("Signal present" in gate.details["interpretation"]) is expected_signal
 
@@ -289,10 +295,10 @@ class TestTheGateIsUnchanged:
         self, with_signal: tuple[np.ndarray, np.ndarray]
     ) -> None:
         X, y = with_signal
-        settings = {"n_shuffles": 49, "random_state": 5, "bootstrap_ci": True, "n_bootstrap": 30}
+        settings = {"n_shuffles": 49, "bootstrap_ci": True, "n_bootstrap": 30}
 
-        gate = gate_signal_verification(LinearRegression(), X, y, **settings)
-        same = predictive_signal_test(LinearRegression(), X, y, **settings).to_gate(
+        gate = gate_signal_verification(LinearRegression(), X, y, **settings, random_state=5)
+        same = predictive_signal_test(LinearRegression(), X, y, **settings, rng=5).to_gate(
             on_signal="halt"
         )
 
@@ -330,7 +336,7 @@ class TestTheGateIsDeprecated:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            found = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+            found = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, rng=0)
             gate = found.to_gate(on_signal="halt")
 
         assert (gate.name, gate.status) == ("signal_verification", GateStatus.HALT)
@@ -362,9 +368,7 @@ class TestTheResult:
     def test_it_is_frozen_and_serializable(
         self, with_signal: tuple[np.ndarray, np.ndarray]
     ) -> None:
-        result = predictive_signal_test(
-            LinearRegression(), *with_signal, n_shuffles=20, random_state=0
-        )
+        result = predictive_signal_test(LinearRegression(), *with_signal, n_shuffles=20, rng=0)
 
         assert isinstance(result, SignalTestResult)
         with pytest.raises(dataclasses.FrozenInstanceError):
@@ -377,9 +381,7 @@ class TestTheResult:
     def test_the_gate_gets_its_own_copy_of_the_details(
         self, with_signal: tuple[np.ndarray, np.ndarray]
     ) -> None:
-        result = predictive_signal_test(
-            LinearRegression(), *with_signal, n_shuffles=20, random_state=0
-        )
+        result = predictive_signal_test(LinearRegression(), *with_signal, n_shuffles=20, rng=0)
 
         gate = result.to_gate()
         gate.details["pvalue"] = -1.0
@@ -391,7 +393,7 @@ class TestTheResult:
     ) -> None:
         model = LinearRegression()
 
-        predictive_signal_test(model, *with_signal, n_shuffles=20, random_state=0)
+        predictive_signal_test(model, *with_signal, n_shuffles=20, rng=0)
 
         assert not hasattr(model, "coef_")
 
@@ -413,7 +415,7 @@ class TestWarningsPointAtTheCaller:
         X, y = with_signal
 
         with pytest.warns(UserWarning, match="can never HALT at alpha=0.05") as from_test:
-            predictive_signal_test(LinearRegression(), X, y, n_shuffles=5, random_state=0)
+            predictive_signal_test(LinearRegression(), X, y, n_shuffles=5, rng=0)
         with pytest.warns(UserWarning, match="can never HALT at alpha=0.05") as from_gate:
             gate_signal_verification(LinearRegression(), X, y, n_shuffles=5, random_state=0)
 

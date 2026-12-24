@@ -259,8 +259,8 @@ Use Pesaran-Timmermann test for direction accuracy:
 from temporalcv import pt_test
 
 result = pt_test(
-    actual=test_actuals,
-    predicted=test_predictions,
+    actuals=test_actuals,
+    predictions=test_predictions,
     move_threshold=threshold  # 3-class mode
 )
 

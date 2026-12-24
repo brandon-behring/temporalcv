@@ -18,7 +18,7 @@ class TimeSeriesBagger:
         strategy: BootstrapStrategy,
         n_estimators: int = 20,
         aggregation: Literal["mean", "median"] = "mean",
-        random_state: int | None = None,
+        rng: np.random.Generator | int | None = None,
     )
 ```
 
@@ -30,7 +30,7 @@ class TimeSeriesBagger:
 | `strategy` | `BootstrapStrategy` | required | Bootstrap strategy |
 | `n_estimators` | `int` | `20` | Number of bootstrap estimators |
 | `aggregation` | `str` | `"mean"` | How to combine predictions |
-| `random_state` | `int` or `None` | `None` | Random seed; `None` is not reproducible |
+| `rng` | `int`, `numpy.random.Generator` or `None` | `None` | Seed; `None` is not reproducible. `random_state` before 2.6.0 |
 
 **Attributes** (after `fit`):
 
@@ -38,10 +38,10 @@ class TimeSeriesBagger:
 - `strategy_`: this bagger's own copy of `strategy`, taken when it was fitted;
   `predict` reads the copy
 
-**Seeds**: `random_state` spawns one child seed for the bootstrap samples and one
+**Seeds**: `rng` spawns one child seed for the bootstrap samples and one
 for each estimator. An estimator's child seed sets every `random_state` parameter
 of the cloned base model that is `None` (scikit-learn parameter protocol, nested
-parameters included), so two fits with the same `random_state` give identical
+parameters included), so two fits with the same integer `rng` give identical
 predictions for a stochastic base model such as a random forest. A `random_state`
 set on the base model is kept, and all estimators then share it. A base model that
 draws random numbers without a `random_state` parameter is not made reproducible.
@@ -168,7 +168,7 @@ def create_block_bagger(
     n_estimators: int = 20,
     block_length: Optional[int] = None,
     aggregation: str = "mean",
-    random_state: Optional[int] = None,
+    rng: np.random.Generator | int | None = None,
 ) -> TimeSeriesBagger
 ```
 
@@ -182,7 +182,7 @@ bagger = create_block_bagger(
     Ridge(alpha=1.0),
     n_estimators=50,
     block_length=10,
-    random_state=42
+    rng=42
 )
 
 bagger.fit(X_train, y_train)
@@ -201,7 +201,7 @@ def create_stationary_bagger(
     n_estimators: int = 20,
     expected_block_length: Optional[float] = None,
     aggregation: str = "mean",
-    random_state: Optional[int] = None,
+    rng: np.random.Generator | int | None = None,
 ) -> TimeSeriesBagger
 ```
 
@@ -217,7 +217,7 @@ def create_feature_bagger(
     n_estimators: int = 20,
     max_features: float = 0.7,
     aggregation: str = "mean",
-    random_state: Optional[int] = None,
+    rng: np.random.Generator | int | None = None,
 ) -> TimeSeriesBagger
 ```
 
@@ -258,7 +258,7 @@ bagger = create_block_bagger(
     Ridge(alpha=1.0),
     n_estimators=50,
     block_length=15,
-    random_state=42
+    rng=42
 )
 bagger.fit(X[:train_end], y[:train_end])
 
