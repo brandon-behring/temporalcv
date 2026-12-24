@@ -4,8 +4,9 @@ Positional calls that temporalcv 3.0.0 refuses warn until then (ADR 0003, decisi
 From 3.0.0 a public function, constructor or method takes by position only its leading data;
 every other parameter is keyword-only. Appendices B and B2 of the ADR give each prefix. Until
 3.0.0, ``keyword_only_after`` records the prefix and warns when a call passes more by position.
-It forwards the call unchanged, so the result is the one the call gave before. A call with more
-positional arguments than the signature takes raises ``TypeError`` without the warning.
+It forwards the call unchanged, so the result is the one the call gave before. A call that does
+not bind to the signature (an argument too many, missing or given twice, or an unknown keyword)
+raises its ``TypeError`` without the warning.
 scikit-learn moved to keyword-only arguments the same way between its releases 0.23 and 1.0.
 """
 
@@ -35,21 +36,27 @@ def keyword_only_after(count: int) -> Callable[[_F], _F]:
     Parameters
     ----------
     count : int
-        The parameters that stay positional in 3.0.0, not counting ``self`` or ``cls``.
+        The parameters that stay positional in 3.0.0, not counting ``self`` or ``cls``. The
+        first parameter is taken as a method's receiver when it has one of those names and the
+        function is defined in a class body; no other is.
 
     Returns
     -------
     Callable
-        A decorator for a function or method (under ``classmethod``, when there is one).
+        A decorator for a function or method, applied below ``classmethod`` or
+        ``staticmethod`` when there is one.
         The decorated callable keeps its signature and its result; a positional call beyond
         the prefix gives a ``FutureWarning`` that names the parameters and the keyword call.
 
     Raises
     ------
     TypeError
-        When the callable takes ``*args``, or ``count`` is not a non-negative integer.
+        When the callable takes ``*args``, is a ``classmethod`` or ``staticmethod`` object (the
+        decorator goes below them), or is decorated already; or when ``count`` is not a
+        non-negative integer.
     ValueError
-        When ``count`` leaves no parameter to make keyword-only.
+        When ``count`` leaves no parameter to make keyword-only, or is smaller than the number
+        of positional-only parameters, which cannot be passed by keyword.
 
     Examples
     --------
@@ -71,10 +78,17 @@ temporalcv 3.0.0. Pass it by keyword: scale(values, factor=...).
         raise TypeError(f"count must be a non-negative integer, got {count!r}")
 
     def decorate(function: _F) -> _F:
-        parameters = list(inspect.signature(function).parameters.values())
+        if isinstance(function, (classmethod, staticmethod)):
+            raise TypeError(
+                "keyword_only_after goes below @classmethod and @staticmethod, on the function"
+            )
+        if hasattr(function, PREFIX_ATTRIBUTE):
+            raise TypeError(f"{function.__qualname__} is decorated already")
+        signature = inspect.signature(function)
+        parameters = list(signature.parameters.values())
         if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in parameters):
             raise TypeError(f"{function.__qualname__} takes *args: its calls cannot be checked")
-        bound_first = bool(parameters) and parameters[0].name in ("self", "cls")
+        bound_first = _takes_receiver(function, parameters)
         offset = 1 if bound_first else 0
         slots = [p.name for p in parameters[offset:] if p.kind in _POSITIONAL_KINDS]
         if count >= len(slots):
@@ -82,13 +96,19 @@ temporalcv 3.0.0. Pass it by keyword: scale(values, factor=...).
                 f"{function.__qualname__} has {len(slots)} positional parameters: a prefix of "
                 f"{count} makes none of them keyword-only"
             )
+        only = sum(p.kind is inspect.Parameter.POSITIONAL_ONLY for p in parameters[offset:])
+        if count < only:
+            raise ValueError(
+                f"{function.__qualname__} takes {only} parameters by position only: a prefix of "
+                f"{count} would ask for one of them by keyword"
+            )
         name, short = _names(function, bound_first)
-        limit, most = offset + count, offset + len(slots)
+        limit = offset + count
 
         @functools.wraps(function)
         def warning_on_position(*args: Any, **kwargs: Any) -> Any:
-            # More than the signature takes raises TypeError below, with or without a warning.
-            if limit < len(args) <= most:
+            # A call that does not bind raises its TypeError below, without the warning.
+            if len(args) > limit and _binds(signature, args, kwargs):
                 passed = slots[count : len(args) - offset]
                 warnings.warn(
                     _message(name, short, slots[:count], passed),
@@ -101,6 +121,24 @@ temporalcv 3.0.0. Pass it by keyword: scale(values, factor=...).
         return cast(_F, warning_on_position)
 
     return decorate
+
+
+def _takes_receiver(function: Callable[..., Any], parameters: list[inspect.Parameter]) -> bool:
+    """Whether the first parameter is the receiver of a method: ``self`` or ``cls`` in a class."""
+    if not parameters or parameters[0].name not in ("self", "cls"):
+        return False
+    if parameters[0].kind not in _POSITIONAL_KINDS:
+        return False
+    enclosing = function.__qualname__.rpartition(".")[0]
+    return bool(enclosing) and not enclosing.endswith("<locals>")
+
+
+def _binds(signature: inspect.Signature, args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
+    try:
+        signature.bind(*args, **kwargs)
+    except TypeError:
+        return False
+    return True
 
 
 def _names(function: Callable[..., Any], bound_first: bool) -> tuple[str, str]:

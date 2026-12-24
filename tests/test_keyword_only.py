@@ -16,6 +16,7 @@ import pytest
 from sklearn.base import BaseEstimator, clone
 
 from temporalcv._keyword_only import PREFIX_ATTRIBUTE, keyword_only_after
+from tests._keyword_calls import by_keyword
 
 
 @keyword_only_after(0)
@@ -161,12 +162,24 @@ def test_an_error_of_the_call_is_raised_after_the_warning() -> None:
         paired(A, B[:2], 2.0)
 
 
-def test_more_arguments_than_the_signature_takes_raise_without_the_warning() -> None:
+@pytest.mark.parametrize(
+    ("call", "message"),
+    [
+        (lambda: paired(A, B, 1.0, 2.0), "takes from 2 to 3 positional arguments"),
+        (lambda: with_data(A, 5, max_lag=5), "multiple values for argument 'max_lag'"),
+        (lambda: with_data(A, 5, lags=5), "unexpected keyword argument 'lags'"),
+        (lambda: paired(A), "missing 1 required positional argument: 'actuals'"),
+    ],
+    ids=["an argument too many", "an argument twice", "an unknown keyword", "a missing argument"],
+)
+def test_a_call_that_does_not_bind_raises_its_type_error_without_the_warning(
+    call: Any, message: str
+) -> None:
     """The call fails with or without the decorator: a warning about 3.0.0 would add nothing."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        with pytest.raises(TypeError, match="takes from 2 to 3 positional arguments"):
-            paired(A, B, 1.0, 2.0)  # type: ignore[call-arg]
+        with pytest.raises(TypeError, match=message):
+            call()
 
 
 @pytest.mark.parametrize("count", [-1, 1.0, True, "1"])
@@ -189,3 +202,93 @@ def test_a_function_that_takes_args_raises() -> None:
 
     with pytest.raises(TypeError, match=r"takes \*args"):
         keyword_only_after(0)(varargs)
+
+
+def test_a_prefix_shorter_than_the_positional_only_parameters_raises() -> None:
+    def positional_only(series: Any, lags: int, /, alpha: float = 0.05) -> Any:
+        return series, lags, alpha
+
+    with pytest.raises(ValueError, match="takes 2 parameters by position only"):
+        keyword_only_after(1)(positional_only)
+    assert getattr(keyword_only_after(2)(positional_only), PREFIX_ATTRIBUTE) == 2
+
+
+@pytest.mark.parametrize("wrap", [staticmethod, classmethod])
+def test_the_decorator_goes_below_staticmethod_and_classmethod(wrap: Any) -> None:
+    """Above them it would replace the descriptor by a function that receives the instance."""
+
+    def method(cls: Any, values: Any, factor: float = 2.0) -> Any:
+        return values, factor
+
+    with pytest.raises(TypeError, match="goes below @classmethod and @staticmethod"):
+        keyword_only_after(1)(wrap(method))
+
+
+def test_a_function_is_decorated_once() -> None:
+    with pytest.raises(TypeError, match="is decorated already"):
+        keyword_only_after(1)(with_data)
+
+
+def test_a_function_outside_a_class_has_no_receiver() -> None:
+    """``cls`` is the receiver of a method only: a function's first parameter counts."""
+
+    def build(cls: Any, size: int = 3) -> Any:
+        return cls, size
+
+    decorated = keyword_only_after(1)(build)
+    with pytest.warns(FutureWarning, match=r"Passing size to .*build by position"):
+        assert decorated(list, 4) == (list, 4)
+
+
+def test_the_test_helper_reads_the_attribute_the_decorator_writes() -> None:
+    """``by_keyword`` spells the name itself, so that it outlives this module in 3.0.0."""
+    from tests import _keyword_calls
+
+    assert _keyword_calls._PREFIX == PREFIX_ATTRIBUTE
+
+
+# ---------------------------------------------------------------------------------------
+# The test helper by_keyword
+# ---------------------------------------------------------------------------------------
+
+
+def test_the_helper_passes_by_name_what_follows_the_prefix() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert by_keyword(paired, A, B, 2.0) == paired(predictions=A, actuals=B, weight=2.0)
+        series, max_lag, regression = by_keyword(with_data, A, 5, "ct")
+        splitter = by_keyword(Splitter, 3, "sliding")
+    assert series is A and (max_lag, regression) == (5, "ct")
+    assert (splitter.n_splits, splitter.window_type) == (3, "sliding")
+
+
+def test_the_helper_reads_an_undecorated_signature_as_in_3_0_0() -> None:
+    def three_zero(values: Any, *, factor: float = 2.0, offset: float = 0.0) -> Any:
+        return values, factor, offset
+
+    assert by_keyword(three_zero, 1, 3.0, 4.0) == (1, 3.0, 4.0)
+
+
+def test_the_helper_keeps_positional_only_parameters_in_their_place() -> None:
+    def plain(x: Any, /, y: int = 1, *, z: int = 2) -> Any:
+        return x, y, z
+
+    def decorated(x: Any, /, y: int = 1, z: int = 2) -> Any:
+        return x, y, z
+
+    assert by_keyword(plain, 10, 20) == (10, 20, 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert by_keyword(keyword_only_after(1)(decorated), 10, 20, 30) == (10, 20, 30)
+
+
+def test_the_helper_passes_by_position_to_a_callable_that_takes_args() -> None:
+    def gather(first: Any, *rest: Any, key: int = 0) -> Any:
+        return first, rest, key
+
+    assert by_keyword(gather, 1, 2, 3, key=4) == (1, (2, 3), 4)
+
+
+def test_the_helper_refuses_more_arguments_than_the_signature_names() -> None:
+    with pytest.raises(TypeError, match="takes 3 arguments, 4 given"):
+        by_keyword(paired, A, B, 1.0, 2.0)

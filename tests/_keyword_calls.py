@@ -14,29 +14,36 @@ import inspect
 from typing import Any
 
 _PREFIX = "_positional_prefix"  # temporalcv._keyword_only.PREFIX_ATTRIBUTE
-_BY_NAME = (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+_POSITIONAL = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+_IN_ORDER = (*_POSITIONAL, inspect.Parameter.KEYWORD_ONLY)
 
 
 def by_keyword(function: Any, *args: Any, **kwargs: Any) -> Any:
     """
     Call ``function(*args, **kwargs)``, with each argument of ``args`` past the prefix by name.
 
-    The prefix is the one the keyword-only decorator records; without the decorator (3.0.0),
-    it is the number of parameters that can still be given by position.
+    ``function`` is a function, a class or a bound method. The prefix is the one the keyword-only
+    decorator records; without the decorator (3.0.0), it is the number of parameters that can
+    still be given by position. A positional-only parameter stays positional, and a callable
+    that takes ``*args`` gets every argument by position, since its extra arguments have no name.
 
     Examples
     --------
     >>> import numpy as np
-    >>> from temporalcv import compute_mae
+    >>> from temporalcv.metrics import compute_mae
     >>> by_keyword(compute_mae, np.array([1.0, 2.0]), np.array([1.0, 4.0]))
     1.0
     """
-    parameters = [p for p in inspect.signature(function).parameters.values() if p.kind in _BY_NAME]
+    parameters = list(inspect.signature(function).parameters.values())
+    if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in parameters):
+        return function(*args, **kwargs)
     target = function.__init__ if inspect.isclass(function) else function
     prefix = getattr(target, _PREFIX, None)
-    if prefix is None:
-        prefix = sum(p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD for p in parameters)
-    if len(args) > len(parameters):
-        raise TypeError(f"{function!r} takes {len(parameters)} arguments, {len(args)} given")
-    named = {p.name: value for p, value in zip(parameters[prefix:], args[prefix:])}
+    if not isinstance(prefix, int) or isinstance(prefix, bool):
+        prefix = sum(p.kind in _POSITIONAL for p in parameters)
+    prefix = max(prefix, sum(p.kind is inspect.Parameter.POSITIONAL_ONLY for p in parameters))
+    in_order = [p for p in parameters if p.kind in _IN_ORDER]
+    if len(args) > len(in_order):
+        raise TypeError(f"{function!r} takes {len(in_order)} arguments, {len(args)} given")
+    named = {p.name: value for p, value in zip(in_order[prefix:], args[prefix:])}
     return function(*args[:prefix], **named, **kwargs)
