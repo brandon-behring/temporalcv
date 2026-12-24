@@ -1189,7 +1189,10 @@ For the three tests delegated to arch, the scripts and their outputs are in
     coverage table is in the job summary.
   - The link check reported nothing (`|| true`). Each broken or timed-out external link is now a
     warning on its page and line (`scripts/report_broken_links.py`), and the step fails when the
-    check itself does not run. The HTML build already fails on a broken internal link or anchor.
+    check itself does not run. A link that the site refuses to automated requests (401 or 403),
+    as the publishers behind most DOIs do, is listed in the job summary without a warning: the
+    first run found 8 such DOIs and no other broken link. The HTML build already fails on a
+    broken internal link or anchor.
 
 ### Documentation
 

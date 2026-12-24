@@ -183,6 +183,32 @@ def test_a_broken_link_is_a_warning_on_its_page_and_line(
     assert summary.read_text() == f"### External links\n\n{printed[-1]}\n"
 
 
+def test_a_link_a_site_refused_to_the_checker_is_listed_without_a_warning(
+    links: ModuleType,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Publishers answer 403 to automated requests for the DOIs of most papers."""
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    doi = "https://doi.org/10.1080/07350015.1995.10524599"
+    found = output(
+        tmp_path / "output.json",
+        link("broken", uri=doi, info="403 Client Error: Forbidden for url: https://example.org"),
+        link("broken", info="404 Client Error: Not Found for url: https://example.org/a"),
+    )
+
+    assert links.main([str(found)]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert [line for line in printed if line.startswith("::warning")] == [
+        "::warning file=docs/api/gates.md,line=12::https://example.org/a is broken: "
+        "404 Client Error: Not Found for url: https://example.org/a"
+    ]
+    assert printed[-1] == "Checked 2 links: 1 broken, 1 refused."
+    assert f"- `docs/api/gates.md:12` {doi}" in summary.read_text()
+
+
 def test_a_property_is_escaped(links: ModuleType) -> None:
     record = {**link("broken"), "filename": "a,b:c.md"}
 

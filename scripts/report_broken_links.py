@@ -2,10 +2,14 @@
 Report the external links that Sphinx's link check found broken, as warnings (#152).
 
 The HTML build fails on a broken internal link or anchor (``-W``; ``myst.xref_missing``). An
-external link fails for reasons outside this repository, such as a site that is down or that
-refuses automated requests, so this script prints each broken or timed-out one as a GitHub
-Actions warning on its page and line, adds the counts to the job summary, and passes. Until
-2.6.0 the step ran ``sphinx-build -b linkcheck ... || true`` and reported nothing.
+external link fails for reasons outside this repository, such as a site that is down, so this
+script prints each broken or timed-out one as a GitHub Actions warning on its page and line, adds
+the counts to the job summary, and passes. Until 2.6.0 the step ran
+``sphinx-build -b linkcheck ... || true`` and reported nothing.
+
+A site that refuses automated requests answers 401 or 403, which Sphinx counts as broken: the
+publishers behind most DOIs do. Such a link is counted as refused and listed in the job summary,
+without a warning, since a browser opens it.
 
 It fails when the check did not run: the output file is missing, or holds no link.
 
@@ -26,8 +30,19 @@ from pathlib import Path
 from typing import Any
 
 # The statuses of Sphinx's link check that are reported; the others are working, redirected,
-# ignored, unchecked (a local file) or rate-limited
+# ignored, unchecked (a local file), rate-limited and, from this script, refused
 REPORTED = ("broken", "timeout")
+
+# The answers of a site that refuses automated requests, at the start of Sphinx's message
+REFUSALS = ("401 Client Error", "403 Client Error")
+
+
+def kind(record: dict[str, Any]) -> str:
+    """The record's status, with a broken link that a site refused to the checker as refused."""
+    status = str(record["status"])
+    if status == "broken" and str(record["info"]).startswith(REFUSALS):
+        return "refused"
+    return status
 
 
 def read(path: Path) -> list[dict[str, Any]]:
@@ -62,16 +77,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     arguments = parser.parse_args(argv)
     records = read(arguments.output)
-    counts = Counter(str(record["status"]) for record in records)
+    counts = Counter(kind(record) for record in records)
     for record in records:
-        if record["status"] in REPORTED:
+        if kind(record) in REPORTED:
             print(annotation(record, arguments.source))
     line = summary(counts)
     print(line)
+    refused = [
+        f"- `{arguments.source}/{record['filename']}:{record['lineno']}` {record['uri']}"
+        for record in records
+        if kind(record) == "refused"
+    ]
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if step_summary:
         with open(step_summary, "a", encoding="utf-8") as out:
             out.write(f"### External links\n\n{line}\n")
+            if refused:
+                out.write("\nRefused to the checker, to be opened in a browser:\n\n")
+                out.write("\n".join(refused) + "\n")
     return 0
 
 
