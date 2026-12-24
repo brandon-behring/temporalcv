@@ -126,8 +126,8 @@ def predictive_signal_test(
     threshold: float = 0.05,
     n_cv_splits: int = 3,
     permutation: Literal["iid", "block"] = "block",
-    block_size: Union[int, Literal["auto"]] = "auto",
-    random_state: Optional[int] = None,
+    block_length: Union[int, Literal["auto"]] = "auto",
+    rng: np.random.Generator | int | None = None,
     method: Literal["effect_size", "permutation"] = "permutation",
     alpha: float = 0.05,
     strict: bool = False,
@@ -149,8 +149,8 @@ def predictive_signal_test(
 | `threshold` | `float` | `0.05` | Improvement ratio above which the model has signal (effect_size mode only) |
 | `n_cv_splits` | `int` | `3` | Number of CV splits for evaluation |
 | `permutation` | `str` | `"block"` | Shuffle type: "iid" (random) or "block" (preserves autocorrelation) |
-| `block_size` | `int\|"auto"` | `"auto"` | Block size for block permutation |
-| `random_state` | `int` | `None` | Random seed for reproducibility |
+| `block_length` | `int\|"auto"` | `"auto"` | Length of the blocks of the block permutation; `block_size` before 2.6.0 |
+| `rng` | `int`, `numpy.random.Generator` or `None` | `None` | Seed; `random_state` before 2.6.0 |
 | `method` | `str` | `"permutation"` | Decision method: "permutation" (p-value) or "effect_size" (improvement ratio) |
 | `alpha` | `float` | `0.05` | Significance level for permutation mode (signal if p < alpha) |
 | `strict` | `bool` | `False` | In permutation mode, use at least 199 shuffles (smallest p-value 0.005) |
@@ -243,7 +243,7 @@ def walk_forward_mae(X):
 persistence_mae = float(np.mean([np.abs(y[s : s + 50] - y[s - 1 : s + 49]).mean() for s in starts]))
 
 for name, X in (("clean", lags), ("leaking", np.column_stack([lags, centred_mean]))):
-    signal = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, random_state=0)
+    signal = predictive_signal_test(LinearRegression(), X, y, n_shuffles=99, rng=0)
     improvement = gate_suspicious_improvement(model_metric=walk_forward_mae(X), baseline_metric=persistence_mae, actuals=y)
     report = run_gates([signal.to_gate(), improvement])
     print(f"{name:8s} has_signal={signal.has_signal}  p={signal.pvalue:.2f}  report={report.status}")
@@ -308,7 +308,7 @@ def gate_synthetic_ar1(
     n_lags: int = 5,
     tolerance: float = 1.5,
     n_cv_splits: int = 3,
-    random_state: Optional[int] = None,
+    rng: np.random.Generator | int | None = None,
     *,
     # Bootstrap CI parameters (keyword-only)
     bootstrap_ci: bool = False,
@@ -329,7 +329,7 @@ def gate_synthetic_ar1(
 | `n_lags` | `int` | `5` | Lag features to create |
 | `tolerance` | `float` | `1.5` | How much better model can be than theoretical |
 | `n_cv_splits` | `int` | `3` | Walk-forward splits for the out-of-sample MAE |
-| `random_state` | `int` | `None` | Random seed |
+| `rng` | `int`, `numpy.random.Generator` or `None` | `None` | Seed; `random_state` before 2.6.0 |
 | `bootstrap_ci` | `bool` | `False` | Enable block bootstrap confidence intervals |
 | `n_bootstrap` | `int` | `100` | Number of bootstrap replications |
 | `bootstrap_alpha` | `float` | `0.05` | Significance level for CI (0.05 = 95% CI) |
@@ -408,7 +408,7 @@ model_metric < baseline_metric * (1 - E) * (1 - threshold)
 
 `details` holds `expected_improvement`, `reference_ratio`, `halt_above` and `warn_above` (the two
 levels, as improvements over the baseline), `improvement_beyond_expected`, `ar_order`, `max_lag`,
-`lag_autocorrelation`, `autoregression_adequate`, `adequacy_p_value` and `adequacy_lags`. With
+`lag_autocorrelation`, `autoregression_adequate`, `adequacy_pvalue` and `adequacy_lags`. With
 `E = 0` the rule is the one without `actuals`. The result does not depend on the units or the level
 of the series.
 
@@ -550,7 +550,7 @@ def gate_theoretical_bounds(
 
 `details` holds `theoretical_mae` (the bound), `threshold`, `margin`, `standard_error`, `ar_order`,
 `ar_coefficients`, `max_lag`, the inputs, and the checks: `ar1_assumption_warning`,
-`adequacy_p_value`, `adequacy_lags`, `margin_assumption_warning`, `margin_p_value` and
+`adequacy_pvalue`, `adequacy_lags`, `margin_assumption_warning`, `margin_pvalue` and
 `few_forecasts_warning`.
 
 ```python
@@ -651,7 +651,7 @@ zero mean.
 def gate_residual_diagnostics(
     residuals: ArrayLike,
     max_lag: int = 10,
-    significance: float = 0.05,
+    alpha: float = 0.05,
     halt_on_autocorr: bool = False,
     halt_on_normality: bool = False,
     *,
@@ -665,7 +665,7 @@ def gate_residual_diagnostics(
 |-----------|------|---------|-------------|
 | `residuals` | `ArrayLike` | required | Actuals minus predictions, consecutive in time |
 | `max_lag` | `int` | `10` | Lags of the Ljung–Box test (at least 1); also the largest autoregressive order tried in the test of the mean, capped there at `n // 10`. `0` gives the one-sample t test. Set it to the season or more for seasonal residuals |
-| `significance` | `float` | `0.05` | Level of each of the three tests |
+| `alpha` | `float` | `0.05` | Level of each of the three tests; `significance` before 2.6.0 |
 | `halt_on_autocorr` | `bool` | `False` | HALT on autocorrelation; otherwise WARN |
 | `halt_on_normality` | `bool` | `False` | HALT on non-normality; otherwise WARN |
 | `halt_on_bias` | `bool` | `True` | HALT on a mean that differs from zero; otherwise WARN |
@@ -673,7 +673,8 @@ def gate_residual_diagnostics(
 **Returns**: PASS when no test rejects; HALT when a test rejects whose flag is set; WARN when
 only tests without a flag reject, or when the test of the mean is inconclusive; SKIP below 30 rows.
 `details["failing_tests"]` names the tests that rejected, `details["inconclusive_tests"]` those that
-could not conclude, and `details["tests"]` holds each statistic and p-value. The result does not
+could not conclude, and `details["tests"]` holds each statistic and p-value (`"pvalue"`; through
+2.7.0 also `"p_value"`). The result does not
 depend on the units of the residuals.
 
 **The test of the mean allows autocorrelated residuals.** The residuals are regressed on a
@@ -711,7 +712,7 @@ first, and the gate gives WARN and says which failed:
 - With a season of 12 and `max_lag=12` the test is still inconclusive in most series of 240 rows:
   twenty seasons are too few to reject a unit root. With 480 rows it rejects too often: 6.8%.
 
-**The three tests are not corrected for one another.** Each runs at `significance`. On Gaussian
+**The three tests are not corrected for one another.** Each runs at `alpha`. On Gaussian
 white noise the gate is WARN or HALT in 14.5% of series of 200 rows and in 17.2% of series of 50
 rows.
 
@@ -883,7 +884,7 @@ found = predictive_signal_test(
     bootstrap_ci=True,
     n_bootstrap=200,
     bootstrap_alpha=0.05,  # 95% CI
-    random_state=42,
+    rng=42,
 )
 
 # Access CI from details

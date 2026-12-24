@@ -78,7 +78,7 @@ from temporalcv import AdaptiveConformalPredictor
 
 # Initialize with historical errors; gamma=0.005, the paper's step, is the default
 adaptive = AdaptiveConformalPredictor(alpha=0.10)
-adaptive.initialize(initial_predictions=cal_predictions, initial_actuals=cal_actuals)
+adaptive.initialize(predictions=cal_predictions, actuals=cal_actuals)
 
 # Update as new observations arrive
 for i, (pred, actual) in enumerate(zip(test_predictions, y[cal_end:])):
@@ -151,7 +151,7 @@ bagger = create_block_bagger(
     base_model=Ridge(alpha=1.0),
     n_estimators=50,
     block_length=10,  # Preserve autocorrelation
-    random_state=42
+    rng=42
 )
 
 # Fit
@@ -270,7 +270,7 @@ bagger = create_block_bagger(
     base_model=Ridge(alpha=1.0),
     n_estimators=30,
     block_length=15,
-    random_state=42
+    rng=42
 )
 bagger.fit(X[:train_end], y[:train_end])
 bag_mean, bag_lower, bag_upper = bagger.predict_interval(X[cal_end:], alpha=0.10)

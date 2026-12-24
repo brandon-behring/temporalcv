@@ -271,7 +271,7 @@ PROBLEM: For nested models, DM test has wrong size under H0.
 dm_result = dm_test(
     errors_1=errors_ar1,  # AR(1) - restricted
     errors_2=errors_ar1_x,  # AR(1)+X - unrestricted
-    h=1,
+    horizon=1,
     loss="squared",
     alternative="two-sided",
     harvey_correction=True,
@@ -349,7 +349,7 @@ cw_result = cw_test(
     errors_restricted=errors_ar1,  # AR(1) - nested model
     predictions_unrestricted=pred_ar1_x,
     predictions_restricted=pred_ar1,
-    h=1,
+    horizon=1,
     loss="squared",
     alternative="two-sided",
     harvey_correction=True,

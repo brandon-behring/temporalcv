@@ -43,8 +43,8 @@ X_leaky = np.column_stack([X_lags, centred])
 ```python
 from temporalcv.gates import predictive_signal_test
 
-signal_lags = predictive_signal_test(Ridge(), X_lags, y, random_state=0)
-signal_leaky = predictive_signal_test(Ridge(), X_leaky, y, random_state=0)
+signal_lags = predictive_signal_test(Ridge(), X_lags, y, rng=0)
+signal_leaky = predictive_signal_test(Ridge(), X_leaky, y, rng=0)
 print("lags: ", signal_lags.to_gate())
 print("leaky:", signal_leaky.to_gate())
 ```
@@ -170,7 +170,7 @@ Run the model on generated data whose best possible error is known:
 ```python
 from temporalcv.gates import gate_synthetic_ar1
 
-synthetic = gate_synthetic_ar1(Ridge(), phi=0.95, random_state=42)
+synthetic = gate_synthetic_ar1(Ridge(), phi=0.95, rng=42)
 print(synthetic)
 ```
 

@@ -65,7 +65,7 @@ from temporalcv.benchmarks import create_synthetic_dataset
 dataset = create_synthetic_dataset(
     n_obs=200,
     ar_coef=0.95,  # High persistence
-    seed=42
+    rng=42
 )
 ```
 

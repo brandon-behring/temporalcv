@@ -62,8 +62,8 @@ def walk_forward_mae(X):
     return np.mean(model_errors), np.mean(naive_errors)
 
 
-signal_lags = predictive_signal_test(Ridge(), lags, y, random_state=0).to_gate()
-signal_leaky = predictive_signal_test(Ridge(), leaky, y, random_state=0).to_gate()
+signal_lags = predictive_signal_test(Ridge(), lags, y, rng=0).to_gate()
+signal_leaky = predictive_signal_test(Ridge(), leaky, y, rng=0).to_gate()
 model_lags, naive_lags = walk_forward_mae(lags)
 model_leaky, naive_leaky = walk_forward_mae(leaky)
 # actuals=y lets the gate estimate what the series' own past predicts

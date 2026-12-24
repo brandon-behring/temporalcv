@@ -306,9 +306,7 @@ def demonstrate_conformal_prediction():
     # A larger step follows the shift faster, but with 75 calibration errors a few misses
     # in a row then make an interval unbounded, and the mean width infinite.
     adaptive = AdaptiveConformalPredictor(alpha=0.10)
-    adaptive.initialize(
-        initial_predictions=preds_shift[:cal_size], initial_actuals=actuals_shift[:cal_size]
-    )
+    adaptive.initialize(predictions=preds_shift[:cal_size], actuals=actuals_shift[:cal_size])
 
     # Online updates
     adaptive_lowers = []

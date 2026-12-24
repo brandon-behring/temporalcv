@@ -274,7 +274,7 @@ found = predictive_signal_test(
     X,
     y,
     n_shuffles=50,
-    random_state=42,
+    rng=42,
 )
 
 print("\n📊 Finding:")

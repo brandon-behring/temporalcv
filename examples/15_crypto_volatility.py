@@ -273,7 +273,7 @@ has no units, so the same gamma serves returns in percent or in fractions.
 # Adaptive Conformal (CORRECT for non-stationary data)
 # gamma=0.02 follows a 30-day crash; the default 0.005, the paper's, is too slow for it here.
 acp = AdaptiveConformalPredictor(alpha=0.10, gamma=0.02)
-acp.initialize(initial_predictions=cal_preds, initial_actuals=y_cal)
+acp.initialize(predictions=cal_preds, actuals=y_cal)
 
 print("✅ Adaptive Conformal Prediction:")
 print(f"   Initial quantile: {acp.quantile_history[0]:.4f}")

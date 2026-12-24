@@ -298,7 +298,7 @@ class NestedWalkForwardCV:
         window_size: int = None,      # Required for a sliding window
         scoring: str = "neg_mean_squared_error",
         refit: bool = True,
-        random_state: int = None,
+        rng: np.random.Generator | int | None = None,
         n_jobs: int = 1,              # -1 uses all cores
         verbose: int = 0,             # 0 silent, 1 progress, 2 detailed
     )
@@ -394,7 +394,7 @@ nested_cv = NestedWalkForwardCV(
     param_distributions={"alpha": loguniform(1e-3, 1e2)},
     n_iter=20,
     n_outer_splits=3,
-    random_state=42,
+    rng=42,
 )
 
 nested_cv.fit(X, y)

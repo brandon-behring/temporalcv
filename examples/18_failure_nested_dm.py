@@ -201,7 +201,7 @@ def run_forecast_comparison(y: np.ndarray, x: np.ndarray, train_frac: float = 0.
     dm_result = dm_test(
         errors_1=errors_ar1,
         errors_2=errors_ar1_x,
-        h=1,
+        horizon=1,
         harvey_correction=True,
     )
 
@@ -210,7 +210,7 @@ def run_forecast_comparison(y: np.ndarray, x: np.ndarray, train_frac: float = 0.
         errors_restricted=errors_ar1,
         predictions_unrestricted=pred_ar1_x,
         predictions_restricted=pred_ar1,
-        h=1,
+        horizon=1,
         harvey_correction=True,
     )
 

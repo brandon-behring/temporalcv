@@ -17,7 +17,7 @@ When a DM test shows significant difference between models, you should ask: "Is 
 from temporalcv.diagnostics import compute_dm_influence
 
 # Get influence scores for each observation
-influence = compute_dm_influence(errors1=errors1, errors2=errors2, h=1)
+influence = compute_dm_influence(errors_1=errors1, errors_2=errors2, horizon=1)
 
 # Check for high-influence observations
 print(f"High-influence observations: {influence.n_high_influence_obs}")
@@ -40,14 +40,14 @@ Use block influence for decisions because:
 - It's theoretically justified for serially correlated data
 - Observation-level influence can be misleading with autocorrelation
 
-The blocks have `h` rows each and cover every row: where `h` does not divide the number of rows, the
+The blocks have `horizon` rows each and cover every row: where `horizon` does not divide the number of rows, the
 last block holds the remainder. `block_indices` lists them as `(start, end)` pairs. A block is
 flagged when the size of its influence exceeds `influence_threshold` times the standard deviation of
 the block influences, so with very few blocks (four, say) no block can be flagged.
 
 ```{versionchanged} 2.5.0
 Through 2.4.1 there were `n // h` blocks and the last `n mod h` rows were in none. An outlier among
-those rows moved every block's influence by the same amount: a spike in row 49 of 50, with `h=4`,
+those rows moved every block's influence by the same amount: a spike in row 49 of 50, with `horizon=4`,
 flagged all 12 blocks. It now flags the block of rows 48 and 49.
 ```
 

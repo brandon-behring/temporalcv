@@ -252,7 +252,7 @@ upgrade: with fewer than (1 − α)/α errors in the window. The empty interval 
 
 #### Methods
 
-##### `initialize(initial_predictions, initial_actuals)`
+##### `initialize(predictions, actuals)`
 
 Set α_t to α and fill the window with the absolute errors: with an int `window` smaller than
 their number, the last `window` of them; later errors join it up to that number. Warns when the
@@ -295,7 +295,7 @@ it is empty
 from temporalcv import AdaptiveConformalPredictor
 
 adaptive = AdaptiveConformalPredictor(alpha=0.10)  # gamma=0.005, the paper's step
-adaptive.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
+adaptive.initialize(predictions=cal_preds, actuals=cal_actuals)
 
 for pred, actual in zip(test_preds, test_actuals):
     lower, upper = adaptive.predict_interval(pred)

@@ -399,7 +399,7 @@ Test for comparing **nested** forecasting models. The standard DM test is biased
 
 | Parameter | Default | Reference |
 |-----------|---------|-----------|
-| `h` | 1 | Forecast horizon |
+| `horizon` | 1 | Forecast horizon |
 | `loss` | "squared" | "squared" or "absolute" |
 | `alternative` | "two-sided" | "two-sided", "less", "greater" |
 | `harvey_correction` | True | Harvey et al. (1997) |

@@ -52,10 +52,29 @@ for what is built; items below say so explicitly so this contract never overclai
    (planned TemporalCV.jl).
 
 ## Naming canon
-`X, y, time_index, train_idx, test_idx, n_splits, gap, horizon, rng` (extend as needed; deviations
-need PR justification — e.g. `cross_fit_residualize(…, A, B, …)` uses `A`/`B` for its two symmetric
-targets, neither being "y"). Suffixes: `*CV`/`*Splitter`, `*Result`, `*Gate`/`GateFunction`, `*Adapter`,
-`*Strategy`.
+One name per concept (ADR 0003, decision 4). `tests/test_naming_canon.py` fails when a public
+parameter or result field carries a spelling the table retires. A retired spelling warns in 2.6.0 and
+2.7.0 and is gone in 3.0.0.
+
+| Concept | Name | Not |
+|---|---|---|
+| Forecast horizon | `horizon` | `h` |
+| Seed: `None`, an int or a `numpy.random.Generator` | `rng` | `random_state`, `seed` |
+| Rows in a bootstrap or permutation block | `block_length` | `block_size` |
+| Largest lag searched | `max_lag` | `max_lags` |
+| Lags of a long-run variance | `bandwidth` | `nlags` |
+| Significance level | `alpha` | `significance` |
+| Bootstrap replicates | `n_bootstrap` | `n_boot` |
+| p-value | `pvalue` | `p_value` |
+| Forecasts and outcomes, as arrays | `predictions`, `actuals` | `predicted`, `actual`, `initial_*` |
+| Two error series | `errors_1`, `errors_2` | `errors1`, `errors2` |
+
+Also `X` and `y` for features and target, and `n_splits` for the number of folds. Kept on purpose:
+`BlockedTimeSeriesCV(block_size=)`, the size of a fold's block; `expected_block_length`, a mean; and
+`update(prediction, actual)` of the conformal predictors, one outcome beside one prediction. Any other
+deviation needs a reason in its PR: `cross_fit_residualize(…, A, B, …)` uses `A`/`B` for its two
+symmetric targets, neither being "y". Suffixes: `*CV`/`*Splitter`, `*Result`, `*Gate`/`GateFunction`,
+`*Adapter`, `*Strategy`.
 
 ## Consumers
 `dml_ts` (causal inference) is the live second-consumer pressure test — if a real consumer can't sit
