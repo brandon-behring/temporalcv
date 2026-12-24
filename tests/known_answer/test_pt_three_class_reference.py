@@ -47,6 +47,7 @@ from temporalcv.statistical_tests import (
     _pt_three_classes,
     pt_test,
 )
+from tests._keyword_calls import by_keyword
 
 VarianceMethod = Literal["independence", "observed"]
 UP_FLAT_DOWN = (1.0, 0.0, -1.0)  # the classes of a threshold of 0.5, in the paper's order
@@ -216,7 +217,9 @@ class TestPublishedValues:
         """
         actual, predicted = _arrays(INSEE, UP_FLAT_DOWN)
 
-        result = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+        result = pt_test(
+            actual=actual, predicted=predicted, move_threshold=0.5, variance_method="observed"
+        )
 
         assert result.n == 1628
         assert result.n_classes == 3
@@ -233,7 +236,7 @@ class TestPublishedValues:
 
     def test_table_1_three_classes_by_default(self) -> None:
         """The variance under independence is smaller on this table: s_n**2 = 336.90."""
-        result = pt_test(*_arrays(INSEE, UP_FLAT_DOWN), move_threshold=0.5)
+        result = by_keyword(pt_test, *_arrays(INSEE, UP_FLAT_DOWN), move_threshold=0.5)
 
         assert result.variance_method == "independence"
         assert result.statistic == pytest.approx(_statistic(INSEE), rel=1e-12)
@@ -248,7 +251,7 @@ class TestPublishedValues:
 
     def test_cbi_example_two_classes(self) -> None:
         """Section 1's statistic on the CBI counts is the 5.44 the paper prints."""
-        result = pt_test(*_arrays(CBI, (1.0, -1.0)))
+        result = by_keyword(pt_test, *_arrays(CBI, (1.0, -1.0)))
 
         assert result.n == 95
         assert result.n_classes == 2
@@ -265,10 +268,12 @@ class TestPublishedValues:
         it is 5.91.
         """
         actual, predicted = _arrays(CBI, (1.0, -1.0))
-        two = pt_test(actual, predicted)
+        two = pt_test(actual=actual, predicted=predicted)
 
-        default = pt_test(actual, predicted, move_threshold=0.5)
-        observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+        default = pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
+        observed = pt_test(
+            actual=actual, predicted=predicted, move_threshold=0.5, variance_method="observed"
+        )
 
         assert default.n_classes == 3
         assert default.statistic == pytest.approx(two.statistic * math.sqrt(94 / 95), rel=1e-12)
@@ -296,8 +301,11 @@ class TestAgainstTheFormula:
         s_n, variance, n = _section_2(table, variance_method)
 
         result, messages = _warnings_of(
-            lambda: pt_test(
-                *_arrays(table, UP_FLAT_DOWN), move_threshold=0.5, variance_method=variance_method
+            lambda: by_keyword(
+                pt_test,
+                *_arrays(table, UP_FLAT_DOWN),
+                move_threshold=0.5,
+                variance_method=variance_method,
             )
         )
 
@@ -369,10 +377,15 @@ class TestAgainstTheFormula:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             reference = pt_test(
-                actual, predicted, move_threshold=0.5, variance_method=variance_method
+                actual=actual,
+                predicted=predicted,
+                move_threshold=0.5,
+                variance_method=variance_method,
             )
             statistics = [
-                pt_test(a, p, move_threshold=0.5, variance_method=variance_method).statistic
+                pt_test(
+                    actual=a, predicted=p, move_threshold=0.5, variance_method=variance_method
+                ).statistic
                 for a, p in cases
             ]
 
@@ -399,8 +412,10 @@ class TestAgainstTheFormula:
         actual, predicted = _arrays(table, (1.0, -1.0))
         n = actual.size
 
-        two, _ = _warnings_of(lambda: pt_test(actual, predicted))
-        three, _ = _warnings_of(lambda: pt_test(actual, predicted, move_threshold=0.5))
+        two, _ = _warnings_of(lambda: pt_test(actual=actual, predicted=predicted))
+        three, _ = _warnings_of(
+            lambda: pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
+        )
 
         if 1 in _classes_taken(table):
             assert math.isnan(two.statistic) and math.isnan(three.statistic)
@@ -532,9 +547,13 @@ class TestCoarseTables:
         table = [[24, 3, 1], [1, 0, 0], [0, 0, 1]]
         actual, predicted = _arrays(table, UP_FLAT_DOWN)
 
-        default, messages = _warnings_of(lambda: pt_test(actual, predicted, move_threshold=0.5))
+        default, messages = _warnings_of(
+            lambda: pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
+        )
         observed, more = _warnings_of(
-            lambda: pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+            lambda: pt_test(
+                actual=actual, predicted=predicted, move_threshold=0.5, variance_method="observed"
+            )
         )
 
         assert _exact_pvalue(table) == Fraction(1, 6)
@@ -557,9 +576,13 @@ class TestCoarseTables:
         table = [[5, 0, 0], [88, 5, 1], [1, 0, 0]]
         actual, predicted = _arrays(table, UP_FLAT_DOWN)
 
-        default, messages = _warnings_of(lambda: pt_test(actual, predicted, move_threshold=0.5))
+        default, messages = _warnings_of(
+            lambda: pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
+        )
         observed, _ = _warnings_of(
-            lambda: pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+            lambda: pt_test(
+                actual=actual, predicted=predicted, move_threshold=0.5, variance_method="observed"
+            )
         )
 
         assert math.comb(94, 6) / math.comb(100, 6) == pytest.approx(0.6830, abs=1e-4)
@@ -572,7 +595,7 @@ class TestCoarseTables:
         """Fisher's one-sided test is the exact test of the 2-by-2 table: here 0.253."""
         table = [[25, 3], [1, 1]]
 
-        result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+        result, messages = _warnings_of(lambda: by_keyword(pt_test, *_arrays(table, (1.0, -1.0))))
 
         _, fisher = stats.fisher_exact(table, alternative="greater")  # a tuple before SciPy 1.11
         assert fisher == pytest.approx(float(_exact_pvalue(table)), rel=1e-12)
@@ -596,9 +619,13 @@ class TestCoarseTables:
         table = [[2, 0], [11, 17]]
         if three:
             values = _arrays([[2, 0, 0], [0, 0, 0], [11, 0, 17]], UP_FLAT_DOWN)
-            result, messages = _warnings_of(lambda: pt_test(*values, move_threshold=0.5))
+            result, messages = _warnings_of(
+                lambda: by_keyword(pt_test, *values, move_threshold=0.5)
+            )
         else:
-            result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+            result, messages = _warnings_of(
+                lambda: by_keyword(pt_test, *_arrays(table, (1.0, -1.0)))
+            )
 
         _, fisher = stats.fisher_exact(table, alternative="greater")
         assert _correct_forecast_sd(np.array(table)) == pytest.approx(1.3772, abs=1e-4)
@@ -612,7 +639,7 @@ class TestCoarseTables:
         """0.9978 periods would show as 1.00, which a reader would not take for below 2/2."""
         table = [[1, 0], [13, 16]]
 
-        _, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+        _, messages = _warnings_of(lambda: by_keyword(pt_test, *_arrays(table, (1.0, -1.0))))
 
         assert _correct_forecast_sd(np.array(table)) == pytest.approx(0.9978, abs=1e-4)
         assert "its standard deviation, 0.99 periods" in messages[0]
@@ -626,7 +653,7 @@ class TestCoarseTables:
         table = [[1, 0, 0], [0, 1, 0], [9, 9, 10]]
 
         result, messages = _warnings_of(
-            lambda: pt_test(*_arrays(table, UP_FLAT_DOWN), move_threshold=0.5)
+            lambda: by_keyword(pt_test, *_arrays(table, UP_FLAT_DOWN), move_threshold=0.5)
         )
 
         assert messages == []
@@ -638,7 +665,7 @@ class TestCoarseTables:
         for table, classes in ((INSEE, UP_FLAT_DOWN), (CBI, (1.0, -1.0))):
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
-                pt_test(*_arrays(table, classes), move_threshold=0.5)
+                by_keyword(pt_test, *_arrays(table, classes), move_threshold=0.5)
 
     @given(counts=st.lists(st.integers(0, 6), min_size=4, max_size=4), bulk=st.integers(30, 60))
     @settings(max_examples=100, deadline=None)
@@ -651,7 +678,7 @@ class TestCoarseTables:
         mean, variance = _permutation_moments(table)
         assume(variance > 0)
 
-        result, messages = _warnings_of(lambda: pt_test(*_arrays(table, (1.0, -1.0))))
+        result, messages = _warnings_of(lambda: by_keyword(pt_test, *_arrays(table, (1.0, -1.0))))
 
         assert math.isfinite(result.statistic)
         assert any(m.startswith(COARSE) for m in messages) == (variance < 4)
@@ -672,7 +699,12 @@ class TestZeroVariance:
         predicted = rng.choice(UP_FLAT_DOWN, 40)
 
         with pytest.warns(UserWarning, match="never changes"):
-            result = pt_test(actual, predicted, move_threshold=0.5, variance_method=variance_method)
+            result = pt_test(
+                actual=actual,
+                predicted=predicted,
+                move_threshold=0.5,
+                variance_method=variance_method,
+            )
 
         assert math.isnan(result.statistic)
         assert result.pvalue == 1.0
@@ -689,14 +721,19 @@ class TestZeroVariance:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            default = pt_test(actual, actual.copy(), move_threshold=0.5)
+            default = pt_test(actual=actual, predicted=actual.copy(), move_threshold=0.5)
         with pytest.warns(UserWarning, match=r"zero.*gives statistic=7\.7460"):
             observed = pt_test(
-                actual, actual.copy(), move_threshold=0.5, variance_method="observed"
+                actual=actual,
+                predicted=actual.copy(),
+                move_threshold=0.5,
+                variance_method="observed",
             )
         one_error = actual.copy()
         one_error[-1] = 0.0
-        near = pt_test(actual, one_error, move_threshold=0.5, variance_method="observed")
+        near = pt_test(
+            actual=actual, predicted=one_error, move_threshold=0.5, variance_method="observed"
+        )
 
         assert _exact_pvalue(_square(ALL_RIGHT)) == Fraction(
             math.factorial(10) ** 3, math.factorial(30)
@@ -714,8 +751,10 @@ class TestZeroVariance:
         actual, predicted = _arrays(_square(CYCLE), UP_FLAT_DOWN)
 
         with pytest.warns(UserWarning, match="variance is zero"):
-            observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
-        default = pt_test(actual, predicted, move_threshold=0.5)
+            observed = pt_test(
+                actual=actual, predicted=predicted, move_threshold=0.5, variance_method="observed"
+            )
+        default = pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
 
         assert math.isnan(observed.statistic)
         assert math.isnan(observed.pvalue)
@@ -729,7 +768,9 @@ class TestZeroVariance:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
+            observed = pt_test(
+                actual=actual, predicted=predicted, move_threshold=0.5, variance_method="observed"
+            )
 
         assert observed.statistic == pytest.approx(_statistic(table, "observed"), rel=1e-12)
         assert observed.statistic == pytest.approx(-13.4722, abs=1e-4)
@@ -743,8 +784,10 @@ class TestZeroVariance:
         actual, predicted = _arrays(table, UP_FLAT_DOWN)
 
         with pytest.warns(UserWarning, match=r"gives statistic=2\.4495 and pvalue=0\.007153"):
-            observed = pt_test(actual, predicted, move_threshold=0.5, variance_method="observed")
-        default = pt_test(actual, predicted, move_threshold=0.5)
+            observed = pt_test(
+                actual=actual, predicted=predicted, move_threshold=0.5, variance_method="observed"
+            )
+        default = pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
 
         assert math.isnan(observed.statistic)
         assert math.isnan(observed.pvalue)
@@ -755,11 +798,14 @@ class TestZeroVariance:
         """Two-class data in three-class mode: the default agrees with the two-class test."""
         actual = np.tile([1.0, -1.0], 15)
 
-        two = pt_test(actual, actual.copy())
-        default = pt_test(actual, actual.copy(), move_threshold=0.5)
+        two = pt_test(actual=actual, predicted=actual.copy())
+        default = pt_test(actual=actual, predicted=actual.copy(), move_threshold=0.5)
         with pytest.warns(UserWarning, match="variance is zero"):
             observed = pt_test(
-                actual, actual.copy(), move_threshold=0.5, variance_method="observed"
+                actual=actual,
+                predicted=actual.copy(),
+                move_threshold=0.5,
+                variance_method="observed",
             )
 
         assert default.statistic == pytest.approx(two.statistic * math.sqrt(29 / 30), rel=1e-12)
@@ -771,7 +817,12 @@ class TestZeroVariance:
         actual = np.tile(UP_FLAT_DOWN, 10)
 
         with pytest.warns(UserWarning, match=r"returning statistic=nan and pvalue=nan"):
-            result = pt_test(actual, actual.copy(), move_threshold=0.5, variance_method="observed")
+            result = pt_test(
+                actual=actual,
+                predicted=actual.copy(),
+                move_threshold=0.5,
+                variance_method="observed",
+            )
 
         assert not result.significant_at_05
         assert "p=nan" in str(result)
@@ -802,7 +853,12 @@ class TestZeroVariance:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = pt_test(actual, predicted, move_threshold=0.5, variance_method=variance_method)
+            result = pt_test(
+                actual=actual,
+                predicted=predicted,
+                move_threshold=0.5,
+                variance_method=variance_method,
+            )
 
         assert result.statistic == pytest.approx(_statistic(table, variance_method), rel=1e-12)
         assert result.pvalue < 1e-6
@@ -820,7 +876,7 @@ class TestThreshold:
     @pytest.mark.parametrize("threshold", [True, np.bool_(False), "0.5", [0.5], np.array(0.5)])
     def test_not_a_real_number_is_refused(self, threshold: object) -> None:
         with pytest.raises(TypeError, match="move_threshold must be a real number"):
-            pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+            by_keyword(pt_test, *self._data(), move_threshold=threshold)  # type: ignore[arg-type]
 
     @pytest.mark.parametrize(
         "threshold",
@@ -837,12 +893,12 @@ class TestThreshold:
     def test_not_finite_is_refused(self, threshold: float) -> None:
         """Also an integer or a fraction just above the largest float, which rounds down to it."""
         with pytest.raises(ValueError, match="move_threshold must be a finite number"):
-            pt_test(*self._data(), move_threshold=threshold)
+            by_keyword(pt_test, *self._data(), move_threshold=threshold)
 
     def test_the_largest_float_is_accepted(self) -> None:
         """Every value is then flat: a class that never changes."""
         with pytest.warns(UserWarning, match="never changes"):
-            result = pt_test(*self._data(), move_threshold=sys.float_info.max)
+            result = by_keyword(pt_test, *self._data(), move_threshold=sys.float_info.max)
 
         assert math.isnan(result.statistic)
 
@@ -859,7 +915,7 @@ class TestThreshold:
     def test_negative_is_refused(self, threshold: object) -> None:
         """Also below the floats, and where the value rounds to -0.0."""
         with pytest.raises(ValueError, match="move_threshold must be non-negative"):
-            pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+            by_keyword(pt_test, *self._data(), move_threshold=threshold)  # type: ignore[arg-type]
 
     def test_negative_zero_is_zero(self) -> None:
         """On values with exact zeros of both signs, which are flat under either."""
@@ -868,8 +924,8 @@ class TestThreshold:
         zeros = actual == 0.0
         actual[zeros] = np.tile([0.0, -0.0], 7)[: int(np.sum(zeros))]
 
-        negative = pt_test(actual, predicted, move_threshold=-0.0)
-        positive = pt_test(actual, predicted, move_threshold=0.0)
+        negative = pt_test(actual=actual, predicted=predicted, move_threshold=-0.0)
+        positive = pt_test(actual=actual, predicted=predicted, move_threshold=0.0)
 
         assert 0 < np.count_nonzero(np.signbit(actual[zeros])) < np.count_nonzero(zeros)
         assert negative == positive
@@ -881,7 +937,7 @@ class TestThreshold:
         with np.errstate(all="raise"), warnings.catch_warnings():
             warnings.simplefilter("error")
             with pytest.raises(ValueError, match="move_threshold must be non-negative"):
-                pt_test(*self._data(), move_threshold=np.int64(-(2**63)))
+                by_keyword(pt_test, *self._data(), move_threshold=np.int64(-(2**63)))
 
     @pytest.mark.parametrize(
         "threshold",
@@ -891,7 +947,7 @@ class TestThreshold:
     def test_a_duration_is_refused(self, threshold: object) -> None:
         """NumPy registers timedelta64 as a signed integer, and so as a numbers.Real."""
         with pytest.raises(TypeError, match="move_threshold must be a real number"):
-            pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+            by_keyword(pt_test, *self._data(), move_threshold=threshold)  # type: ignore[arg-type]
 
     def test_a_number_whose_float_is_nan_is_refused(self) -> None:
         """Its comparisons are those of 0.5; its conversion is not."""
@@ -901,7 +957,7 @@ class TestThreshold:
                 return math.nan
 
         with pytest.raises(ValueError, match="disagrees with itself"):
-            pt_test(*self._data(), move_threshold=Inconsistent(0.5))
+            by_keyword(pt_test, *self._data(), move_threshold=Inconsistent(0.5))
 
     def test_a_number_beyond_the_floats_that_compares_below_them_is_refused(self) -> None:
         """Its conversion to float overflows, which is reported as the value beyond them."""
@@ -911,7 +967,7 @@ class TestThreshold:
                 return True
 
         with pytest.raises(ValueError, match="beyond the largest float"):
-            pt_test(*self._data(), move_threshold=Inconsistent(10**400))
+            by_keyword(pt_test, *self._data(), move_threshold=Inconsistent(10**400))
 
     @pytest.mark.parametrize(
         ("threshold", "error"),
@@ -924,7 +980,7 @@ class TestThreshold:
     )
     def test_other_types_out_of_range_are_refused(self, threshold: object, error: str) -> None:
         with pytest.raises(ValueError, match=f"move_threshold must be (a )?{error}"):
-            pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+            by_keyword(pt_test, *self._data(), move_threshold=threshold)  # type: ignore[arg-type]
 
     @pytest.mark.parametrize(
         "threshold",
@@ -941,22 +997,22 @@ class TestThreshold:
         ids=repr,
     )
     def test_other_real_numbers_are_accepted(self, threshold: object) -> None:
-        reference = pt_test(*self._data(), move_threshold=float(threshold))  # type: ignore[arg-type]
+        reference = by_keyword(pt_test, *self._data(), move_threshold=float(threshold))  # type: ignore[arg-type]
 
-        result = pt_test(*self._data(), move_threshold=threshold)  # type: ignore[arg-type]
+        result = by_keyword(pt_test, *self._data(), move_threshold=threshold)  # type: ignore[arg-type]
 
         assert result.statistic == reference.statistic
 
     @pytest.mark.parametrize(("threshold", "error"), [(True, TypeError), (math.nan, ValueError)])
     def test_checked_before_the_sample_size(self, threshold: object, error: type) -> None:
         with pytest.raises(error, match="move_threshold"):
-            pt_test(np.ones(5), np.ones(5), move_threshold=threshold)  # type: ignore[arg-type]
+            pt_test(actual=np.ones(5), predicted=np.ones(5), move_threshold=threshold)  # type: ignore[arg-type]
 
     def test_zero_makes_exact_zeros_the_flat_class(self) -> None:
         table = [[10, 2, 3], [1, 12, 2], [4, 1, 11]]
         actual, predicted = _arrays(table, UP_FLAT_DOWN)
 
-        result = pt_test(actual, predicted, move_threshold=0)
+        result = pt_test(actual=actual, predicted=predicted, move_threshold=0)
 
         assert result.statistic == pytest.approx(_statistic(table), rel=1e-12)
 
@@ -977,7 +1033,7 @@ class TestThreshold:
         actual = np.array([next(used[c]) for c in classes_a])
         predicted = np.array([next(used[c]) for c in classes_p])
 
-        result = pt_test(actual, predicted, move_threshold=0.25)
+        result = pt_test(actual=actual, predicted=predicted, move_threshold=0.25)
 
         assert result.accuracy == pytest.approx(24 / 36, rel=1e-15)
         rows, columns = [12, 13, 11], [13, 13, 10]
@@ -1107,34 +1163,37 @@ class TestVarianceMethod:
     def test_an_unknown_method_is_refused(self) -> None:
         actual = np.tile(UP_FLAT_DOWN, 10)
         with pytest.raises(ValueError, match="variance_method must be one of"):
-            pt_test(actual, actual, move_threshold=0.5, variance_method="hac")  # type: ignore[arg-type]
+            pt_test(actual=actual, predicted=actual, move_threshold=0.5, variance_method="hac")  # type: ignore[arg-type]
 
     def test_an_unknown_method_is_refused_with_two_classes(self) -> None:
         actual = np.tile([1.0, -1.0], 20)
         with pytest.raises(ValueError, match="variance_method must be one of"):
-            pt_test(actual, actual, variance_method="hac")  # type: ignore[arg-type]
+            pt_test(actual=actual, predicted=actual, variance_method="hac")  # type: ignore[arg-type]
 
     def test_an_unknown_method_is_refused_before_the_sample_size(self) -> None:
         with pytest.raises(ValueError, match="variance_method must be one of"):
-            pt_test(np.ones(5), np.ones(5), variance_method="hac")  # type: ignore[arg-type]
+            pt_test(actual=np.ones(5), predicted=np.ones(5), variance_method="hac")  # type: ignore[arg-type]
 
     def test_observed_needs_three_classes(self) -> None:
         actual = np.tile([1.0, -1.0], 20)
         with pytest.raises(ValueError, match="applies to three classes"):
-            pt_test(actual, actual, variance_method="observed")
+            pt_test(actual=actual, predicted=actual, variance_method="observed")
 
     def test_independence_with_two_classes_is_the_default(self) -> None:
         actual, predicted = _arrays(CBI, (1.0, -1.0))
 
-        explicit = pt_test(actual, predicted, variance_method="independence")
+        explicit = pt_test(actual=actual, predicted=predicted, variance_method="independence")
 
-        assert explicit == pt_test(actual, predicted)
+        assert explicit == pt_test(actual=actual, predicted=predicted)
         assert explicit.variance_method == "independence"
 
     @pytest.mark.parametrize("variance_method", METHODS)
     def test_the_result_records_the_method(self, variance_method: VarianceMethod) -> None:
-        result = pt_test(
-            *_arrays(INSEE, UP_FLAT_DOWN), move_threshold=0.5, variance_method=variance_method
+        result = by_keyword(
+            pt_test,
+            *_arrays(INSEE, UP_FLAT_DOWN),
+            move_threshold=0.5,
+            variance_method=variance_method,
         )
 
         assert result.variance_method == variance_method
@@ -1155,12 +1214,12 @@ class TestSampleSize:
         predicted = rng.normal(size=30)
 
         with pytest.raises(ValueError, match="got 5 of 30"):
-            pt_test(actual, predicted)
+            pt_test(actual=actual, predicted=predicted)
 
     def test_all_zero_actuals_are_refused(self) -> None:
         """Until 2.6.0 this warned and returned nan."""
         with pytest.raises(ValueError, match="both non-zero, got 0 of 40"):
-            pt_test(np.zeros(40), np.ones(40))
+            pt_test(actual=np.zeros(40), predicted=np.ones(40))
 
     def test_zero_predictions_are_left_out(self) -> None:
         """
@@ -1171,7 +1230,7 @@ class TestSampleSize:
         predicted = np.tile([1.0, 0.0], 15)
 
         with pytest.raises(ValueError, match="got 15 of 30"):
-            pt_test(actual, predicted)
+            pt_test(actual=actual, predicted=predicted)
 
     @pytest.mark.parametrize(
         ("actual_zeros", "predicted_zeros"),
@@ -1189,10 +1248,10 @@ class TestSampleSize:
         kept = (actual != 0.0) & (predicted != 0.0)
 
         with pytest.warns(UserWarning, match=f"left out {60 - kept.sum()} of 60 periods"):
-            result = pt_test(actual, predicted)
+            result = pt_test(actual=actual, predicted=predicted)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            reference = pt_test(actual[kept], predicted[kept])
+            reference = pt_test(actual=actual[kept], predicted=predicted[kept])
 
         assert result.n == kept.sum()
         assert result.statistic == reference.statistic
@@ -1206,9 +1265,9 @@ class TestSampleSize:
         predicted = rng.normal(size=31)
 
         with pytest.raises(ValueError, match="got 29 of 31"):
-            pt_test(np.concatenate([[0.0, 0.0], nonzero[:29]]), predicted)
+            pt_test(actual=np.concatenate([[0.0, 0.0], nonzero[:29]]), predicted=predicted)
         with pytest.warns(UserWarning, match="left out 1 of 31"):
-            result = pt_test(np.concatenate([[0.0], nonzero]), predicted)
+            result = pt_test(actual=np.concatenate([[0.0], nonzero]), predicted=predicted)
 
         assert result.n == 30
 
@@ -1221,14 +1280,14 @@ class TestSampleSize:
         predicted[1] = 0.0
 
         with pytest.raises(ValueError, match="got 29 of 31"):
-            pt_test(actual, predicted)
+            pt_test(actual=actual, predicted=predicted)
 
     def test_three_classes_keep_every_observation(self) -> None:
         rng = np.random.default_rng(4)
         actual = np.concatenate([np.zeros(25), rng.normal(size=5)])
         predicted = rng.normal(size=30)
 
-        result = pt_test(actual, predicted, move_threshold=0.0)
+        result = pt_test(actual=actual, predicted=predicted, move_threshold=0.0)
 
         assert result.n == 30
         assert result.n_classes == 3
@@ -1251,7 +1310,7 @@ class TestSize:
             for message in (ZERO_VARIANCE, COARSE, LEFT_OUT):
                 warnings.filterwarnings("ignore", message=message, category=UserWarning)
             for _ in range(draws):
-                rejected += test(*draw(rng)).pvalue < 0.05
+                rejected += by_keyword(test, *draw(rng)).pvalue < 0.05
         return rejected / draws
 
     @pytest.mark.parametrize("variance_method", METHODS)
@@ -1277,7 +1336,12 @@ class TestSize:
             )
 
         def test(actual: np.ndarray, predicted: np.ndarray) -> PTTestResult:
-            return pt_test(actual, predicted, move_threshold=0.5, variance_method=variance_method)
+            return pt_test(
+                actual=actual,
+                predicted=predicted,
+                move_threshold=0.5,
+                variance_method=variance_method,
+            )
 
         assert 0.035 <= self._rate(draw, test) <= 0.07
 

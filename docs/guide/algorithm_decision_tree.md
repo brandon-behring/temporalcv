@@ -156,19 +156,19 @@ predicted_change = phi * changes[199:299]  # uses changes up to t-1 only
 predictions = last_known + predicted_change
 
 # For persistent series (prices, rates): scale by the naive error of the training data
-score = compute_mase(predictions, y_test, compute_naive_error(y_train))
+score = compute_mase(predictions=predictions, actuals=y_test, naive_mae=compute_naive_error(y_train))
 print(f"MASE: {score:.3f}")  # < 1 is better than naive
 
 # For direction prediction: compare changes, not levels
 actual_change = y_test - last_known
-da = compute_direction_accuracy(predicted_change, actual_change)
-pt_result = pt_test(actual_change, predicted_change)
+da = compute_direction_accuracy(predictions=predicted_change, actuals=actual_change)
+pt_result = pt_test(actual=actual_change, predicted=predicted_change)
 print(f"Directional Accuracy: {da:.1%}")
 print(f"PT test p-value: {pt_result.pvalue:.4f}")
 
 # For quantile forecasts
 quantile_preds = predictions + 1.645  # the 95% quantile under unit-variance normal errors
-loss = compute_pinball_loss(y_test, quantile_preds, tau=0.95)
+loss = compute_pinball_loss(actuals=y_test, quantile_preds=quantile_preds, tau=0.95)
 print(f"Pinball loss at 0.95: {loss:.3f}")
 ```
 
@@ -233,8 +233,8 @@ errors_model_b = y_true - predictions_model_b
 
 # Standard comparison (non-nested models)
 result = dm_test(
-    errors_model_a,
-    errors_model_b,
+    errors_1=errors_model_a,
+    errors_2=errors_model_b,
     h=1,  # pass the forecast horizon; h=5 for 5-step ahead forecasts
     harvey_correction=True,
 )
@@ -252,7 +252,7 @@ result = cw_test(
 print(f"CW statistic: {result.statistic:.3f}")  # negative: the larger model has the lower adjusted loss
 
 # Directional accuracy
-result = pt_test(y_true, predictions_model_b)
+result = pt_test(actual=y_true, predicted=predictions_model_b)
 print(f"PT statistic: {result.statistic:.3f}")
 ```
 
@@ -297,8 +297,8 @@ from temporalcv import run_gates
 from temporalcv.gates import gate_suspicious_improvement, gate_temporal_boundary
 
 report = run_gates([
-    gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),  # y: the series
-    gate_temporal_boundary(train[-1], test[0], horizon=1),
+    gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y),  # y: the series
+    gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=1),
 ])
 
 if report.status == "HALT":

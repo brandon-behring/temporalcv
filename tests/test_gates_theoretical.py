@@ -75,7 +75,7 @@ class TestTheoreticalBoundsKnownAnswer:
 
         # Model MAE = 0.85, above theoretical ~0.798
         model_mae = 0.85
-        result = gate_theoretical_bounds(model_mae, y_train)
+        result = gate_theoretical_bounds(model_mae=model_mae, y_train=y_train)
 
         assert result.status == GateStatus.PASS
 
@@ -85,7 +85,7 @@ class TestTheoreticalBoundsKnownAnswer:
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
 
         # The bound is 0.735 and its threshold, for 100 test rows, 0.554
-        result = gate_theoretical_bounds(0.40, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=0.40, y_train=y_train, n_test=100)
 
         assert result.status == GateStatus.HALT
 
@@ -98,7 +98,7 @@ class TestTheoreticalBoundsKnownAnswer:
         """
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
 
-        result = gate_theoretical_bounds(0.60, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=0.60, y_train=y_train, n_test=100)
 
         assert result.status == GateStatus.PASS
         assert result.threshold == pytest.approx(0.554, abs=0.001)
@@ -108,17 +108,20 @@ class TestTheoreticalBoundsKnownAnswer:
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
 
         # The threshold: the bound over the tolerance, less the sampling margin
-        result = gate_theoretical_bounds(1.0, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=100)
         threshold = result.threshold
         assert threshold < result.details["theoretical_mae"] / 1.1
 
         # At the threshold and above it: PASS (the comparison is strict)
-        assert gate_theoretical_bounds(threshold, y_train, n_test=100).status == GateStatus.PASS
-        above = gate_theoretical_bounds(threshold * 1.001, y_train, n_test=100)
+        assert (
+            gate_theoretical_bounds(model_mae=threshold, y_train=y_train, n_test=100).status
+            == GateStatus.PASS
+        )
+        above = gate_theoretical_bounds(model_mae=threshold * 1.001, y_train=y_train, n_test=100)
         assert above.status == GateStatus.PASS
 
         # Below it: HALT
-        below = gate_theoretical_bounds(threshold * 0.999, y_train, n_test=100)
+        below = gate_theoretical_bounds(model_mae=threshold * 0.999, y_train=y_train, n_test=100)
         assert below.status == GateStatus.HALT
 
     def test_phi_estimation_accuracy(self):
@@ -126,7 +129,7 @@ class TestTheoreticalBoundsKnownAnswer:
         true_phi = 0.7
         y_train = dgp_ar1(n=500, phi=true_phi, sigma=1.0, random_state=42)
 
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
         estimated_phi = result.details.get("phi_estimate", 0)
 
         # Should be within 0.15 of true value (ACF(1) estimation variance)
@@ -139,7 +142,7 @@ class TestTheoreticalBoundsKnownAnswer:
         true_sigma = 1.0
         y_train = dgp_ar1(n=500, phi=0.6, sigma=true_sigma, random_state=42)
 
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
         estimated_sigma = result.details.get("sigma_innovation", 0)
 
         # Should be within 25% of true value
@@ -156,7 +159,7 @@ class TestTheoreticalBoundsKnownAnswer:
             theoretical_mae = sigma * np.sqrt(2 / np.pi)
 
             # Model above theoretical should PASS
-            result = gate_theoretical_bounds(theoretical_mae * 1.1, y_train)
+            result = gate_theoretical_bounds(model_mae=theoretical_mae * 1.1, y_train=y_train)
             assert result.status == GateStatus.PASS, f"Failed for sigma={sigma}"
 
     def test_different_phi_values(self):
@@ -165,7 +168,7 @@ class TestTheoreticalBoundsKnownAnswer:
             y_train = dgp_ar1(n=200, phi=phi, sigma=1.0, random_state=42)
 
             # Model above theoretical should PASS
-            result = gate_theoretical_bounds(1.0, y_train)
+            result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
             assert result.status == GateStatus.PASS, f"Failed for phi={phi}"
 
 
@@ -201,7 +204,9 @@ class TestTheoreticalBoundsMonteCarlo:
             y_pred = phi_hat * y_test[:-1]
             model_mae = np.mean(np.abs(y_test[1:] - y_pred))
 
-            result = gate_theoretical_bounds(model_mae, y_train, n_test=len(y_pred))
+            result = gate_theoretical_bounds(
+                model_mae=model_mae, y_train=y_train, n_test=len(y_pred)
+            )
             if result.status == GateStatus.HALT:
                 violations += 1
 
@@ -232,7 +237,7 @@ class TestTheoreticalBoundsMonteCarlo:
 
             # "Cheating" predictor: MAE = 0 (impossible without lookahead)
             model_mae = 0.0
-            result = gate_theoretical_bounds(model_mae, y_train, n_test=50)
+            result = gate_theoretical_bounds(model_mae=model_mae, y_train=y_train, n_test=50)
 
             if result.status == GateStatus.HALT:
                 detections += 1
@@ -257,7 +262,7 @@ class TestTheoreticalBoundsAdversarial:
         """phi ≈ 1 (unit root) should trigger warning or handle gracefully."""
         # Generate near-unit-root data
         y_train = dgp_ar1(n=200, phi=0.99, sigma=1.0, random_state=42)
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         # Should either warn about unit root or handle gracefully
         assert result is not None
@@ -268,7 +273,7 @@ class TestTheoreticalBoundsAdversarial:
     def test_negative_phi(self):
         """Negative phi (oscillating) should work correctly."""
         y_train = dgp_ar1(n=200, phi=-0.5, sigma=1.0, random_state=42)
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         # Should work with negative phi
         assert result.status in (GateStatus.PASS, GateStatus.WARN)
@@ -281,7 +286,7 @@ class TestTheoreticalBoundsAdversarial:
         # Generate AR(2) data: y[t] = 0.5*y[t-1] + 0.3*y[t-2] + e[t]
         y_train = dgp_ar2(n=200, phi1=0.5, phi2=0.3, sigma=1.0, random_state=42)
 
-        result = gate_theoretical_bounds(1.0, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=100)
 
         assert result.details["ar_order"] >= 2
         assert len(result.details["ar_coefficients"]) == result.details["ar_order"]
@@ -290,14 +295,14 @@ class TestTheoreticalBoundsAdversarial:
     def test_insufficient_samples_skip(self):
         """n < 30 should SKIP (insufficient for reliable ACF estimation)."""
         y_train = np.random.randn(20)
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         assert result.status == GateStatus.SKIP
 
     def test_minimum_samples_boundary(self):
         """n = 30 should work (minimum viable sample)."""
         y_train = dgp_ar1(n=30, phi=0.5, sigma=1.0, random_state=42)
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         # Should not SKIP with exactly 30 samples
         assert result.status in (GateStatus.PASS, GateStatus.WARN, GateStatus.HALT)
@@ -306,7 +311,7 @@ class TestTheoreticalBoundsAdversarial:
         """White noise (phi=0) should work correctly."""
         rng = np.random.default_rng(42)
         y_train = rng.standard_normal(200)  # phi = 0
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         # Should work with phi ≈ 0
         assert result.status in (GateStatus.PASS, GateStatus.WARN)
@@ -318,7 +323,7 @@ class TestTheoreticalBoundsAdversarial:
     def test_constant_series(self):
         """A constant series has a bound of exactly 0, and no MAE is below 0."""
         y_train = np.ones(100)
-        result = gate_theoretical_bounds(0.0, y_train, n_test=20)
+        result = gate_theoretical_bounds(model_mae=0.0, y_train=y_train, n_test=20)
 
         assert result.status == GateStatus.PASS
         assert result.details["theoretical_mae"] == 0.0
@@ -328,7 +333,7 @@ class TestTheoreticalBoundsAdversarial:
     def test_trending_series(self):
         """Trending (non-stationary) series should handle gracefully."""
         y_train = np.arange(100, dtype=float) + np.random.randn(100) * 0.1
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         # Should either warn or handle
         assert result is not None
@@ -337,7 +342,7 @@ class TestTheoreticalBoundsAdversarial:
         """Very small but non-zero MAE should be handled."""
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
         model_mae = 1e-10
-        result = gate_theoretical_bounds(model_mae, y_train)
+        result = gate_theoretical_bounds(model_mae=model_mae, y_train=y_train)
 
         # Should HALT (suspiciously small)
         assert result.status == GateStatus.HALT
@@ -346,7 +351,7 @@ class TestTheoreticalBoundsAdversarial:
         """Very large MAE should PASS (not suspiciously good)."""
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
         model_mae = 1000.0
-        result = gate_theoretical_bounds(model_mae, y_train)
+        result = gate_theoretical_bounds(model_mae=model_mae, y_train=y_train)
 
         # Large MAE is not suspicious
         assert result.status == GateStatus.PASS
@@ -362,7 +367,7 @@ class TestTheoreticalBoundsAdversarial:
         y_train = rng.standard_normal(100)
 
         with pytest.raises(ValueError, match="model_mae must be >= 0"):
-            gate_theoretical_bounds(-1.0, y_train, n_test=50)
+            gate_theoretical_bounds(model_mae=-1.0, y_train=y_train, n_test=50)
 
 
 # =============================================================================
@@ -378,25 +383,29 @@ class TestTheoreticalBoundsParameters:
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
 
         # Get theoretical MAE
-        result = gate_theoretical_bounds(1.0, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=100)
         theoretical = result.details["theoretical_mae"]
 
         # MAE 30% below the bound: 0.515
         model_mae = theoretical * 0.70
 
         # A ratio of 1 (no allowance for a model better than the autoregression) HALTs
-        result_strict = gate_theoretical_bounds(model_mae, y_train, tolerance=1.0, n_test=100)
+        result_strict = gate_theoretical_bounds(
+            model_mae=model_mae, y_train=y_train, tolerance=1.0, n_test=100
+        )
         assert result_strict.status == GateStatus.HALT
 
         # A ratio of 1.5 (HALT only below two thirds of the bound) PASSes
-        result_loose = gate_theoretical_bounds(model_mae, y_train, tolerance=1.5, n_test=100)
+        result_loose = gate_theoretical_bounds(
+            model_mae=model_mae, y_train=y_train, tolerance=1.5, n_test=100
+        )
         assert result_loose.status == GateStatus.PASS
         assert result_loose.threshold < result_strict.threshold
 
     def test_default_tolerance(self):
         """The default tolerance is the ratio 1.1, as in gate_synthetic_ar1."""
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
-        result = gate_theoretical_bounds(0.8, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=0.8, y_train=y_train, n_test=100)
 
         assert result.details["tolerance"] == 1.1
 
@@ -412,7 +421,7 @@ class TestTheoreticalBoundsResult:
     def test_result_has_required_fields(self):
         """Result should have status, message, and details."""
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         assert hasattr(result, "status")
         assert hasattr(result, "message")
@@ -424,7 +433,7 @@ class TestTheoreticalBoundsResult:
     def test_details_contain_estimates(self):
         """Details should contain phi, sigma, and theoretical MAE estimates."""
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
-        result = gate_theoretical_bounds(1.0, y_train)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train)
 
         # Should have key estimates
         assert "estimated_phi" in result.details or len(result.details) > 0
@@ -438,8 +447,8 @@ class TestTheoreticalBoundsResult:
         """Same input should give same result."""
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
 
-        result1 = gate_theoretical_bounds(0.9, y_train)
-        result2 = gate_theoretical_bounds(0.9, y_train)
+        result1 = gate_theoretical_bounds(model_mae=0.9, y_train=y_train)
+        result2 = gate_theoretical_bounds(model_mae=0.9, y_train=y_train)
 
         assert result1.status == result2.status
         assert result1.message == result2.message
@@ -447,7 +456,7 @@ class TestTheoreticalBoundsResult:
     def test_informative_halt_message(self):
         """HALT result should have informative message."""
         y_train = dgp_ar1(n=200, phi=0.5, sigma=1.0, random_state=42)
-        result = gate_theoretical_bounds(0.3, y_train)  # Suspiciously low
+        result = gate_theoretical_bounds(model_mae=0.3, y_train=y_train)  # Suspiciously low
 
         assert result.status == GateStatus.HALT
         # Message should explain the issue

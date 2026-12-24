@@ -183,7 +183,7 @@ class TestSplitConformalPredictor:
         true_values, y, _ = linear_data
 
         scp = SplitConformalPredictor(alpha=0.05)
-        scp.calibrate(true_values[:100], y[:100])
+        scp.calibrate(predictions=true_values[:100], actuals=y[:100])
 
         assert scp.quantile_ is not None
         assert scp.quantile_ > 0
@@ -193,14 +193,14 @@ class TestSplitConformalPredictor:
         scp = SplitConformalPredictor(alpha=0.05)
 
         with pytest.raises(ValueError, match="at least 10"):
-            scp.calibrate(np.array([1, 2, 3]), np.array([1, 2, 3]))
+            scp.calibrate(predictions=np.array([1, 2, 3]), actuals=np.array([1, 2, 3]))
 
     def test_calibration_validates_lengths(self) -> None:
         """Calibration should validate array lengths."""
         scp = SplitConformalPredictor(alpha=0.05)
 
         with pytest.raises(ValueError, match="same length"):
-            scp.calibrate(np.zeros(20), np.zeros(15))
+            scp.calibrate(predictions=np.zeros(20), actuals=np.zeros(15))
 
     def test_predict_interval_requires_calibration(self) -> None:
         """predict_interval should fail without calibration."""
@@ -214,7 +214,7 @@ class TestSplitConformalPredictor:
         true_values, y, _ = linear_data
 
         scp = SplitConformalPredictor(alpha=0.05)
-        scp.calibrate(true_values[:100], y[:100])
+        scp.calibrate(predictions=true_values[:100], actuals=y[:100])
 
         intervals = scp.predict_interval(true_values[100:])
 
@@ -229,7 +229,7 @@ class TestSplitConformalPredictor:
         preds_cal, y_cal, preds_test, y_test = calibration_test_split
 
         scp = SplitConformalPredictor(alpha=0.10)  # 90% intervals
-        scp.calibrate(preds_cal, y_cal)
+        scp.calibrate(predictions=preds_cal, actuals=y_cal)
 
         intervals = scp.predict_interval(preds_test)
         coverage = intervals.coverage(y_test)
@@ -254,7 +254,7 @@ def _calibrate_on_ranks(n: int, alpha: float, seed: int = 0) -> SplitConformalPr
     scp = SplitConformalPredictor(alpha=alpha)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        scp.calibrate(np.zeros(n), scores)
+        scp.calibrate(predictions=np.zeros(n), actuals=scores)
     return scp
 
 
@@ -310,7 +310,7 @@ class TestSplitConformalRank:
         scp = SplitConformalPredictor(alpha=0.05)
 
         with pytest.warns(UserWarning, match=r"rank .* = 11 exceeds n.*unbounded.*at least 19"):
-            scp.calibrate(np.zeros(10), scores)
+            scp.calibrate(predictions=np.zeros(10), actuals=scores)
 
         assert scp.quantile_ == float("inf")
 
@@ -336,7 +336,7 @@ class TestSplitConformalRank:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            scp.calibrate(np.zeros(19), np.arange(1.0, 20.0))
+            scp.calibrate(predictions=np.zeros(19), actuals=np.arange(1.0, 20.0))
 
         assert scp.quantile_ == 19.0
         assert not [w for w in caught if "unbounded" in str(w.message)]
@@ -346,7 +346,9 @@ class TestSplitConformalRank:
         scp = _calibrate_on_ranks(10, 0.05)
         actuals = np.linspace(-3.0, 3.0, 25)
 
-        quality = evaluate_interval_quality(scp.predict_interval(np.zeros(25)), actuals)
+        quality = evaluate_interval_quality(
+            intervals=scp.predict_interval(np.zeros(25)), actuals=actuals
+        )
 
         assert quality["coverage"] == 1.0
         assert quality["mean_width"] == float("inf")
@@ -360,7 +362,7 @@ class TestSplitConformalRank:
 
         with pytest.warns(UserWarning, match="unbounded"):
             intervals, quality = walk_forward_conformal(
-                predictions, actuals, calibration_fraction=0.3, alpha=0.05
+                predictions=predictions, actuals=actuals, calibration_fraction=0.3, alpha=0.05
             )
 
         assert quality["calibration_size"] == 12
@@ -400,7 +402,9 @@ class TestAdaptiveConformalPredictor:
         acp = AdaptiveConformalPredictor(alpha=value, gamma=value)  # type: ignore[arg-type]
         assert (type(acp.alpha), type(acp.gamma)) == (float, float)
         assert (acp.alpha, acp.gamma) == (0.25, 0.25)
-        acp.initialize(np.zeros(9), np.arange(1.0, 10.0)).update(0.0, 100.0)
+        acp.initialize(
+            initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+        ).update(prediction=0.0, actual=100.0)
         assert all(type(a) is float for a in acp.alpha_history)
 
     def test_init_refuses_a_step_that_could_round_away(self) -> None:
@@ -437,11 +441,13 @@ class TestAdaptiveConformalPredictor:
         assert acp.window is window
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)  # a window of 1 starts unbounded
-            acp.initialize(np.zeros(9), np.arange(1.0, 10.0))
-        acp.update(0.0, 0.5)
+            acp.initialize(initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0))
+        acp.update(prediction=0.0, actual=0.5)
         if not isinstance(window, (str, type(None))) and window == 7:
             seven = AdaptiveConformalPredictor(alpha=0.2, window=7)
-            seven.initialize(np.zeros(9), np.arange(1.0, 10.0)).update(0.0, 0.5)
+            seven.initialize(
+                initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+            ).update(prediction=0.0, actual=0.5)
             assert acp.quantile_history == seven.quantile_history == [9.0, 9.0]  # 3 to 9 kept
 
     def test_defaults_are_the_papers_step_and_window(self) -> None:
@@ -453,8 +459,12 @@ class TestAdaptiveConformalPredictor:
         true_values, y, _ = linear_data
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)  # exchangeability, always
-            split = SplitConformalPredictor(alpha=0.1).calibrate(true_values[:99], y[:99])
-        acp = AdaptiveConformalPredictor(alpha=0.1).initialize(true_values[:99], y[:99])
+            split = SplitConformalPredictor(alpha=0.1).calibrate(
+                predictions=true_values[:99], actuals=y[:99]
+            )
+        acp = AdaptiveConformalPredictor(alpha=0.1).initialize(
+            initial_predictions=true_values[:99], initial_actuals=y[:99]
+        )
 
         assert acp.current_quantile == split.quantile_  # the 90th smallest of 99
         assert acp.alpha_history == [0.1] and acp.current_alpha == 0.1
@@ -462,20 +472,22 @@ class TestAdaptiveConformalPredictor:
     def test_a_path_worked_by_hand(self) -> None:
         """Errors 1 to 9, alpha 0.2, gamma 0.1: a miss moves alpha_t by -0.08, a hit by 0.02."""
         acp = AdaptiveConformalPredictor(alpha=0.2, gamma=0.1)
-        acp.initialize(np.zeros(9), np.arange(1.0, 10.0))  # the window keeps 9 errors
+        acp.initialize(
+            initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+        )  # the window keeps 9 errors
         assert acp.quantile_history == [8.0]  # rank ceil(10 * 0.8) = 8
 
         # 8.5 > 8: a miss. alpha_t 0.12, rank ceil(10 * 0.88) = 9 of 2..9 and 8.5
-        assert acp.update(0.0, 8.5) == 9.0
+        assert acp.update(prediction=0.0, actual=8.5) == 9.0
         # 0.5 <= 9: a hit. alpha_t 0.14, rank 9 of 3..9, 8.5 and 0.5
-        assert acp.update(0.0, 0.5) == 9.0
+        assert acp.update(prediction=0.0, actual=0.5) == 9.0
         # 9.5 > 9: a miss. alpha_t 0.06, rank ceil(10 * 0.94) = 10 > 9: unbounded
-        assert acp.update(0.0, 9.5) == math.inf
+        assert acp.update(prediction=0.0, actual=9.5) == math.inf
         assert acp.predict_interval(1.0) == (-math.inf, math.inf)
         # An unbounded interval cannot miss, even an error of 100. alpha_t 0.08, rank 10 again
-        assert acp.update(0.0, 100.0) == math.inf
+        assert acp.update(prediction=0.0, actual=100.0) == math.inf
         # alpha_t 0.1, rank 9 of 6..9, 8.5, 0.5, 9.5, 100 and 1: the 100 is in the window
-        assert acp.update(0.0, 1.0) == 100.0
+        assert acp.update(prediction=0.0, actual=1.0) == 100.0
 
         assert acp.alpha_history == pytest.approx([0.2, 0.12, 0.14, 0.06, 0.08, 0.1], abs=1e-15)
         assert acp.quantile_history == [8.0, 9.0, 9.0, math.inf, math.inf, 100.0]
@@ -483,29 +495,33 @@ class TestAdaptiveConformalPredictor:
     def test_alpha_t_at_or_above_one_gives_an_empty_interval_that_misses(self) -> None:
         """alpha 0.5, gamma 0.9: two hits take alpha_t from 0.5 to 0.95 to 1.4."""
         acp = AdaptiveConformalPredictor(alpha=0.5, gamma=0.9)
-        acp.initialize(np.zeros(5), np.ones(5))  # rank ceil(6 * 0.5) = 3: half-width 1
-        acp.update(0.0, 0.0)  # a hit: alpha_t 0.95, rank 1 of 1, 1, 1, 1, 0
+        acp.initialize(
+            initial_predictions=np.zeros(5), initial_actuals=np.ones(5)
+        )  # rank ceil(6 * 0.5) = 3: half-width 1
+        acp.update(prediction=0.0, actual=0.0)  # a hit: alpha_t 0.95, rank 1 of 1, 1, 1, 1, 0
         assert acp.predict_interval(0.0) == (0.0, 0.0)  # of width 0, and closed
-        acp.update(0.0, 0.0)  # 0 <= 0 <= 0, a hit: alpha_t 1.4
+        acp.update(prediction=0.0, actual=0.0)  # 0 <= 0 <= 0, a hit: alpha_t 1.4
         assert acp.current_alpha == pytest.approx(1.4, abs=1e-15)
         lower, upper = acp.predict_interval(2.0)
         assert (lower, upper) == (math.inf, -math.inf) and not lower <= 2.0 <= upper
 
-        acp.update(2.0, 2.0)  # nothing lies in it, not even the prediction: a miss
+        acp.update(
+            prediction=2.0, actual=2.0
+        )  # nothing lies in it, not even the prediction: a miss
         assert acp.alpha_history == pytest.approx([0.5, 0.95, 1.4, 0.95], abs=1e-15)
         assert acp.quantile_history == [1.0, 0.0, -math.inf, 0.0]
 
     def test_alpha_t_of_exactly_one_gives_an_empty_interval(self) -> None:
         """alpha 0.5, gamma 0.5: a hit adds 0.25, so two hits reach 1 exactly."""
         acp = AdaptiveConformalPredictor(alpha=0.5, gamma=0.5)
-        acp.initialize(np.zeros(5), np.ones(5))
-        acp.update(0.0, 0.0)
-        acp.update(0.0, 0.0)
+        acp.initialize(initial_predictions=np.zeros(5), initial_actuals=np.ones(5))
+        acp.update(prediction=0.0, actual=0.0)
+        acp.update(prediction=0.0, actual=0.0)
         assert acp.current_alpha == 1.0
         assert acp.predict_interval(0.0) == (math.inf, -math.inf)
         assert acp.current_quantile == -math.inf
 
-        acp.update(0.0, 0.0)  # a miss: alpha_t 1 - 0.25
+        acp.update(prediction=0.0, actual=0.0)  # a miss: alpha_t 1 - 0.25
         assert acp.alpha_history == [0.5, 0.75, 1.0, 0.75]
 
     def test_misses_are_counted_on_the_bounds_returned(self) -> None:
@@ -514,14 +530,16 @@ class TestAdaptiveConformalPredictor:
         the upper bound 1.0 + 0.1 all the same, so the step is a hit.
         """
         acp = AdaptiveConformalPredictor(alpha=0.5, gamma=0.1)
-        acp.initialize(np.zeros(1), np.array([0.1]))  # rank ceil(2 * 0.5) = 1: 0.1
+        acp.initialize(
+            initial_predictions=np.zeros(1), initial_actuals=np.array([0.1])
+        )  # rank ceil(2 * 0.5) = 1: 0.1
         lower, upper = acp.predict_interval(1.0)
         assert upper == 1.1 and abs(upper - 1.0) > 0.1
 
-        acp.update(1.0, upper)
+        acp.update(prediction=1.0, actual=upper)
         assert acp.current_alpha == 0.55  # a hit: 0.5 + 0.1 * 0.5
         lower, upper = acp.predict_interval(1.0)
-        acp.update(1.0, lower)
+        acp.update(prediction=1.0, actual=lower)
         assert acp.alpha_history[-1] > 0.55  # a hit again
 
     def test_units_other_than_powers_of_two_can_part_on_a_bound(self) -> None:
@@ -530,12 +548,12 @@ class TestAdaptiveConformalPredictor:
         is 0.7999999999999999, which 0.8 misses; ten times each, it is 8.0, which 8.0 is on.
         """
         tenths = AdaptiveConformalPredictor(alpha=0.1, gamma=0.05)
-        tenths.initialize(np.zeros(9), np.full(9, 0.1))
+        tenths.initialize(initial_predictions=np.zeros(9), initial_actuals=np.full(9, 0.1))
         ones = AdaptiveConformalPredictor(alpha=0.1, gamma=0.05)
-        ones.initialize(np.zeros(9), np.full(9, 10 * 0.1))
+        ones.initialize(initial_predictions=np.zeros(9), initial_actuals=np.full(9, 10 * 0.1))
 
-        tenths.update(0.7, 0.8)
-        ones.update(10 * 0.7, 10 * 0.8)
+        tenths.update(prediction=0.7, actual=0.8)
+        ones.update(prediction=10 * 0.7, actual=10 * 0.8)
         assert tenths.alpha_history[-1] < 0.1 < ones.alpha_history[-1]  # a miss, and a hit
 
     @pytest.mark.parametrize(
@@ -550,9 +568,9 @@ class TestAdaptiveConformalPredictor:
     def test_the_window(self, window: object, expected: list[float]) -> None:
         """Errors 1 to 5, then three of 0; alpha_t 0.5, 0.55, 0.6, 0.65."""
         acp = AdaptiveConformalPredictor(alpha=0.5, gamma=0.1, window=window)  # type: ignore[arg-type]
-        acp.initialize(np.zeros(5), np.arange(1.0, 6.0))
+        acp.initialize(initial_predictions=np.zeros(5), initial_actuals=np.arange(1.0, 6.0))
         for _ in range(3):
-            acp.update(0.0, 0.0)
+            acp.update(prediction=0.0, actual=0.0)
         assert acp.quantile_history == expected
 
     def test_the_same_errors_in_other_units_give_the_same_intervals_in_them(self) -> None:
@@ -562,9 +580,9 @@ class TestAdaptiveConformalPredictor:
         paths = {}
         for scale in (2.0**-7, 1.0, 2.0**7, 0.01, 100.0):
             acp = AdaptiveConformalPredictor(alpha=0.1, gamma=0.05)
-            acp.initialize(np.zeros(200), scale * errors[:200])
+            acp.initialize(initial_predictions=np.zeros(200), initial_actuals=scale * errors[:200])
             for error in scale * errors[200:]:
-                acp.update(0.0, error)
+                acp.update(prediction=0.0, actual=error)
             paths[scale] = acp
         one = paths[1.0]
         for scale in (2.0**-7, 2.0**7):  # exact: a power of two changes no rounding
@@ -579,15 +597,19 @@ class TestAdaptiveConformalPredictor:
     def test_initialize_validates(self) -> None:
         acp = AdaptiveConformalPredictor()
         with pytest.raises(ValueError, match="empty"):
-            acp.initialize(np.array([]), np.array([]))
+            acp.initialize(initial_predictions=np.array([]), initial_actuals=np.array([]))
         with pytest.raises(ValueError, match="different lengths: 3 and 2"):
-            acp.initialize(np.zeros(3), np.zeros(2))
+            acp.initialize(initial_predictions=np.zeros(3), initial_actuals=np.zeros(2))
         with pytest.raises(ValueError, match="initial_actuals contains NaN"):
-            acp.initialize(np.zeros(3), np.array([0.0, np.nan, 1.0]))
+            acp.initialize(
+                initial_predictions=np.zeros(3), initial_actuals=np.array([0.0, np.nan, 1.0])
+            )
         with pytest.raises(ValueError, match="one-dimensional"):
-            acp.initialize(np.zeros((3, 2)), np.zeros((3, 2)))
+            acp.initialize(initial_predictions=np.zeros((3, 2)), initial_actuals=np.zeros((3, 2)))
         with pytest.raises(TypeError, match="real numbers"):
-            acp.initialize(np.zeros(3), np.zeros(3, dtype=complex))
+            acp.initialize(
+                initial_predictions=np.zeros(3), initial_actuals=np.zeros(3, dtype=complex)
+            )
 
     @staticmethod
     def _state(acp: AdaptiveConformalPredictor) -> tuple[object, ...]:
@@ -605,39 +627,51 @@ class TestAdaptiveConformalPredictor:
         """The two give the same state, and the same path from here on."""
         assert self._state(acp) == self._state(twin)
         for actual in (0.25, 9.5, 3.0, 100.0, -2.0):
-            assert acp.update(0.5, actual) == twin.update(0.5, actual)
+            assert acp.update(prediction=0.5, actual=actual) == twin.update(
+                prediction=0.5, actual=actual
+            )
         assert self._state(acp) == self._state(twin)
 
     def test_an_error_that_overflows_is_refused_and_changes_nothing(self) -> None:
-        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
-        acp.update(0.0, 4.5)
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(
+            initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+        )
+        acp.update(prediction=0.0, actual=4.5)
         twin = copy.deepcopy(acp)
 
         with pytest.raises(ValueError, match="overflows"):
-            acp.update(-1e308, 1e308)
+            acp.update(prediction=-1e308, actual=1e308)
         with pytest.raises(ValueError, match=r"initial_actuals\[1\] - initial_predictions\[1\]"):
-            acp.initialize(np.array([0.0, -1e308]), np.array([0.0, 1e308]))
+            acp.initialize(
+                initial_predictions=np.array([0.0, -1e308]), initial_actuals=np.array([0.0, 1e308])
+            )
         self._same_from_here(acp, twin)
 
     def test_a_warning_made_an_error_in_initialize_changes_nothing(self) -> None:
-        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
-        acp.update(0.0, 4.5)
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(
+            initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+        )
+        acp.update(prediction=0.0, actual=4.5)
         twin = copy.deepcopy(acp)
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             with pytest.raises(UserWarning, match="needs at least 4 errors in the window"):
-                acp.initialize(np.zeros(3), np.arange(3.0))  # at alpha 0.2 a finite cutoff needs 4
+                acp.initialize(
+                    initial_predictions=np.zeros(3), initial_actuals=np.arange(3.0)
+                )  # at alpha 0.2 a finite cutoff needs 4
         self._same_from_here(acp, twin)
 
     def test_the_histories_are_records_only(self) -> None:
-        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(
+            initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+        )
         twin = copy.deepcopy(acp)
 
         acp.quantile_history.clear()
         acp.alpha_history.append(123.0)
         assert acp.predict_interval(0.0) == twin.predict_interval(0.0) == (-8.0, 8.0)
-        assert acp.update(0.0, 8.5) == twin.update(0.0, 8.5)
+        assert acp.update(prediction=0.0, actual=8.5) == twin.update(prediction=0.0, actual=8.5)
         assert acp.quantile_history == [9.0]
 
     def test_the_warning_names_a_window_that_kept_fewer_errors(self) -> None:
@@ -645,7 +679,7 @@ class TestAdaptiveConformalPredictor:
         with pytest.warns(
             UserWarning, match=r"With 3 absolute errors \(the last 3 of 9, as window=3\)"
         ):
-            acp.initialize(np.zeros(9), np.arange(1.0, 10.0))
+            acp.initialize(initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0))
 
     @pytest.mark.parametrize(
         ("bad", "error", "message"),
@@ -666,12 +700,14 @@ class TestAdaptiveConformalPredictor:
     def test_update_and_predict_interval_take_one_finite_number(
         self, bad: object, error: type[Exception], message: str
     ) -> None:
-        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(
+            initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+        )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # NumPy 1 warns of a ragged sequence before refusing
             for call, name in (
-                (lambda: acp.update(0.0, bad), "actual"),  # type: ignore[arg-type]
-                (lambda: acp.update(bad, 0.0), "prediction"),  # type: ignore[arg-type]
+                (lambda: acp.update(prediction=0.0, actual=bad), "actual"),  # type: ignore[arg-type]
+                (lambda: acp.update(prediction=bad, actual=0.0), "prediction"),  # type: ignore[arg-type]
                 (lambda: acp.predict_interval(bad), "prediction"),  # type: ignore[arg-type]
             ):
                 with pytest.raises(error, match=f"{name} .*{message}|{name} {message}"):
@@ -679,25 +715,31 @@ class TestAdaptiveConformalPredictor:
         assert acp.alpha_history == [0.2] and acp.quantile_history == [8.0]  # nothing recorded
 
     def test_update_takes_numpy_scalars_and_arrays_of_one(self) -> None:
-        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(np.zeros(9), np.arange(1.0, 10.0))
-        acp.update(np.float32(0.0), np.array([0.5]))  # type: ignore[arg-type]
+        acp = AdaptiveConformalPredictor(alpha=0.2).initialize(
+            initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0)
+        )
+        acp.update(prediction=np.float32(0.0), actual=np.array([0.5]))  # type: ignore[arg-type]
         # a hit: alpha_t 0.201, rank ceil(10 * 0.799) = 8 of 2..9 and 0.5, still 8
         assert acp.predict_interval(np.array(1.0)) == (-7.0, 9.0)  # type: ignore[arg-type]
 
     def test_warns_when_the_first_interval_is_unbounded(self) -> None:
         """At alpha 0.05 a finite cutoff needs 19 errors: rank ceil(11 * 0.95) = 11 > 10."""
         with pytest.warns(UserWarning, match="needs at least 19 errors"):
-            acp = AdaptiveConformalPredictor().initialize(np.zeros(10), np.arange(10.0))
+            acp = AdaptiveConformalPredictor().initialize(
+                initial_predictions=np.zeros(10), initial_actuals=np.arange(10.0)
+            )
         assert acp.current_quantile == math.inf
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            AdaptiveConformalPredictor().initialize(np.zeros(19), np.arange(19.0))
+            AdaptiveConformalPredictor().initialize(
+                initial_predictions=np.zeros(19), initial_actuals=np.arange(19.0)
+            )
 
     def test_initialize_starts_again(self) -> None:
         acp = AdaptiveConformalPredictor(alpha=0.2, gamma=0.1)
-        acp.initialize(np.zeros(9), np.arange(1.0, 10.0))
-        acp.update(0.0, 50.0)
-        acp.initialize(np.zeros(9), np.arange(1.0, 10.0))
+        acp.initialize(initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0))
+        acp.update(prediction=0.0, actual=50.0)
+        acp.initialize(initial_predictions=np.zeros(9), initial_actuals=np.arange(1.0, 10.0))
         assert (acp.alpha_history, acp.quantile_history) == ([0.2], [8.0])
 
     def test_predict_interval_requires_init(self) -> None:
@@ -712,7 +754,7 @@ class TestAdaptiveConformalPredictor:
         acp = AdaptiveConformalPredictor()
 
         with pytest.raises(RuntimeError, match="not initialized"):
-            acp.update(0.0, 0.0)
+            acp.update(prediction=0.0, actual=0.0)
 
     @pytest.mark.parametrize("window", [None, "all", 1, 5, 40])
     def test_the_half_widths_are_the_ranked_errors_of_the_window(self, window: object) -> None:
@@ -722,9 +764,9 @@ class TestAdaptiveConformalPredictor:
         acp = AdaptiveConformalPredictor(alpha=0.2, gamma=0.05, window=window)  # type: ignore[arg-type]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)  # a window of 1 starts unbounded
-            acp.initialize(np.zeros(30), errors[:30])
+            acp.initialize(initial_predictions=np.zeros(30), initial_actuals=errors[:30])
         for error in errors[30:]:
-            acp.update(0.0, float(error))
+            acp.update(prediction=0.0, actual=float(error))
 
         kept = {None: 30, "all": None}.get(window, window)  # type: ignore[call-overload]
         for t, (alpha_t, half) in enumerate(
@@ -746,10 +788,10 @@ class TestAdaptiveConformalPredictor:
         true_values, y, _ = linear_data
 
         acp = AdaptiveConformalPredictor(alpha=0.05, gamma=0.1)
-        acp.initialize(true_values[:50], y[:50])
+        acp.initialize(initial_predictions=true_values[:50], initial_actuals=y[:50])
 
         for i in range(10):
-            acp.update(true_values[50 + i], y[50 + i])
+            acp.update(prediction=true_values[50 + i], actual=y[50 + i])
 
         assert len(acp.quantile_history) == len(acp.alpha_history) == 11
 
@@ -774,7 +816,11 @@ class TestBootstrapUncertainty:
     def test_the_deprecated_arguments_warn_and_change_nothing(self, linear_data) -> None:
         """n_bootstrap and random_state warn and leave the intervals as they are."""
         true_values, y, _ = linear_data
-        plain = BootstrapUncertainty(alpha=0.05).fit(true_values, y).predict_interval(true_values)
+        plain = (
+            BootstrapUncertainty(alpha=0.05)
+            .fit(predictions=true_values, actuals=y)
+            .predict_interval(true_values)
+        )
 
         with pytest.warns(FutureWarning, match="n_bootstrap has no effect"):
             with_draws = BootstrapUncertainty(n_bootstrap=100, alpha=0.05)
@@ -782,7 +828,7 @@ class TestBootstrapUncertainty:
             with_seed = BootstrapUncertainty(alpha=0.05, random_state=7)
 
         for boot in (with_draws, with_seed):
-            interval = boot.fit(true_values, y).predict_interval(true_values)
+            interval = boot.fit(predictions=true_values, actuals=y).predict_interval(true_values)
             np.testing.assert_array_equal(interval.lower, plain.lower)
             np.testing.assert_array_equal(interval.upper, plain.upper)
         assert (with_draws.n_bootstrap, with_seed.random_state) == (100, 7)
@@ -791,40 +837,40 @@ class TestBootstrapUncertainty:
         true_values, y, _ = linear_data
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            boot = BootstrapUncertainty().fit(true_values, y)
+            boot = BootstrapUncertainty().fit(predictions=true_values, actuals=y)
         assert (boot.n_bootstrap, boot.random_state) == (None, None)
 
     def test_fit_stores_residuals(self, linear_data) -> None:
         true_values, y, _ = linear_data
-        boot = BootstrapUncertainty().fit(true_values, y)
+        boot = BootstrapUncertainty().fit(predictions=true_values, actuals=y)
         assert boot.residuals_ is not None
         np.testing.assert_allclose(boot.residuals_, y - true_values)
 
     def test_fit_validates_lengths(self) -> None:
         with pytest.raises(ValueError, match="same length"):
-            BootstrapUncertainty().fit(np.zeros(10), np.zeros(9))
+            BootstrapUncertainty().fit(predictions=np.zeros(10), actuals=np.zeros(9))
 
     @pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
     def test_fit_refuses_values_that_are_not_finite(self, bad: float) -> None:
         values = np.zeros(50)
         values[3] = bad
         with pytest.raises(ValueError, match="predictions contains NaN or infinite"):
-            BootstrapUncertainty().fit(values, np.zeros(50))
+            BootstrapUncertainty().fit(predictions=values, actuals=np.zeros(50))
         with pytest.raises(ValueError, match="actuals contains NaN or infinite"):
-            BootstrapUncertainty().fit(np.zeros(50), values)
+            BootstrapUncertainty().fit(predictions=np.zeros(50), actuals=values)
 
     def test_fit_refuses_arrays_that_are_not_one_dimensional(self) -> None:
         """2.5.0 raised at predict_interval; sorting a 2-D array would mix its rows."""
         with pytest.raises(
             ValueError, match=r"predictions must be one-dimensional, got shape \(50, 2\)"
         ):
-            BootstrapUncertainty().fit(np.zeros((50, 2)), np.zeros((50, 2)))
+            BootstrapUncertainty().fit(predictions=np.zeros((50, 2)), actuals=np.zeros((50, 2)))
         with pytest.raises(ValueError, match="actuals must be one-dimensional"):
-            BootstrapUncertainty().fit(np.zeros(50), np.zeros((50, 1)))
+            BootstrapUncertainty().fit(predictions=np.zeros(50), actuals=np.zeros((50, 1)))
 
     def test_fit_refuses_no_residuals(self) -> None:
         with pytest.raises(ValueError, match="at least one calibration residual"):
-            BootstrapUncertainty().fit(np.array([]), np.array([]))
+            BootstrapUncertainty().fit(predictions=np.array([]), actuals=np.array([]))
 
     def test_predict_interval_requires_fit(self) -> None:
         with pytest.raises(RuntimeError, match="not fitted"):
@@ -834,7 +880,7 @@ class TestBootstrapUncertainty:
     def test_bounds_are_the_ranked_residuals(self, alpha: float, ranks: tuple[int, int]) -> None:
         """Residuals 1 to 100 in a shuffled order: the bounds are residuals a and b."""
         residuals = np.random.default_rng(0).permutation(np.arange(1.0, 101.0))
-        boot = BootstrapUncertainty(alpha=alpha).fit(np.zeros(100), residuals)
+        boot = BootstrapUncertainty(alpha=alpha).fit(predictions=np.zeros(100), actuals=residuals)
         predictions = np.array([-3.0, 0.0, 2.5])
 
         interval = boot.predict_interval(predictions)
@@ -884,7 +930,7 @@ class TestBootstrapUncertainty:
 
     def test_the_size_for_a_subnormal_alpha_does_not_overflow(self) -> None:
         with pytest.warns(UserWarning, match="both bounds are infinite"):
-            BootstrapUncertainty(alpha=1e-310).fit(np.zeros(5), np.arange(5.0))
+            BootstrapUncertainty(alpha=1e-310).fit(predictions=np.zeros(5), actuals=np.arange(5.0))
         assert conformal._min_signed_calibration_size(1e-310) > 10**309
 
     def test_a_low_precision_alpha_is_computed_in_double_precision(self) -> None:
@@ -895,8 +941,12 @@ class TestBootstrapUncertainty:
         )
         assert conformal._split_conformal_rank(2050, alpha) <= 2051
         residuals = np.random.default_rng(3).standard_normal(100)
-        low = BootstrapUncertainty(alpha=np.float32(0.1)).fit(np.zeros(100), residuals)
-        high = BootstrapUncertainty(alpha=float(np.float32(0.1))).fit(np.zeros(100), residuals)
+        low = BootstrapUncertainty(alpha=np.float32(0.1)).fit(
+            predictions=np.zeros(100), actuals=residuals
+        )
+        high = BootstrapUncertainty(alpha=float(np.float32(0.1))).fit(
+            predictions=np.zeros(100), actuals=residuals
+        )
         np.testing.assert_array_equal(
             low.predict_interval(np.zeros(1)).lower, high.predict_interval(np.zeros(1)).lower
         )
@@ -911,7 +961,7 @@ class TestBootstrapUncertainty:
         """At alpha = 0.05 both bounds are finite from 39 residuals."""
         residuals = np.arange(1.0, n + 1.0)
         with pytest.warns(UserWarning, match=f"{message}. Both bounds are finite from 39"):
-            boot = BootstrapUncertainty(alpha=0.05).fit(np.zeros(n), residuals)
+            boot = BootstrapUncertainty(alpha=0.05).fit(predictions=np.zeros(n), actuals=residuals)
 
         interval = boot.predict_interval(np.array([0.0, 5.0]))
 
@@ -921,14 +971,16 @@ class TestBootstrapUncertainty:
     def test_thirty_nine_residuals_give_finite_bounds_without_warning(self) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            boot = BootstrapUncertainty(alpha=0.05).fit(np.zeros(39), np.arange(1.0, 40.0))
+            boot = BootstrapUncertainty(alpha=0.05).fit(
+                predictions=np.zeros(39), actuals=np.arange(1.0, 40.0)
+            )
         interval = boot.predict_interval(np.zeros(1))
         assert (interval.lower[0], interval.upper[0]) == (1.0, 39.0)
 
     def test_bounds_follow_the_asymmetry_of_the_residuals(self) -> None:
         """Right-skewed residuals give a longer upper arm than lower arm."""
         residuals = np.random.default_rng(1).exponential(size=200) - 1.0
-        boot = BootstrapUncertainty(alpha=0.10).fit(np.zeros(200), residuals)
+        boot = BootstrapUncertainty(alpha=0.10).fit(predictions=np.zeros(200), actuals=residuals)
         interval = boot.predict_interval(np.zeros(1))
         assert interval.upper[0] > 1.5 * -interval.lower[0]
 
@@ -937,12 +989,12 @@ class TestBootstrapUncertainty:
         with pytest.warns(FutureWarning, match="random_state has no effect"):
             BootstrapUncertainty(random_state=None)
         with pytest.warns(FutureWarning, match="n_bootstrap has no effect"):
-            boot = BootstrapUncertainty(None, 0.10)
+            boot = BootstrapUncertainty(n_bootstrap=None, alpha=0.10)
         assert (boot.n_bootstrap, boot.alpha) == (None, 0.10)
 
     def test_a_positional_call_of_2_5_0_still_works(self) -> None:
         with pytest.warns(FutureWarning, match="n_bootstrap has no effect"):
-            boot = BootstrapUncertainty(100, 0.10)
+            boot = BootstrapUncertainty(n_bootstrap=100, alpha=0.10)
         assert (boot.n_bootstrap, boot.alpha) == (100, 0.10)
 
     def test_an_invalid_alpha_raises_before_any_warning(self) -> None:
@@ -963,47 +1015,55 @@ class TestBootstrapUncertainty:
     )
     def test_predict_interval_checks_its_predictions(self, values, error, message) -> None:
         """A column of predictions broadcast to a matrix and gave coverage 0.5 for 1.0."""
-        boot = BootstrapUncertainty(alpha=0.05).fit(np.zeros(100), np.zeros(100))
+        boot = BootstrapUncertainty(alpha=0.05).fit(
+            predictions=np.zeros(100), actuals=np.zeros(100)
+        )
         with pytest.raises(error, match=message):
             boot.predict_interval(values)
 
     def test_fit_refuses_complex_numbers_durations_and_dates(self) -> None:
         with pytest.raises(TypeError, match="predictions must hold real numbers"):
-            BootstrapUncertainty().fit(np.ones(50) + 1j, np.zeros(50))
+            BootstrapUncertainty().fit(predictions=np.ones(50) + 1j, actuals=np.zeros(50))
         days = np.arange(50).astype("timedelta64[D]")
         with pytest.raises(TypeError, match="actuals must hold real numbers"):
-            BootstrapUncertainty().fit(np.zeros(50), days)
+            BootstrapUncertainty().fit(predictions=np.zeros(50), actuals=days)
 
     def test_fit_refuses_residuals_that_overflow(self) -> None:
         with pytest.raises(ValueError, match="overflows float64"):
-            BootstrapUncertainty().fit(np.full(100, -1e308), np.full(100, 1e308))
+            BootstrapUncertainty().fit(
+                predictions=np.full(100, -1e308), actuals=np.full(100, 1e308)
+            )
 
     def test_tied_residuals_give_tied_bounds(self) -> None:
         """Constant residuals: both bounds are the constant; a new equal residual is covered."""
-        interval = BootstrapUncertainty(alpha=0.05).fit(np.zeros(100), np.full(100, 0.25))
+        interval = BootstrapUncertainty(alpha=0.05).fit(
+            predictions=np.zeros(100), actuals=np.full(100, 0.25)
+        )
         bounds = interval.predict_interval(np.array([1.0]))
         assert (bounds.lower[0], bounds.upper[0]) == (1.25, 1.25)
         assert bounds.coverage(np.array([1.25])) == 1.0
 
     def test_a_warning_made_an_error_leaves_the_estimator_as_it_was(self) -> None:
-        boot = BootstrapUncertainty(alpha=0.05).fit(np.zeros(100), np.arange(100.0))
+        boot = BootstrapUncertainty(alpha=0.05).fit(
+            predictions=np.zeros(100), actuals=np.arange(100.0)
+        )
         before = boot.residuals_
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             with pytest.raises(UserWarning, match="too few"):
-                boot.fit(np.zeros(10), np.arange(10.0))
+                boot.fit(predictions=np.zeros(10), actuals=np.arange(10.0))
         assert boot.residuals_ is before
         fresh = BootstrapUncertainty(alpha=0.05)
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             with pytest.raises(UserWarning):
-                fresh.fit(np.zeros(10), np.arange(10.0))
+                fresh.fit(predictions=np.zeros(10), actuals=np.arange(10.0))
         assert fresh.residuals_ is None
 
     def test_coverage_on_held_out_data(self, calibration_test_split) -> None:
         """One draw of 100 test points (0.82 for a 0.90 target); the Monte Carlo test checks the rate."""
         preds_cal, y_cal, preds_test, y_test = calibration_test_split
-        boot = BootstrapUncertainty(alpha=0.10).fit(preds_cal, y_cal)
+        boot = BootstrapUncertainty(alpha=0.10).fit(predictions=preds_cal, actuals=y_cal)
         assert boot.predict_interval(preds_test).coverage(y_test) >= 0.80
 
 
@@ -1027,7 +1087,7 @@ class TestIntervalQuality:
             method="test",
         )
 
-        quality = evaluate_interval_quality(interval, y[:100])
+        quality = evaluate_interval_quality(intervals=interval, actuals=y[:100])
 
         assert "coverage" in quality
         assert "target_coverage" in quality
@@ -1052,7 +1112,7 @@ class TestIntervalQuality:
 
         # Actuals all within bounds
         actuals = np.zeros(100)
-        quality = evaluate_interval_quality(interval, actuals)
+        quality = evaluate_interval_quality(intervals=interval, actuals=actuals)
 
         # Coverage = 1.0, target = 0.90, gap = 0.10
         assert quality["coverage"] == pytest.approx(1.0, rel=0.01)
@@ -1083,8 +1143,10 @@ class TestIntervalQuality:
         rng = np.random.default_rng(42)
         actuals = rng.normal(0, 0.5, 100)
 
-        narrow_score = evaluate_interval_quality(narrow, actuals)["interval_score"]
-        wide_score = evaluate_interval_quality(wide, actuals)["interval_score"]
+        narrow_score = evaluate_interval_quality(intervals=narrow, actuals=actuals)[
+            "interval_score"
+        ]
+        wide_score = evaluate_interval_quality(intervals=wide, actuals=actuals)["interval_score"]
 
         # Both scores should be positive
         assert narrow_score > 0
@@ -1101,7 +1163,7 @@ class TestIntervalQuality:
         )
 
         actuals = np.arange(30, dtype=float)
-        quality = evaluate_interval_quality(interval, actuals)
+        quality = evaluate_interval_quality(intervals=interval, actuals=actuals)
 
         # Should have conditional coverage metrics
         assert not np.isnan(quality["low_coverage"])
@@ -1118,7 +1180,7 @@ class TestIntervalQuality:
         )
 
         actuals = np.arange(10, dtype=float)
-        quality = evaluate_interval_quality(interval, actuals)
+        quality = evaluate_interval_quality(intervals=interval, actuals=actuals)
 
         assert np.isnan(quality["low_coverage"])
         assert np.isnan(quality["high_coverage"])
@@ -1152,7 +1214,7 @@ class TestCoverageGuarantees:
             n_cal = 50
 
             scp = SplitConformalPredictor(alpha=0.10)
-            scp.calibrate(predictions[:n_cal], y[:n_cal])
+            scp.calibrate(predictions=predictions[:n_cal], actuals=y[:n_cal])
 
             intervals = scp.predict_interval(predictions[n_cal:])
             coverage = intervals.coverage(y[n_cal:])
@@ -1173,7 +1235,7 @@ class TestCoverageGuarantees:
         predictions = np.zeros(n)
 
         scp = SplitConformalPredictor(alpha=0.10)
-        scp.calibrate(predictions[:100], y[:100])
+        scp.calibrate(predictions=predictions[:100], actuals=y[:100])
 
         intervals = scp.predict_interval(predictions[100:])
         coverage = intervals.coverage(y[100:])
@@ -1212,7 +1274,7 @@ class TestWalkForwardConformal:
         actuals = predictions + rng.normal(0, 0.05, n)
 
         intervals, quality = walk_forward_conformal(
-            predictions, actuals, calibration_fraction=0.3, alpha=0.05
+            predictions=predictions, actuals=actuals, calibration_fraction=0.3, alpha=0.05
         )
 
         # Verify holdout-only computation
@@ -1235,7 +1297,7 @@ class TestWalkForwardConformal:
         predictions = rng.normal(0, 0.1, n)
         actuals = predictions + rng.normal(0, 0.05, n)
 
-        _, quality = walk_forward_conformal(predictions, actuals)
+        _, quality = walk_forward_conformal(predictions=predictions, actuals=actuals)
 
         # Required metadata keys
         assert "calibration_size" in quality
@@ -1252,7 +1314,9 @@ class TestWalkForwardConformal:
         actuals = predictions + rng.normal(0, 0.05, n)
 
         with pytest.raises(ValueError, match=">= 10 calibration"):
-            walk_forward_conformal(predictions, actuals, calibration_fraction=0.3)
+            walk_forward_conformal(
+                predictions=predictions, actuals=actuals, calibration_fraction=0.3
+            )
 
     def test_requires_minimum_holdout_points(self) -> None:
         """Should require at least 10 holdout points."""
@@ -1262,7 +1326,9 @@ class TestWalkForwardConformal:
         actuals = predictions + rng.normal(0, 0.05, n)
 
         with pytest.raises(ValueError, match=">= 10 holdout"):
-            walk_forward_conformal(predictions, actuals, calibration_fraction=0.7)
+            walk_forward_conformal(
+                predictions=predictions, actuals=actuals, calibration_fraction=0.7
+            )
 
     def test_coverage_within_reasonable_bounds(self) -> None:
         """
@@ -1278,7 +1344,7 @@ class TestWalkForwardConformal:
             actuals = predictions + rng.normal(0, 0.05, n)
 
             _, quality = walk_forward_conformal(
-                predictions, actuals, calibration_fraction=0.3, alpha=0.10
+                predictions=predictions, actuals=actuals, calibration_fraction=0.3, alpha=0.10
             )
             coverages.append(quality["coverage"])
 
@@ -1295,7 +1361,7 @@ class TestWalkForwardConformal:
         actuals = np.zeros(50)  # Different length
 
         with pytest.raises(ValueError, match="same length"):
-            walk_forward_conformal(predictions, actuals)
+            walk_forward_conformal(predictions=predictions, actuals=actuals)
 
 
 # =============================================================================
@@ -1324,7 +1390,7 @@ class TestConformalIntegration:
 
         # Calibrate and predict
         scp = SplitConformalPredictor(alpha=0.05)
-        scp.calibrate(predictions[:n_cal], actuals[:n_cal])
+        scp.calibrate(predictions=predictions[:n_cal], actuals=actuals[:n_cal])
         intervals = scp.predict_interval(predictions[n_cal:])
 
         # Coverage should be good for well-specified model
@@ -1343,12 +1409,12 @@ class TestConformalIntegration:
 
         # Conformal
         scp = SplitConformalPredictor(alpha=0.10)
-        scp.calibrate(predictions[:n_cal], actuals[:n_cal])
+        scp.calibrate(predictions=predictions[:n_cal], actuals=actuals[:n_cal])
         conformal_intervals = scp.predict_interval(predictions[n_cal:])
 
         # Bootstrap
         boot = BootstrapUncertainty(alpha=0.10)
-        boot.fit(predictions[:n_cal], actuals[:n_cal])
+        boot.fit(predictions=predictions[:n_cal], actuals=actuals[:n_cal])
         bootstrap_intervals = boot.predict_interval(predictions[n_cal:])
 
         # Both should have reasonable coverage
@@ -1365,14 +1431,14 @@ class TestConformalIntegration:
         # Initialize with low-noise data
         low_noise = rng.normal(0, 0.1, 50)
         acp = AdaptiveConformalPredictor(alpha=0.10, gamma=0.1)
-        acp.initialize(np.zeros(50), low_noise)
+        acp.initialize(initial_predictions=np.zeros(50), initial_actuals=low_noise)
 
         initial_quantile = acp.current_quantile
 
         # Update with high-noise data (distribution shift)
         for _ in range(30):
             actual = rng.normal(0, 1.0)  # Higher noise
-            acp.update(0.0, actual)
+            acp.update(prediction=0.0, actual=actual)
 
         # Quantile should increase to adapt
         assert acp.current_quantile > initial_quantile
@@ -1391,10 +1457,10 @@ class TestCoverageDiagnostics:
         preds_cal, y_cal, preds_test, y_test = calibration_test_split
 
         conformal = SplitConformalPredictor(alpha=0.10)
-        conformal.calibrate(preds_cal, y_cal)
+        conformal.calibrate(predictions=preds_cal, actuals=y_cal)
         intervals = conformal.predict_interval(preds_test)
 
-        diag = compute_coverage_diagnostics(intervals, y_test)
+        diag = compute_coverage_diagnostics(intervals=intervals, actuals=y_test)
 
         assert isinstance(diag, CoverageDiagnostics)
         assert 0.0 <= diag.overall_coverage <= 1.0
@@ -1417,7 +1483,7 @@ class TestCoverageDiagnostics:
         )
 
         actuals = point  # Exactly at center
-        diag = compute_coverage_diagnostics(interval, actuals)
+        diag = compute_coverage_diagnostics(intervals=interval, actuals=actuals)
 
         assert diag.overall_coverage == pytest.approx(1.0, rel=0.01)
 
@@ -1437,7 +1503,7 @@ class TestCoverageDiagnostics:
 
         # All actuals within bounds = 100% coverage
         actuals = point
-        diag = compute_coverage_diagnostics(interval, actuals)
+        diag = compute_coverage_diagnostics(intervals=interval, actuals=actuals)
 
         # gap = empirical - target = 1.0 - 0.95 = +0.05 (over-covering)
         assert diag.coverage_gap == pytest.approx(0.05, rel=0.01)
@@ -1461,7 +1527,9 @@ class TestCoverageDiagnostics:
         rng = np.random.default_rng(42)
         actuals = point + rng.normal(0, 1.0, 100)
 
-        diag = compute_coverage_diagnostics(interval, actuals, undercoverage_threshold=0.05)
+        diag = compute_coverage_diagnostics(
+            intervals=interval, actuals=actuals, undercoverage_threshold=0.05
+        )
 
         # Should warn: coverage << 95% → empirical - target is very negative
         assert diag.undercoverage_warning is True
@@ -1483,7 +1551,7 @@ class TestCoverageDiagnostics:
         )
 
         actuals = point  # All covered
-        diag = compute_coverage_diagnostics(interval, actuals, window_size=50)
+        diag = compute_coverage_diagnostics(intervals=interval, actuals=actuals, window_size=50)
 
         # Should have 2 windows
         assert len(diag.coverage_by_window) == 2
@@ -1508,7 +1576,7 @@ class TestCoverageDiagnostics:
         actuals = point  # All covered
         regimes = np.array(["low"] * 50 + ["high"] * 50)
 
-        diag = compute_coverage_diagnostics(interval, actuals, regimes=regimes)
+        diag = compute_coverage_diagnostics(intervals=interval, actuals=actuals, regimes=regimes)
 
         assert diag.coverage_by_regime is not None
         assert "low" in diag.coverage_by_regime
@@ -1529,7 +1597,7 @@ class TestCoverageDiagnostics:
         actuals = np.zeros(20)  # Different length
 
         with pytest.raises(ValueError, match="doesn't match"):
-            compute_coverage_diagnostics(interval, actuals)
+            compute_coverage_diagnostics(intervals=interval, actuals=actuals)
 
     def test_regime_length_mismatch_raises(self) -> None:
         """Should raise ValueError if regimes has wrong length."""
@@ -1545,7 +1613,7 @@ class TestCoverageDiagnostics:
         regimes = np.array(["a"] * 5)  # Wrong length
 
         with pytest.raises(ValueError, match="doesn't match"):
-            compute_coverage_diagnostics(interval, actuals, regimes=regimes)
+            compute_coverage_diagnostics(intervals=interval, actuals=actuals, regimes=regimes)
 
     def test_n_observations_correct(self) -> None:
         """n_observations should match input length."""
@@ -1559,7 +1627,7 @@ class TestCoverageDiagnostics:
             )
             actuals = np.zeros(n)
 
-            diag = compute_coverage_diagnostics(interval, actuals)
+            diag = compute_coverage_diagnostics(intervals=interval, actuals=actuals)
             assert diag.n_observations == n
 
     def test_target_coverage_from_interval(self) -> None:
@@ -1573,7 +1641,7 @@ class TestCoverageDiagnostics:
         )
         actuals = np.zeros(50)
 
-        diag = compute_coverage_diagnostics(interval, actuals)
+        diag = compute_coverage_diagnostics(intervals=interval, actuals=actuals)
         assert diag.target_coverage == 0.80
 
     def test_explicit_target_coverage_override(self) -> None:
@@ -1587,7 +1655,9 @@ class TestCoverageDiagnostics:
         )
         actuals = np.zeros(50)
 
-        diag = compute_coverage_diagnostics(interval, actuals, target_coverage=0.95)
+        diag = compute_coverage_diagnostics(
+            intervals=interval, actuals=actuals, target_coverage=0.95
+        )
         assert diag.target_coverage == 0.95
 
 
@@ -1643,7 +1713,7 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp = BellmanConformalPredictor(alpha=0.10)
-        bcp.initialize(predictions, actuals)
+        bcp.initialize(predictions=predictions, actuals=actuals)
 
         assert bcp.current_quantile is not None
         assert bcp.current_quantile > 0
@@ -1660,7 +1730,7 @@ class TestBellmanConformalPredictor:
         bcp = BellmanConformalPredictor()
 
         with pytest.raises(ValueError, match="at least"):
-            bcp.initialize(predictions, actuals)
+            bcp.initialize(predictions=predictions, actuals=actuals)
 
     def test_predict_interval_before_init_raises(self) -> None:
         """Should raise if predict_interval called before initialize."""
@@ -1680,7 +1750,7 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp = BellmanConformalPredictor(alpha=0.10)
-        bcp.initialize(predictions, actuals)
+        bcp.initialize(predictions=predictions, actuals=actuals)
 
         lower, upper = bcp.predict_interval(0.0)
 
@@ -1696,13 +1766,13 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp = BellmanConformalPredictor(alpha=0.10, gamma=0.2)
-        bcp.initialize(predictions, actuals)
+        bcp.initialize(predictions=predictions, actuals=actuals)
 
         initial_quantile = bcp.current_quantile
 
         # Update multiple times with large errors (should widen)
         for _ in range(10):
-            bcp.update(0.0, 10.0)  # Large error
+            bcp.update(prediction=0.0, actual=10.0)  # Large error
 
         # Quantile should have changed
         assert len(bcp.quantile_history) == 11
@@ -1718,7 +1788,7 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp = BellmanConformalPredictor(alpha=0.10, horizon=5)
-        bcp.initialize(predictions, actuals)
+        bcp.initialize(predictions=predictions, actuals=actuals)
 
         test_preds = rng.normal(0, 1, 20)
         quantiles = bcp.solve_optimal_sequence(test_preds)
@@ -1735,7 +1805,7 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp = BellmanConformalPredictor(alpha=0.10)
-        bcp.initialize(predictions, actuals)
+        bcp.initialize(predictions=predictions, actuals=actuals)
 
         test_preds = rng.normal(0, 1, 20)
         intervals = bcp.predict_intervals_batch(test_preds)
@@ -1761,7 +1831,7 @@ class TestBellmanConformalPredictor:
 
         # Calibrate on first half
         bcp = BellmanConformalPredictor(alpha=alpha, horizon=5)
-        bcp.initialize(predictions[:50], actuals[:50])
+        bcp.initialize(predictions=predictions[:50], actuals=actuals[:50])
 
         # Test on second half
         intervals = bcp.predict_intervals_batch(predictions[50:])
@@ -1779,7 +1849,7 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp = BellmanConformalPredictor(alpha=0.10, horizon=5, n_grid=20)
-        bcp.initialize(predictions, actuals)
+        bcp.initialize(predictions=predictions, actuals=actuals)
 
         # Value function should have shape (horizon+1, n_grid)
         assert bcp.value_function.shape == (6, 20)
@@ -1795,7 +1865,7 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp = BellmanConformalPredictor(n_grid=30)
-        bcp.initialize(predictions, actuals)
+        bcp.initialize(predictions=predictions, actuals=actuals)
 
         assert bcp._quantile_grid is not None
         assert len(bcp._quantile_grid) == 30
@@ -1810,10 +1880,10 @@ class TestBellmanConformalPredictor:
         actuals = predictions + rng.normal(0, 0.3, 50)
 
         bcp1 = BellmanConformalPredictor(alpha=0.10, horizon=5)
-        bcp1.initialize(predictions, actuals)
+        bcp1.initialize(predictions=predictions, actuals=actuals)
 
         bcp2 = BellmanConformalPredictor(alpha=0.10, horizon=5)
-        bcp2.initialize(predictions, actuals)
+        bcp2.initialize(predictions=predictions, actuals=actuals)
 
         assert bcp1.current_quantile == bcp2.current_quantile
         assert np.allclose(bcp1.value_function, bcp2.value_function)
@@ -1838,11 +1908,11 @@ class TestBellmanVsAdaptiveComparison:
 
         # Bellman
         bcp = BellmanConformalPredictor(alpha=alpha)
-        bcp.initialize(predictions[:50], actuals[:50])
+        bcp.initialize(predictions=predictions[:50], actuals=actuals[:50])
 
         # Adaptive
         acp = AdaptiveConformalPredictor(alpha=alpha)
-        acp.initialize(predictions[:50], actuals[:50])
+        acp.initialize(initial_predictions=predictions[:50], initial_actuals=actuals[:50])
 
         # Simulate online updates for both
         bellman_covered = 0
@@ -1856,13 +1926,13 @@ class TestBellmanVsAdaptiveComparison:
             b_lower, b_upper = bcp.predict_interval(pred)
             if b_lower <= actual <= b_upper:
                 bellman_covered += 1
-            bcp.update(pred, actual)
+            bcp.update(prediction=pred, actual=actual)
 
             # Adaptive
             a_lower, a_upper = acp.predict_interval(pred)
             if a_lower <= actual <= a_upper:
                 adaptive_covered += 1
-            acp.update(pred, actual)
+            acp.update(prediction=pred, actual=actual)
 
         bellman_coverage = bellman_covered / (n - 50)
         adaptive_coverage = adaptive_covered / (n - 50)
@@ -1886,12 +1956,12 @@ class TestBellmanVsAdaptiveComparison:
 
         # Bellman
         bcp = BellmanConformalPredictor(alpha=0.10, horizon=10)
-        bcp.initialize(predictions[:50], actuals[:50])
+        bcp.initialize(predictions=predictions[:50], actuals=actuals[:50])
         bellman_intervals = bcp.predict_intervals_batch(predictions[50:])
 
         # Adaptive (simulate to get final quantile)
         acp = AdaptiveConformalPredictor(alpha=0.10)
-        acp.initialize(predictions[:50], actuals[:50])
+        acp.initialize(initial_predictions=predictions[:50], initial_actuals=actuals[:50])
 
         # Both produce valid intervals
         assert bellman_intervals.mean_width > 0

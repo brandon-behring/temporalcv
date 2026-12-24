@@ -131,7 +131,7 @@ def test_boundary_violation_detection():
 
     # Gate should HALT on every split
     for train_idx, test_idx in cv.split(X, y):
-        result = gate_temporal_boundary(train_idx[-1], test_idx[0], horizon=2)
+        result = gate_temporal_boundary(train_end_idx=train_idx[-1], test_start_idx=test_idx[0], horizon=2)
         assert result.status == GateStatus.HALT
         assert "gap" in result.message.lower()
 ```

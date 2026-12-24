@@ -261,8 +261,8 @@ class TestUnitsAndLevelInvariants:
     @given(autoregressive_series(), factors, st.floats(min_value=0.05, max_value=2.0))
     @settings(max_examples=60, deadline=None)
     def test_theoretical_bounds_does_not_depend_on_the_units(self, y, factor, mae):
-        base = gate_theoretical_bounds(mae, y, n_test=100)
-        scaled = gate_theoretical_bounds(mae * factor, y * factor, n_test=100)
+        base = gate_theoretical_bounds(model_mae=mae, y_train=y, n_test=100)
+        scaled = gate_theoretical_bounds(model_mae=mae * factor, y_train=y * factor, n_test=100)
 
         assert scaled.status == base.status
         assert scaled.details["ar_order"] == base.details["ar_order"]
@@ -270,9 +270,9 @@ class TestUnitsAndLevelInvariants:
     @given(autoregressive_series(), levels, st.floats(min_value=0.05, max_value=2.0))
     @settings(max_examples=60, deadline=None)
     def test_theoretical_bounds_does_not_depend_on_the_level(self, y, level, mae):
-        base = gate_theoretical_bounds(mae, y, n_test=100)
+        base = gate_theoretical_bounds(model_mae=mae, y_train=y, n_test=100)
         assume(abs(mae - base.threshold) > 1e-6 * base.threshold)  # not at the threshold
-        shifted = gate_theoretical_bounds(mae, y + level, n_test=100)
+        shifted = gate_theoretical_bounds(model_mae=mae, y_train=y + level, n_test=100)
 
         assert shifted.status == base.status
         assert shifted.details["ar_order"] == base.details["ar_order"]
@@ -286,9 +286,14 @@ class TestUnitsAndLevelInvariants:
     @settings(max_examples=60, deadline=None)
     def test_suspicious_improvement_does_not_depend_on_the_units(self, y, factor, share, metric):
         power = 2 if metric == "MSE" else 1
-        base = gate_suspicious_improvement(share, 1.0, metric_name=metric, actuals=y)
+        base = gate_suspicious_improvement(
+            model_metric=share, baseline_metric=1.0, metric_name=metric, actuals=y
+        )
         scaled = gate_suspicious_improvement(
-            share * factor**power, factor**power, metric_name=metric, actuals=y * factor
+            model_metric=share * factor**power,
+            baseline_metric=factor**power,
+            metric_name=metric,
+            actuals=y * factor,
         )
 
         assert scaled.status == base.status
@@ -297,10 +302,12 @@ class TestUnitsAndLevelInvariants:
     @given(autoregressive_series(), levels, st.floats(min_value=0.05, max_value=1.5))
     @settings(max_examples=60, deadline=None)
     def test_suspicious_improvement_does_not_depend_on_the_level(self, y, level, share):
-        base = gate_suspicious_improvement(share, 1.0, actuals=y)
+        base = gate_suspicious_improvement(model_metric=share, baseline_metric=1.0, actuals=y)
         levels_of_the_rule = (base.details["halt_above"], base.details["warn_above"])
         assume(all(abs(1.0 - share - at) > 1e-6 for at in levels_of_the_rule))
-        shifted = gate_suspicious_improvement(share, 1.0, actuals=y + level)
+        shifted = gate_suspicious_improvement(
+            model_metric=share, baseline_metric=1.0, actuals=y + level
+        )
 
         assert shifted.status == base.status
         assert shifted.details["ar_order"] == base.details["ar_order"]

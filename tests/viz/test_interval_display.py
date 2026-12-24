@@ -32,7 +32,7 @@ class TestPredictionIntervalDisplayInit:
         lower = np.array([0.5, 1.5, 2.5])
         upper = np.array([1.5, 2.5, 3.5])
 
-        display = PredictionIntervalDisplay(predictions, lower, upper)
+        display = PredictionIntervalDisplay(predictions=predictions, lower=lower, upper=upper)
 
         assert len(display.predictions) == 3
         assert display.confidence == 0.90
@@ -44,7 +44,9 @@ class TestPredictionIntervalDisplayInit:
         upper = np.array([1.5, 2.5, 3.5])
         actuals = np.array([1.0, 2.0, 4.0])  # Last one outside interval
 
-        display = PredictionIntervalDisplay(predictions, lower, upper, actuals=actuals)
+        display = PredictionIntervalDisplay(
+            predictions=predictions, lower=lower, upper=upper, actuals=actuals
+        )
 
         assert display.actuals is not None
         assert display.coverage_ is not None
@@ -56,7 +58,9 @@ class TestPredictionIntervalDisplayInit:
         upper = np.array([1.5, 2.5, 3.5, 4.5])
         actuals = np.array([1.0, 2.0, 3.0, 5.0])  # 3/4 covered
 
-        display = PredictionIntervalDisplay(predictions, lower, upper, actuals=actuals)
+        display = PredictionIntervalDisplay(
+            predictions=predictions, lower=lower, upper=upper, actuals=actuals
+        )
 
         assert display.coverage_ == 0.75
 
@@ -67,7 +71,7 @@ class TestPredictionIntervalDisplayInit:
         upper = np.array([1.5, 2.5, 3.5])
         x = np.array([10, 20, 30])
 
-        display = PredictionIntervalDisplay(predictions, lower, upper, x=x)
+        display = PredictionIntervalDisplay(predictions=predictions, lower=lower, upper=upper, x=x)
 
         np.testing.assert_array_equal(display.x, x)
 
@@ -98,7 +102,7 @@ class TestPredictionIntervalDisplayFromConformal:
         )
         actuals = np.array([1.0, 3.0])
 
-        display = PredictionIntervalDisplay.from_conformal(intervals, actuals)
+        display = PredictionIntervalDisplay.from_conformal(intervals, actuals=actuals)
 
         assert display.coverage_ == 0.5
 
@@ -132,7 +136,7 @@ class TestPredictionIntervalDisplayPlot:
         actuals = predictions + np.random.randn(n) * 1.5
 
         return PredictionIntervalDisplay(
-            predictions, lower, upper, actuals=actuals, confidence=0.90
+            predictions=predictions, lower=lower, upper=upper, actuals=actuals, confidence=0.90
         )
 
     def test_plot_creates_figure(self, display):
@@ -204,7 +208,7 @@ class TestPredictionIntervalDisplayPlotWidth:
         lower = predictions - widths / 2
         upper = predictions + widths / 2
 
-        return PredictionIntervalDisplay(predictions, lower, upper)
+        return PredictionIntervalDisplay(predictions=predictions, lower=lower, upper=upper)
 
     def test_plot_width_creates_figure(self, display):
         """Plotting width creates figure."""
@@ -248,7 +252,7 @@ class TestPlotIntervalFunctions:
         """plot_prediction_intervals function works."""
         actuals = np.array([1.0, 2.0, 3.0, 4.0, 6.0])
 
-        ax = plot_prediction_intervals(intervals, actuals)
+        ax = plot_prediction_intervals(intervals, actuals=actuals)
 
         assert isinstance(ax, plt.Axes)
         plt.close(ax.figure)

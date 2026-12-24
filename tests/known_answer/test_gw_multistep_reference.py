@@ -43,6 +43,7 @@ from temporalcv.statistical_tests import (
     _gw_wald,
     gw_test,
 )
+from tests._keyword_calls import by_keyword
 
 Matrix = list[list[Fraction]]
 
@@ -150,7 +151,7 @@ def run(d: list[int], h: int, lags: int = 1) -> tuple[GWTestResult, bool]:
     e1, e2 = errors_with_absolute_loss_differential(d)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        result = gw_test(e1, e2, n_lags=lags, loss="absolute", horizon=h)
+        result = gw_test(errors_1=e1, errors_2=e2, n_lags=lags, loss="absolute", horizon=h)
     return result, any("Bartlett weights are used instead" in str(w.message) for w in caught)
 
 
@@ -243,7 +244,7 @@ class TestOneStepIsUnchanged:
         e1, e2 = self.sample()
         statistic, pvalue, r_squared = self.RELEASE_2_5_0[options]
 
-        result = gw_test(e1, e2, **dict(options))  # type: ignore[arg-type]
+        result = gw_test(errors_1=e1, errors_2=e2, **dict(options))  # type: ignore[arg-type]
 
         assert result.statistic == pytest.approx(statistic, rel=1e-12)
         assert result.pvalue == pytest.approx(pvalue, rel=1e-11, abs=0)
@@ -252,12 +253,12 @@ class TestOneStepIsUnchanged:
     def test_naming_the_horizon_as_one_changes_nothing(self) -> None:
         e1, e2 = self.sample()
 
-        assert gw_test(e1, e2, horizon=1) == gw_test(e1, e2)
+        assert gw_test(errors_1=e1, errors_2=e2, horizon=1) == gw_test(errors_1=e1, errors_2=e2)
 
     def test_the_statistic_is_n_times_r_squared(self) -> None:
         e1, e2 = self.sample()
 
-        result = gw_test(e1, e2)
+        result = gw_test(errors_1=e1, errors_2=e2)
 
         assert result.statistic == result.n * result.r_squared
 
@@ -270,7 +271,7 @@ class TestOneStepIsUnchanged:
         products = _gw_products(d, np.zeros(d.size, dtype=np.int32), lags, 1)
         wald, used_bartlett, rank, r_squared = _gw_wald(products, 1)
 
-        result = gw_test(e1, e2, n_lags=lags)
+        result = gw_test(errors_1=e1, errors_2=e2, n_lags=lags)
         assert (used_bartlett, rank) == (False, 1 + lags)
         assert wald == pytest.approx(result.statistic, rel=1e-11, abs=0)
         assert r_squared == pytest.approx(result.r_squared, rel=1e-11, abs=0)
@@ -298,7 +299,7 @@ class TestTheUnitOfTheErrors:
         """
         e1, e2 = TestOneStepIsUnchanged.sample()
 
-        result = gw_test(1e-8 * e1, 1e-8 * e2)
+        result = gw_test(errors_1=1e-8 * e1, errors_2=1e-8 * e2)
 
         assert result.statistic == pytest.approx(12.757032889745492, rel=1e-10)
 
@@ -307,7 +308,7 @@ class TestTheUnitOfTheErrors:
     def test_any_unit_with_absolute_loss(self, h: int, scale: float) -> None:
         e1, e2 = errors_with_absolute_loss_differential(CUBIC)
 
-        result = gw_test(scale * e1, scale * e2, loss="absolute", horizon=h)
+        result = gw_test(errors_1=scale * e1, errors_2=scale * e2, loss="absolute", horizon=h)
 
         assert result.statistic == pytest.approx(exact_statistic(CUBIC, h)[0], rel=1e-10)
 
@@ -317,9 +318,9 @@ class TestTheUnitOfTheErrors:
         e1, e2 = TestOneStepIsUnchanged.sample()
         scale = 2.0**exponent
 
-        result = gw_test(scale * e1, scale * e2, horizon=h)
+        result = gw_test(errors_1=scale * e1, errors_2=scale * e2, horizon=h)
 
-        reference = gw_test(e1, e2, horizon=h)
+        reference = gw_test(errors_1=e1, errors_2=e2, horizon=h)
         assert result.statistic == reference.statistic
         assert result.pvalue == reference.pvalue
         assert result.mean_loss_diff == scale * scale * reference.mean_loss_diff
@@ -328,7 +329,7 @@ class TestTheUnitOfTheErrors:
         e1, e2 = TestOneStepIsUnchanged.sample()
 
         with pytest.raises(ValueError, match="loss differential is not finite"):
-            gw_test(1e200 * e1, e2)
+            gw_test(errors_1=1e200 * e1, errors_2=e2)
 
     @pytest.mark.parametrize("unit", [1.0, 2.0**600])
     def test_lagged_products_far_smaller_than_the_responses(self, unit: float) -> None:
@@ -346,7 +347,7 @@ class TestTheUnitOfTheErrors:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, e2, loss="absolute")
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute")
 
         assert result.q == 2
         assert result.statistic == pytest.approx(expected, rel=1e-12, abs=0)
@@ -368,7 +369,7 @@ class TestTheUnitOfTheErrors:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, e2, loss="squared")
+            result = gw_test(errors_1=e1, errors_2=e2, loss="squared")
 
         assert result.q == 2
         assert expected == pytest.approx(1.0, rel=1e-12)
@@ -382,7 +383,7 @@ class TestDifferentialsThatDoNotVary:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            results = [gw_test(e1, e1, horizon=h) for h in (1, 3)]
+            results = [gw_test(errors_1=e1, errors_2=e1, horizon=h) for h in (1, 3)]
 
         assert [(r.statistic, r.pvalue, r.q) for r in results] == [(0.0, 1.0, 0)] * 2
 
@@ -394,7 +395,7 @@ class TestDifferentialsThatDoNotVary:
         2.5.0 gave a p-value of 7.0e-18, from two.
         """
         with pytest.warns(UserWarning, match="1 of the 2 products"):
-            result = gw_test(np.full(80, 2.0), np.full(80, 1.0))
+            result = gw_test(errors_1=np.full(80, 2.0), errors_2=np.full(80, 1.0))
 
         assert result.statistic == pytest.approx(79.0, rel=1e-12)
         assert result.q == 1
@@ -413,7 +414,7 @@ class TestDifferentialsThatDoNotVary:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(np.full(80, 2.0), np.full(80, 1.0), horizon=3)
+            result = gw_test(errors_1=np.full(80, 2.0), errors_2=np.full(80, 1.0), horizon=3)
 
         assert ["1 of the 2 products" in str(w.message) for w in caught] == [True]
         assert (result.n, result.q) == (77, 1)
@@ -432,7 +433,7 @@ class TestDifferentialsThatDoNotVary:
         e1 = e2 * (1 + 2.0**-52 * rng.integers(-2, 3, 200))
 
         with pytest.warns(UserWarning, match="differ only in their last digits"):
-            result = gw_test(e1, e2, horizon=horizon)
+            result = gw_test(errors_1=e1, errors_2=e2, horizon=horizon)
 
         assert np.any(e1 != e2)
         assert (result.statistic, result.pvalue) == (0.0, 1.0)
@@ -445,8 +446,8 @@ class TestDifferentialsThatDoNotVary:
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # at h > 1, the Bartlett weights of a rank one matrix
-            result = gw_test(moved, np.zeros(200), horizon=horizon)
-            constant = gw_test(np.full(200, 0.1), np.zeros(200), horizon=horizon)
+            result = gw_test(errors_1=moved, errors_2=np.zeros(200), horizon=horizon)
+            constant = gw_test(errors_1=np.full(200, 0.1), errors_2=np.zeros(200), horizon=horizon)
 
         assert np.any(moved != 0.1)
         assert result.statistic == pytest.approx(constant.statistic, rel=1e-9)
@@ -465,7 +466,7 @@ class TestAPeriodWithinItsPrecisionIsZero:
         moved[0] = 2.0
 
         with pytest.warns(UserWarning, match="differ only in their last digits"):
-            result = gw_test(moved, base, loss="absolute", horizon=2)
+            result = gw_test(errors_1=moved, errors_2=base, loss="absolute", horizon=2)
 
         assert (result.statistic, result.pvalue, result.q) == (0.0, 1.0, 0)
         assert result.mean_loss_diff == 0.0
@@ -488,7 +489,7 @@ class TestAPeriodWithinItsPrecisionIsZero:
         e2 = np.array([0.0] + [1.0] * 59 + [2.0**58])
 
         results = {
-            alternative: gw_test(e1, e2, loss="absolute", alternative=alternative)
+            alternative: gw_test(errors_1=e1, errors_2=e2, loss="absolute", alternative=alternative)
             for alternative in ("less", "greater")
         }
 
@@ -515,7 +516,7 @@ class TestAPeriodWithinItsPrecisionIsZero:
         expected, _ = exact_statistic([0, -1] + [1] * 58 + [0], 1)
 
         results = {
-            alternative: gw_test(e1, e2, loss="absolute", alternative=alternative)
+            alternative: gw_test(errors_1=e1, errors_2=e2, loss="absolute", alternative=alternative)
             for alternative in ("less", "greater")
         }
 
@@ -540,7 +541,7 @@ class TestAPeriodWithinItsPrecisionIsZero:
         e2 = np.array([0.0] * 3 + [0.75] * 57)
 
         with pytest.warns(UserWarning, match="1 of the 2 products"):
-            result = gw_test(e1, e2, loss="absolute")
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute")
 
         assert result.q == 1
         assert result.statistic == pytest.approx(1.0, rel=1e-12, abs=0)
@@ -559,9 +560,9 @@ class TestAPeriodWithinItsPrecisionIsZero:
         expected, fell_back = exact_statistic(d, 2)
         errors = np.array([float(x) for x in d])
 
-        result = gw_test(errors, np.zeros(102), loss="absolute", horizon=2)
+        result = gw_test(errors_1=errors, errors_2=np.zeros(102), loss="absolute", horizon=2)
         with np.errstate(under="raise"):
-            strict = gw_test(errors, np.zeros(102), loss="absolute", horizon=2)
+            strict = gw_test(errors_1=errors, errors_2=np.zeros(102), loss="absolute", horizon=2)
 
         assert not fell_back
         assert expected == pytest.approx(33.6667, rel=1e-4)
@@ -585,9 +586,9 @@ class TestAPeriodWithinItsPrecisionIsZero:
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # the products that vary are not the subject
-            default = gw_test(e1, e2, loss=loss, horizon=horizon)
+            default = gw_test(errors_1=e1, errors_2=e2, loss=loss, horizon=horizon)
             with np.errstate(under="raise"):
-                strict = gw_test(e1, e2, loss=loss, horizon=horizon)
+                strict = gw_test(errors_1=e1, errors_2=e2, loss=loss, horizon=horizon)
 
         assert strict.to_dict() == default.to_dict()
 
@@ -615,8 +616,8 @@ class TestAPeriodWithinItsPrecisionIsZero:
         rounded = _gw_differential(e1, e2, loss)[-1]
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, e2, loss=loss, horizon=2)
-            swapped = gw_test(e2, e1, loss=loss, horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss=loss, horizon=2)
+            swapped = gw_test(errors_1=e2, errors_2=e1, loss=loss, horizon=2)
 
         assert rounded.tolist() == within
         assert not fell_back
@@ -640,7 +641,7 @@ class TestProductsThatVaryInFewerDirections:
         e1, e2 = errors_with_absolute_loss_differential(d)
 
         with pytest.warns(UserWarning, match="1 of the 2 products"):
-            result = gw_test(e1, e2, loss="absolute", horizon=horizon)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=horizon)
 
         assert result.q == 1
         assert result.statistic == pytest.approx(5.0, rel=1e-12)
@@ -664,7 +665,12 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(np.maximum(d, 0.0), np.maximum(-d, 0.0), loss="absolute", horizon=2)
+            result = gw_test(
+                errors_1=np.maximum(d, 0.0),
+                errors_2=np.maximum(-d, 0.0),
+                loss="absolute",
+                horizon=2,
+            )
 
         assert ["1 of the 2 products" in str(w.message) for w in caught] == [True]
         assert result.q == 1
@@ -686,7 +692,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, e2, loss="absolute", horizon=horizon)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=horizon)
 
         assert not fell_back
         assert result.q == 2
@@ -707,7 +713,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, e2, loss="absolute", horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert not fell_back
         assert result.q == 2
@@ -728,7 +734,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(e1, e2, loss="absolute", horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert fell_back
         assert ["Bartlett" in str(w.message) for w in caught] == [True]
@@ -751,7 +757,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, np.zeros(71), loss="absolute", horizon=10)
+            result = gw_test(errors_1=e1, errors_2=np.zeros(71), loss="absolute", horizon=10)
 
         assert (expected, fell_back) == (7.0, False)
         assert result.q == 2
@@ -774,7 +780,9 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(e1, np.zeros(61), loss="absolute", horizon=8, n_lags=4)
+            result = gw_test(
+                errors_1=e1, errors_2=np.zeros(61), loss="absolute", horizon=8, n_lags=4
+            )
 
         assert [str(w.message)[:27] for w in caught] == ["GW test: 3 of the 5 product"]
         assert result.q == 2
@@ -811,7 +819,9 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(np.array(d), np.zeros(len(d)), loss="absolute", horizon=2)
+            result = gw_test(
+                errors_1=np.array(d), errors_2=np.zeros(len(d)), loss="absolute", horizon=2
+            )
 
         assert not fell_back
         assert expected == pytest.approx(5.565217391, rel=1e-9)
@@ -839,7 +849,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, e2, loss="absolute", horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert not fell_back
         assert result.statistic == pytest.approx(expected, rel=1e-10, abs=0)
@@ -863,7 +873,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gw_test(e1, e2, loss="absolute", horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert not fell_back
         assert expected == pytest.approx(5.99557808, rel=1e-8)
@@ -879,7 +889,7 @@ class TestProductsThatVaryInFewerDirections:
         e1 = np.ones(52)
         e1[0] += 2.0**-42
 
-        result = gw_test(e1, np.zeros(52), loss="absolute", horizon=2)
+        result = gw_test(errors_1=e1, errors_2=np.zeros(52), loss="absolute", horizon=2)
 
         assert result.r_squared == pytest.approx(1.0, rel=0, abs=1e-12)
         assert result.r_squared <= 1.0
@@ -903,7 +913,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(e1, e2, loss="absolute", horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert fell_back
         assert ["Bartlett" in str(w.message) for w in caught] == [True]
@@ -928,7 +938,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(e1, e2, loss="absolute", horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert not fell_back
         assert expected == pytest.approx(4.0, rel=1e-12, abs=0)
@@ -953,7 +963,7 @@ class TestProductsThatVaryInFewerDirections:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(e1, e2, loss="absolute", horizon=2)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=2)
 
         assert not fell_back
         assert expected == pytest.approx(5.98688525, rel=1e-8, abs=0)
@@ -998,7 +1008,7 @@ class TestFloatingPointAndExactArithmetic:
         """The result, and whether Bartlett weights were used."""
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(e1, e2, n_lags=lags, loss=loss, horizon=horizon)  # type: ignore[arg-type]
+            result = gw_test(errors_1=e1, errors_2=e2, n_lags=lags, loss=loss, horizon=horizon)  # type: ignore[arg-type]
         return result, any("Bartlett weights are used" in str(w.message) for w in caught)
 
     def test_where_floating_point_settles_a_case_it_agrees_with_exact_arithmetic(
@@ -1050,7 +1060,7 @@ class TestFloatingPointAndExactArithmetic:
         e1, e2 = TestOneStepIsUnchanged.sample()
 
         for horizon in (2, 3, 4, 6):
-            assert gw_test(e1, e2, horizon=horizon).statistic > 0.0
+            assert gw_test(errors_1=e1, errors_2=e2, horizon=horizon).statistic > 0.0
 
     def test_directions_dependent_in_exact_arithmetic_raise(self) -> None:
         """``_gw_wald`` keeps no such direction; were one kept, no statistic would be true."""
@@ -1072,7 +1082,7 @@ class TestTheExactArithmeticIsThatOfTheLossDifferentials:
         e1, e2 = errors_with_absolute_loss_differential(d)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = gw_test(e1, e2, loss="absolute", horizon=h)
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=h)
         return result, [str(w.message) for w in caught]
 
     def test_a_product_that_floating_point_loses(self) -> None:
@@ -1184,7 +1194,9 @@ class TestTheExactArithmeticIsThatOfTheLossDifferentials:
         for alternative in ("two-sided", "less", "greater"):
             with warnings.catch_warnings(record=True) as seen:
                 warnings.simplefilter("always")
-                result = gw_test(e1, e2, loss="absolute", horizon=2, alternative=alternative)
+                result = gw_test(
+                    errors_1=e1, errors_2=e2, loss="absolute", horizon=2, alternative=alternative
+                )
             assert result.statistic == math.inf
             pvalues[alternative] = result.pvalue
             caught += [str(w.message) for w in seen if "beyond the largest float" in str(w.message)]
@@ -1274,7 +1286,12 @@ class TestTheDirectionIsThatOfThePeriodsTested:
         e1, e2 = errors_with_absolute_loss_differential([100] * 4 + [-1] * 100)
         results = {
             alternative: gw_test(
-                e1, e2, n_lags=lags, loss="absolute", alternative=alternative, horizon=horizon
+                errors_1=e1,
+                errors_2=e2,
+                n_lags=lags,
+                loss="absolute",
+                alternative=alternative,
+                horizon=horizon,
             )
             for alternative in ("less", "greater")
         }
@@ -1311,7 +1328,7 @@ class TestTheDirectionIsThatOfThePeriodsTested:
         e2 = np.array(second[:1] + second[1:] * 20)
 
         pvalues = [
-            gw_test(first, second, loss="squared", alternative=alternative).pvalue
+            gw_test(errors_1=first, errors_2=second, loss="squared", alternative=alternative).pvalue
             for first, second in ((e1, e2), (e2, e1))
             for alternative in ("less", "greater")
         ]
@@ -1329,7 +1346,7 @@ class TestTheDirectionIsThatOfThePeriodsTested:
         e1, e2 = np.maximum(d, 0.0), np.maximum(-d, 0.0)
 
         results = {
-            alternative: gw_test(e1, e2, loss="absolute", alternative=alternative)
+            alternative: gw_test(errors_1=e1, errors_2=e2, loss="absolute", alternative=alternative)
             for alternative in ("less", "greater")
         }
 
@@ -1351,7 +1368,7 @@ class TestTheDirectionIsThatOfThePeriodsTested:
         e1, e2 = np.full(61, 2.0**-538), np.zeros(61)
 
         with pytest.warns(UserWarning, match="1 of the 2 products"):
-            result = gw_test(e1, e2, loss="squared", alternative="greater")
+            result = gw_test(errors_1=e1, errors_2=e2, loss="squared", alternative="greater")
 
         assert result.mean_loss_diff == 0.0  # 2**-1076, rounded to a float
         assert result.statistic == pytest.approx(60.0, rel=1e-12, abs=0)
@@ -1390,7 +1407,7 @@ class TestTheDirectionIsThatOfThePeriodsTested:
         """
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # the products that vary are not the subject
-            result = gw_test(*errors, loss=loss)
+            result = by_keyword(gw_test, *errors, loss=loss)
 
         assert result.mean_loss_diff == float(expected)
         assert result.mean_loss_diff > 0.0
@@ -1412,7 +1429,7 @@ class TestTheDirectionIsThatOfThePeriodsTested:
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # the products that vary are not the subject
-            result = gw_test(e1, e2, loss="absolute")
+            result = gw_test(errors_1=e1, errors_2=e2, loss="absolute")
 
         expected = sign * (Fraction(33 * 17, 2) - 29 * 8) / 64 * Fraction(m)
         assert expected == sign * Fraction(97, 128) * Fraction(m)
@@ -1432,7 +1449,7 @@ class TestTheDirectionIsThatOfThePeriodsTested:
         e2 = np.array([0.0] + [2.0**-1022, 1.0] * 30)
         values, powers, _, _ = _gw_differential(e1, e2, "absolute")
 
-        result = gw_test(e1, e2, loss="absolute")
+        result = gw_test(errors_1=e1, errors_2=e2, loss="absolute")
 
         assert np.ldexp(values[1:3], powers[1:3]).tolist() == [1.0, -1.0]
         assert result.mean_loss_diff == 0.0
@@ -1450,36 +1467,36 @@ class TestTheHorizonArgument:
         e1, e2 = TestOneStepIsUnchanged.sample()
 
         with pytest.raises(ValueError, match=f"horizon must be >= 1, got {horizon}"):
-            gw_test(e1, e2, horizon=horizon)
+            gw_test(errors_1=e1, errors_2=e2, horizon=horizon)
 
     @pytest.mark.parametrize("horizon", [2.5, float("nan"), float("inf")])
     def test_a_fraction_or_a_non_number_raises(self, horizon: float) -> None:
         e1, e2 = TestOneStepIsUnchanged.sample()
 
         with pytest.raises(ValueError, match="horizon must be a whole number"):
-            gw_test(e1, e2, horizon=horizon)  # type: ignore[arg-type]
+            gw_test(errors_1=e1, errors_2=e2, horizon=horizon)  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("horizon", ["2", None])
     def test_what_is_not_a_number_raises_a_type_error(self, horizon: object) -> None:
         e1, e2 = TestOneStepIsUnchanged.sample()
 
         with pytest.raises(TypeError, match="horizon must be a whole number"):
-            gw_test(e1, e2, horizon=horizon)  # type: ignore[arg-type]
+            gw_test(errors_1=e1, errors_2=e2, horizon=horizon)  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("horizon", [3.0, np.int8(3)])
     def test_a_whole_number_of_another_type_is_that_horizon(self, horizon: object) -> None:
         e1, e2 = TestOneStepIsUnchanged.sample()
 
-        result = gw_test(e1, e2, horizon=horizon)  # type: ignore[arg-type]
+        result = gw_test(errors_1=e1, errors_2=e2, horizon=horizon)  # type: ignore[arg-type]
 
-        assert result == gw_test(e1, e2, horizon=3)
+        assert result == gw_test(errors_1=e1, errors_2=e2, horizon=3)
         assert type(result.horizon) is int
 
     def test_the_first_periods_have_no_instruments(self) -> None:
         """n is what remains after horizon + n_lags - 1 periods."""
         e1, e2 = TestOneStepIsUnchanged.sample()
 
-        assert gw_test(e1, e2, n_lags=3, horizon=5).n == 200 - 3 - 4
+        assert gw_test(errors_1=e1, errors_2=e2, n_lags=3, horizon=5).n == 200 - 3 - 4
 
     def test_a_horizon_that_reaches_the_periods_tested_raises(self) -> None:
         """
@@ -1492,10 +1509,10 @@ class TestTheHorizonArgument:
 
         for horizon, tested in ((52, 50), (51, 51)):
             with pytest.raises(ValueError, match=f"horizon={horizon} must be below .*, {tested}:"):
-                gw_test(e1, e2, horizon=horizon)
+                gw_test(errors_1=e1, errors_2=e2, horizon=horizon)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            assert gw_test(e1, e2, horizon=50).n == 52
+            assert gw_test(errors_1=e1, errors_2=e2, horizon=50).n == 52
 
     def test_ten_periods_for_each_coefficient_after_the_horizon(self) -> None:
         """110 periods and ten lags at horizon 41: 60 periods tested for 11 coefficients."""
@@ -1503,15 +1520,15 @@ class TestTheHorizonArgument:
         e1, e2 = rng.standard_normal(110), rng.standard_normal(110)
 
         with pytest.raises(ValueError, match=r"n_lags=10 too large for n=110 at horizon=41"):
-            gw_test(e1, e2, n_lags=10, horizon=41)
-        assert gw_test(e1, e2, n_lags=10).n == 100  # at horizon 1, as in 2.5.0
+            gw_test(errors_1=e1, errors_2=e2, n_lags=10, horizon=41)
+        assert gw_test(errors_1=e1, errors_2=e2, n_lags=10).n == 100  # at horizon 1, as in 2.5.0
 
     def test_fifty_observations_with_instruments_are_needed(self) -> None:
         e1, e2 = errors_with_absolute_loss_differential(QUADRATIC)  # 60 periods
 
-        assert gw_test(e1, e2, loss="absolute", horizon=10).n == 50
+        assert gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=10).n == 50
         with pytest.raises(ValueError, match="got 49. Original n=60, n_lags=1, horizon=11"):
-            gw_test(e1, e2, loss="absolute", horizon=11)
+            gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=11)
 
 
 class TestTheResult:
@@ -1539,7 +1556,7 @@ class TestTheResult:
             e1, e2 = TestOneStepIsUnchanged.sample()
 
         with pytest.raises(np.linalg.LinAlgError, match="a decomposition of the products"):
-            gw_test(e1, e2, loss="absolute", horizon=horizon)
+            gw_test(errors_1=e1, errors_2=e2, loss="absolute", horizon=horizon)
 
     def test_it_names_the_horizon(self) -> None:
         result, _ = run(CUBIC, 4)

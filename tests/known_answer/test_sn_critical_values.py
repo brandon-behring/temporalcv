@@ -129,7 +129,7 @@ class TestStatistic:
         e1, e2 = rng.normal(0, 1.2, 150), rng.normal(0, 1.0, 150)
         d = e1**2 - e2**2
 
-        result = dm_test(e1, e2, variance_method="self_normalized")
+        result = dm_test(errors_1=e1, errors_2=e2, variance_method="self_normalized")
 
         expected = math.sqrt(150) * d.mean() / math.sqrt(compute_self_normalized_variance(d))
         assert_allclose(result.statistic, expected, rtol=1e-12)
@@ -143,7 +143,13 @@ class TestStatistic:
         pred_u, pred_r = 0.2 * x, np.zeros(n)
         d = (y - pred_u) ** 2 - (y - pred_r) ** 2 - (pred_r - pred_u) ** 2
 
-        result = cw_test(y - pred_u, y - pred_r, pred_u, pred_r, variance_method="self_normalized")
+        result = cw_test(
+            errors_unrestricted=y - pred_u,
+            errors_restricted=y - pred_r,
+            predictions_unrestricted=pred_u,
+            predictions_restricted=pred_r,
+            variance_method="self_normalized",
+        )
 
         expected = math.sqrt(n) * d.mean() / math.sqrt(compute_self_normalized_variance(d))
         assert_allclose(result.statistic, expected, rtol=1e-12)
@@ -157,7 +163,12 @@ class TestStatistic:
         d = (y - pred_u) ** 2 - (y - pred_r) ** 2 - (pred_r - pred_u) ** 2
 
         result = cw_test(
-            y - pred_u, y - pred_r, pred_u, pred_r, h=3, variance_method="self_normalized"
+            errors_unrestricted=y - pred_u,
+            errors_restricted=y - pred_r,
+            predictions_unrestricted=pred_u,
+            predictions_restricted=pred_r,
+            h=3,
+            variance_method="self_normalized",
         )
 
         expected = math.sqrt(n) * d.mean() / math.sqrt(compute_self_normalized_variance(d))
@@ -169,8 +180,10 @@ class TestStatistic:
         rng = np.random.default_rng(4)
         e1, e2 = rng.normal(0, 1.2, 100), rng.normal(0, 1.0, 100)
 
-        base = dm_test(e1, e2, variance_method="self_normalized")
-        scaled = dm_test(scale * e1, scale * e2, variance_method="self_normalized")
+        base = dm_test(errors_1=e1, errors_2=e2, variance_method="self_normalized")
+        scaled = dm_test(
+            errors_1=scale * e1, errors_2=scale * e2, variance_method="self_normalized"
+        )
 
         assert_allclose(scaled.statistic, base.statistic, rtol=1e-9)
         assert scaled.pvalue == pytest.approx(base.pvalue, rel=1e-9)
@@ -189,8 +202,8 @@ class TestStatistic:
                     [
                         abs(
                             dm_test(
-                                1.5 * rng.standard_normal(n),
-                                rng.standard_normal(n),
+                                errors_1=1.5 * rng.standard_normal(n),
+                                errors_2=rng.standard_normal(n),
                                 variance_method="self_normalized",
                             ).statistic
                         )
@@ -295,8 +308,8 @@ class TestPValue:
         rng = np.random.default_rng(5)
 
         result = dm_test(
-            0.1 * rng.standard_normal(300),
-            3.0 * rng.standard_normal(300),
+            errors_1=0.1 * rng.standard_normal(300),
+            errors_2=3.0 * rng.standard_normal(300),
             variance_method="self_normalized",
         )
 
@@ -312,8 +325,8 @@ def _dm_rejections(
     hits = 0
     for _ in range(reps):
         result = dm_test(
-            sd_1 * rng.standard_normal(n),
-            rng.standard_normal(n),
+            errors_1=sd_1 * rng.standard_normal(n),
+            errors_2=rng.standard_normal(n),
             variance_method="self_normalized",
             alternative=alternative,  # type: ignore[arg-type]
         )
@@ -355,7 +368,9 @@ class TestSizeAndPower:
         reps = 2000
         hits = sum(
             dm_test(
-                _ar1(rng, 200, 0.5), _ar1(rng, 200, 0.5), variance_method="self_normalized"
+                errors_1=_ar1(rng, 200, 0.5),
+                errors_2=_ar1(rng, 200, 0.5),
+                variance_method="self_normalized",
             ).pvalue
             <= 0.05
             for _ in range(reps)
@@ -380,7 +395,11 @@ class TestSizeAndPower:
             y, x = rng.standard_normal(n), rng.standard_normal(n)
             pred_u, pred_r = 0.15 * x, np.zeros(n)
             result = cw_test(
-                y - pred_u, y - pred_r, pred_u, pred_r, variance_method="self_normalized"
+                errors_unrestricted=y - pred_u,
+                errors_restricted=y - pred_r,
+                predictions_unrestricted=pred_u,
+                predictions_restricted=pred_r,
+                variance_method="self_normalized",
             )
             hits += result.pvalue <= 0.05
 

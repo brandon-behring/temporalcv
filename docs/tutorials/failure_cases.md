@@ -66,7 +66,7 @@ df['volatility_20'] = df['price'].shift(1).rolling(20).std()
 from temporalcv.gates import gate_suspicious_improvement
 
 # Both errors on the same walk-forward test rows
-result = gate_suspicious_improvement(model_mae, persistence_mae, actuals=y)
+result = gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y)
 if result.status == "HALT":
     print("Implausible improvement: leave the rolling features out one at a time")
 ```
@@ -128,7 +128,7 @@ The Diebold-Mariano test is biased when comparing nested models:
 # Model B: y_t = c + beta*x_t + e_t (adds predictor)
 
 # WRONG - DM test is biased under H0: beta=0
-dm_result = dm_test(errors_A, errors_B)  # Inflated rejection rate!
+dm_result = dm_test(errors_1=errors_A, errors_2=errors_B)  # Inflated rejection rate!
 ```
 
 Under the null hypothesis (B adds nothing), the DM test over-rejects. It says B is "significantly better" when it's actually just capturing noise.
@@ -218,12 +218,12 @@ The gap shows in the indices of each fold, and lags that are too short show in t
 from temporalcv.gates import gate_suspicious_improvement, gate_temporal_boundary
 
 # For each fold
-result = gate_temporal_boundary(train[-1], test[0], horizon=5)
+result = gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=5)
 if result.status == "HALT":
     print("GAP VIOLATION: Insufficient separation for h-step forecast")
 
 # The gain over persistence y[t-5], against what the series' own past allows
-result = gate_suspicious_improvement(model_mae, persistence_mae, actuals=y, horizon=5)
+result = gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y, horizon=5)
 ```
 
 In the example, `gate_temporal_boundary` HALTs the splitter without the gap, whatever the

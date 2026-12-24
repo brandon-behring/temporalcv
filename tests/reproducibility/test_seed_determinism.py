@@ -231,8 +231,8 @@ class TestConformalDeterminism:
         conformal1 = SplitConformalPredictor(alpha=0.1)
         conformal2 = SplitConformalPredictor(alpha=0.1)
 
-        conformal1.calibrate(cal_preds, cal_actuals)
-        conformal2.calibrate(cal_preds, cal_actuals)
+        conformal1.calibrate(predictions=cal_preds, actuals=cal_actuals)
+        conformal2.calibrate(predictions=cal_preds, actuals=cal_actuals)
 
         # Same calibration → same quantile
         assert conformal1.quantile_ == conformal2.quantile_
@@ -255,8 +255,8 @@ class TestConformalDeterminism:
         adaptive1 = AdaptiveConformalPredictor(alpha=0.1)
         adaptive2 = AdaptiveConformalPredictor(alpha=0.1)
 
-        adaptive1.initialize(cal_preds, cal_actuals)
-        adaptive2.initialize(cal_preds, cal_actuals)
+        adaptive1.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
+        adaptive2.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
 
         # Same initialization → same current quantile
         assert adaptive1.current_quantile == adaptive2.current_quantile

@@ -99,7 +99,7 @@ class TestTheThreshold:
         y_train = SERIES[name]
         expected = expected_rule(y_train, n_test)
 
-        result = gate_theoretical_bounds(1.0, y_train, n_test=n_test)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=n_test)
 
         for key in ("ar_order", "n_residuals"):
             assert result.details[key] == expected[key], key
@@ -111,7 +111,7 @@ class TestTheThreshold:
 
     def test_the_orders_are_what_the_processes_have(self) -> None:
         orders = {
-            name: gate_theoretical_bounds(1.0, y, n_test=100).details["ar_order"]
+            name: gate_theoretical_bounds(model_mae=1.0, y_train=y, n_test=100).details["ar_order"]
             for name, y in SERIES.items()
         }
 
@@ -124,7 +124,9 @@ class TestTheThreshold:
         y_train = SERIES["AR(1) 0.7"]
         expected = expected_rule(y_train, 80, tolerance=tolerance, alpha=alpha)
 
-        result = gate_theoretical_bounds(1.0, y_train, tolerance, n_test=80, alpha=alpha)
+        result = gate_theoretical_bounds(
+            model_mae=1.0, y_train=y_train, tolerance=tolerance, n_test=80, alpha=alpha
+        )
 
         assert result.threshold == pytest.approx(expected["threshold"], rel=1e-8)
         assert result.details["tolerance"] == tolerance
@@ -134,7 +136,9 @@ class TestTheThreshold:
         """The normal quantile of 0.5 is 0: the threshold is the bound over the tolerance."""
         y_train = SERIES["AR(1) 0.7"]
 
-        result = gate_theoretical_bounds(1.0, y_train, 1.25, n_test=80, alpha=0.5)
+        result = gate_theoretical_bounds(
+            model_mae=1.0, y_train=y_train, tolerance=1.25, n_test=80, alpha=0.5
+        )
 
         assert result.details["margin"] == pytest.approx(0.0, abs=1e-12)
         assert result.threshold == pytest.approx(result.details["theoretical_mae"] / 1.25)
@@ -142,7 +146,7 @@ class TestTheThreshold:
     def test_fewer_test_rows_mean_a_wider_margin(self) -> None:
         y_train = SERIES["AR(1) 0.7"]
         margins = [
-            gate_theoretical_bounds(1.0, y_train, n_test=n_test).details["margin"]
+            gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=n_test).details["margin"]
             for n_test in (10, 100, 1000, 100_000)
         ]
 
@@ -155,10 +159,10 @@ class TestTheThreshold:
         y_train = SERIES["AR(1) 0.7"]
         threshold = expected_rule(y_train, 100)["threshold"]
 
-        assert gate_theoretical_bounds(threshold + 1e-9, y_train, n_test=100).status == (
-            GateStatus.PASS
-        )
-        halted = gate_theoretical_bounds(threshold - 1e-9, y_train, n_test=100)
+        assert gate_theoretical_bounds(
+            model_mae=threshold + 1e-9, y_train=y_train, n_test=100
+        ).status == (GateStatus.PASS)
+        halted = gate_theoretical_bounds(model_mae=threshold - 1e-9, y_train=y_train, n_test=100)
         assert halted.status == GateStatus.HALT
         assert "is below the threshold" in halted.message
         assert "leakage" in halted.recommendation
@@ -182,7 +186,7 @@ class TestForecastsThatAreCorrect:
         y_train, oracle_mae = y[:1000], float(np.mean(np.abs(innovations[1000:])))
         assert oracle_mae < self.rule_of_2_5_0(y_train)  # the HALT of 2.5.0
 
-        result = gate_theoretical_bounds(oracle_mae, y_train, n_test=1000)
+        result = gate_theoretical_bounds(model_mae=oracle_mae, y_train=y_train, n_test=1000)
 
         assert result.status == GateStatus.PASS
         # The bound is the mean absolute innovation of the training rows, which the
@@ -198,7 +202,7 @@ class TestForecastsThatAreCorrect:
         y, innovations = ar_path((1.2, -0.5), 1000, seed)
         y_train, oracle_mae = y[:500], float(np.mean(np.abs(innovations[500:])))
 
-        result = gate_theoretical_bounds(oracle_mae, y_train, n_test=500)
+        result = gate_theoretical_bounds(model_mae=oracle_mae, y_train=y_train, n_test=500)
 
         assert result.status == GateStatus.PASS
         assert result.details["ar_order"] >= 2
@@ -210,8 +214,8 @@ class TestForecastsThatAreCorrect:
         y_train, oracle_mae = y[:1000], float(np.mean(np.abs(innovations[1000:])))
 
         with pytest.warns(FutureWarning, match="n_test"):
-            without = gate_theoretical_bounds(oracle_mae, y_train)
-        counted = gate_theoretical_bounds(oracle_mae, y_train, n_test=50)
+            without = gate_theoretical_bounds(model_mae=oracle_mae, y_train=y_train)
+        counted = gate_theoretical_bounds(model_mae=oracle_mae, y_train=y_train, n_test=50)
 
         assert without.status == GateStatus.HALT
         assert without.details["n_test"] is None
@@ -228,7 +232,7 @@ class TestForecastsThatSawTheOutcome:
         y, innovations = ar_path(coefficients, 400, seed)
         y_train, leaked_mae = y[:200], float(np.mean(np.abs(0.5 * innovations[200:])))
 
-        result = gate_theoretical_bounds(leaked_mae, y_train, n_test=200)
+        result = gate_theoretical_bounds(model_mae=leaked_mae, y_train=y_train, n_test=200)
 
         assert result.status == GateStatus.HALT
 
@@ -241,7 +245,9 @@ class TestTolerance:
     def test_a_ratio_gives_no_warning(self) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gate_theoretical_bounds(1.0, self.Y_TRAIN, 1.0, n_test=100)
+            result = gate_theoretical_bounds(
+                model_mae=1.0, y_train=self.Y_TRAIN, tolerance=1.0, n_test=100
+            )
 
         assert result.details["tolerance"] == 1.0
 
@@ -249,7 +255,9 @@ class TestTolerance:
     def test_a_fraction_is_read_as_before_with_a_warning(self, fraction: float) -> None:
         """Through 2.5.0: HALT below ``(1 - fraction) * bound``."""
         with pytest.warns(FutureWarning, match="tolerance is a ratio now"):
-            result = gate_theoretical_bounds(1.0, self.Y_TRAIN, fraction, n_test=100)
+            result = gate_theoretical_bounds(
+                model_mae=1.0, y_train=self.Y_TRAIN, tolerance=fraction, n_test=100
+            )
 
         bound, margin = result.details["theoretical_mae"], result.details["margin"]
         assert result.details["tolerance"] == pytest.approx(1.0 / (1.0 - fraction))
@@ -262,11 +270,15 @@ class TestTolerance:
         of 0.6539605, ``tolerance=0.10`` passed and the value the warning named HALTed.
         """
         with pytest.warns(FutureWarning, match="for the same rule") as caught:
-            old = gate_theoretical_bounds(1.0, self.Y_TRAIN, 0.10, n_test=100)
+            old = gate_theoretical_bounds(
+                model_mae=1.0, y_train=self.Y_TRAIN, tolerance=0.10, n_test=100
+            )
         message = str(caught[0].message)
         named = float(message.split("pass tolerance=")[1].split(" for the same rule")[0])
 
-        new = gate_theoretical_bounds(1.0, self.Y_TRAIN, named, n_test=100)
+        new = gate_theoretical_bounds(
+            model_mae=1.0, y_train=self.Y_TRAIN, tolerance=named, n_test=100
+        )
 
         assert named == 1.0 / (1.0 - 0.10)
         assert new.threshold == old.threshold
@@ -274,10 +286,12 @@ class TestTolerance:
     @pytest.mark.parametrize("bad", [-0.1, -1.0, float("-inf")])
     def test_a_negative_tolerance_is_refused(self, bad: float) -> None:
         with pytest.raises(ValueError, match="tolerance must be a ratio of at least 1"):
-            gate_theoretical_bounds(1.0, self.Y_TRAIN, bad, n_test=100)
+            gate_theoretical_bounds(model_mae=1.0, y_train=self.Y_TRAIN, tolerance=bad, n_test=100)
 
     def test_an_infinite_tolerance_never_halts(self) -> None:
-        result = gate_theoretical_bounds(0.0, self.Y_TRAIN, float("inf"), n_test=100)
+        result = gate_theoretical_bounds(
+            model_mae=0.0, y_train=self.Y_TRAIN, tolerance=float("inf"), n_test=100
+        )
 
         assert result.status == GateStatus.PASS
         assert result.threshold == pytest.approx(-result.details["margin"])
@@ -295,34 +309,34 @@ class TestArguments:
     @pytest.mark.parametrize("bad", [0, -5, 2.5, "10", True, float("nan")])
     def test_n_test_must_be_a_positive_integer(self, bad: object) -> None:
         with pytest.raises(ValueError, match="n_test"):
-            gate_theoretical_bounds(1.0, self.Y_TRAIN, n_test=bad)  # type: ignore[arg-type]
+            gate_theoretical_bounds(model_mae=1.0, y_train=self.Y_TRAIN, n_test=bad)  # type: ignore[arg-type]
 
     def test_n_test_may_be_a_numpy_integer(self) -> None:
-        result = gate_theoretical_bounds(1.0, self.Y_TRAIN, n_test=np.int64(40))
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=self.Y_TRAIN, n_test=np.int64(40))
 
         assert result.details["n_test"] == 40
 
     @pytest.mark.parametrize("bad", [0, 0.0, -0.05, 0.51, 1, float("nan"), True, "0.05", None])
     def test_alpha_must_be_in_the_half_open_interval(self, bad: object) -> None:
         with pytest.raises(ValueError, match="alpha"):
-            gate_theoretical_bounds(1.0, self.Y_TRAIN, n_test=50, alpha=bad)  # type: ignore[arg-type]
+            gate_theoretical_bounds(model_mae=1.0, y_train=self.Y_TRAIN, n_test=50, alpha=bad)  # type: ignore[arg-type]
 
     def test_a_call_without_n_test_warns_and_counts_the_training_rows_only(self) -> None:
         expected = expected_rule(self.Y_TRAIN, None)
 
         with pytest.warns(FutureWarning, match="without n_test"):
-            result = gate_theoretical_bounds(1.0, self.Y_TRAIN)
+            result = gate_theoretical_bounds(model_mae=1.0, y_train=self.Y_TRAIN)
 
         assert result.threshold == pytest.approx(expected["threshold"], rel=1e-8)
 
     def test_two_columns_are_refused(self) -> None:
         with pytest.raises(ValueError, match="y_train must be one-dimensional"):
-            gate_theoretical_bounds(1.0, np.zeros((40, 2)), n_test=10)
+            gate_theoretical_bounds(model_mae=1.0, y_train=np.zeros((40, 2)), n_test=10)
 
     def test_too_few_rows_skip_without_a_warning(self) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gate_theoretical_bounds(1.0, self.Y_TRAIN[:29])
+            result = gate_theoretical_bounds(model_mae=1.0, y_train=self.Y_TRAIN[:29])
 
         assert result.status == GateStatus.SKIP
 
@@ -358,9 +372,11 @@ class TestUnitsAndLevel:
     @pytest.mark.parametrize("factor", [1e-12, 1e-3, 1e6, 1e150])
     def test_the_decision_does_not_depend_on_the_units(self, name: str, factor: float) -> None:
         y_train = SERIES[name]
-        base = gate_theoretical_bounds(0.5, y_train, n_test=100)
+        base = gate_theoretical_bounds(model_mae=0.5, y_train=y_train, n_test=100)
 
-        scaled = gate_theoretical_bounds(0.5 * factor, y_train * factor, n_test=100)
+        scaled = gate_theoretical_bounds(
+            model_mae=0.5 * factor, y_train=y_train * factor, n_test=100
+        )
 
         assert scaled.status == base.status
         assert scaled.details["ar_order"] == base.details["ar_order"]
@@ -373,9 +389,9 @@ class TestUnitsAndLevel:
     @pytest.mark.parametrize("level", [-1e6, 1e3, 1e8])
     def test_the_decision_does_not_depend_on_the_level(self, name: str, level: float) -> None:
         y_train = SERIES[name]
-        base = gate_theoretical_bounds(0.5, y_train, n_test=100)
+        base = gate_theoretical_bounds(model_mae=0.5, y_train=y_train, n_test=100)
 
-        shifted = gate_theoretical_bounds(0.5, y_train + level, n_test=100)
+        shifted = gate_theoretical_bounds(model_mae=0.5, y_train=y_train + level, n_test=100)
 
         assert shifted.status == base.status
         assert shifted.details["ar_order"] == base.details["ar_order"]
@@ -386,8 +402,8 @@ class TestUnitsAndLevel:
         """Adding 1e8 took the order from 1 to 10 and an MAE of 0.67 from PASS to HALT."""
         y_train = ar_path((0.7,), 1000, 0)[0]
 
-        plain = gate_theoretical_bounds(0.67, y_train, n_test=1000)
-        shifted = gate_theoretical_bounds(0.67, y_train + 1e8, n_test=1000)
+        plain = gate_theoretical_bounds(model_mae=0.67, y_train=y_train, n_test=1000)
+        shifted = gate_theoretical_bounds(model_mae=0.67, y_train=y_train + 1e8, n_test=1000)
 
         assert shifted.details["ar_order"] == plain.details["ar_order"]
         assert shifted.status == plain.status == GateStatus.PASS
@@ -403,7 +419,7 @@ class TestSeriesTheAutoregressionFitsExactly:
     )
     def test_a_perfect_forecast_passes(self, y_train: np.ndarray) -> None:
         """An MAE of 0 was HALTed against a threshold of 5e-16 on the alternating series."""
-        result = gate_theoretical_bounds(0.0, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=0.0, y_train=y_train, n_test=100)
 
         assert result.status == GateStatus.PASS
         assert result.details["theoretical_mae"] == 0.0
@@ -413,7 +429,7 @@ class TestSeriesTheAutoregressionFitsExactly:
         rng = np.random.default_rng(0)
         y_train = np.tile([0.0, 1.0], 150) + 1e-8 * rng.standard_normal(300)
 
-        result = gate_theoretical_bounds(0.0, y_train, n_test=100)
+        result = gate_theoretical_bounds(model_mae=0.0, y_train=y_train, n_test=100)
 
         assert 1e-9 < result.details["theoretical_mae"] < 1e-7
         assert result.status != GateStatus.PASS
@@ -431,7 +447,7 @@ class TestSkewedInnovations:
         y = np.random.default_rng(0).binomial(1, 0.375, 4000).astype(float)
         y_train, zero_forecast_mae = y[:2000], float(np.mean(np.abs(y[2000:])))
 
-        result = gate_theoretical_bounds(zero_forecast_mae, y_train, n_test=2000)
+        result = gate_theoretical_bounds(model_mae=zero_forecast_mae, y_train=y_train, n_test=2000)
 
         # The share of ones, where the mean forecast gave 2p(1 - p) = 0.47
         assert result.details["theoretical_mae"] == pytest.approx(float(np.mean(y_train)), rel=0.03)
@@ -448,7 +464,9 @@ class TestSkewedInnovations:
         y, shocks = y[300:], shocks[300:]
         median_forecast_mae = float(np.mean(np.abs(shocks[1000:] - (np.log(2.0) - 1.0))))
 
-        result = gate_theoretical_bounds(median_forecast_mae, y[:1000], n_test=1000)
+        result = gate_theoretical_bounds(
+            model_mae=median_forecast_mae, y_train=y[:1000], n_test=1000
+        )
 
         # E|e - median| of an exponential variable is log 2
         assert result.details["theoretical_mae"] == pytest.approx(np.log(2.0), rel=0.08)
@@ -460,7 +478,7 @@ class TestASeasonLongerThanTheLags:
 
     def test_the_check_is_an_f_test_of_the_further_lags(self) -> None:
         for name, y_train in SERIES.items():
-            details = gate_theoretical_bounds(1.0, y_train, n_test=100).details
+            details = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=100).details
             top = min(10 + 10, (len(y_train) - details["ar_order"]) // 4)
 
             assert details["adequacy_lags"] == top, name
@@ -474,7 +492,7 @@ class TestASeasonLongerThanTheLags:
         y, innovations = lagged_path(0.7, 12, 2000, 3)
         y_train, oracle_mae = y[:1000], float(np.mean(np.abs(innovations[1000:])))
 
-        result = gate_theoretical_bounds(oracle_mae, y_train, n_test=1000)
+        result = gate_theoretical_bounds(model_mae=oracle_mae, y_train=y_train, n_test=1000)
 
         assert oracle_mae < result.threshold
         assert result.status == GateStatus.WARN
@@ -486,8 +504,12 @@ class TestASeasonLongerThanTheLags:
         y, innovations = lagged_path(0.7, 12, 2000, 4)
         y_train, oracle_mae = y[:1000], float(np.mean(np.abs(innovations[1000:])))
 
-        result = gate_theoretical_bounds(oracle_mae, y_train, n_test=1000, max_lag=12)
-        leaked = gate_theoretical_bounds(0.5 * oracle_mae, y_train, n_test=1000, max_lag=12)
+        result = gate_theoretical_bounds(
+            model_mae=oracle_mae, y_train=y_train, n_test=1000, max_lag=12
+        )
+        leaked = gate_theoretical_bounds(
+            model_mae=0.5 * oracle_mae, y_train=y_train, n_test=1000, max_lag=12
+        )
 
         assert result.details["ar_order"] == 12
         assert result.details["max_lag"] == 12
@@ -500,7 +522,7 @@ class TestASeasonLongerThanTheLags:
         y_train = lagged_path(0.7, 12, 600, 5)[0]
         expected = expected_rule(y_train, 200, max_lag=24)
 
-        result = gate_theoretical_bounds(1.0, y_train, n_test=200, max_lag=24)
+        result = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=200, max_lag=24)
 
         assert result.details["ar_order"] == expected["ar_order"]
         assert result.threshold == pytest.approx(expected["threshold"], rel=1e-8)
@@ -514,7 +536,7 @@ class TestASeasonLongerThanTheLags:
         """
         y_train = lagged_path(0.8, 7, rows, seed)[0]
 
-        result = gate_theoretical_bounds(0.01, y_train, n_test=30)
+        result = gate_theoretical_bounds(model_mae=0.01, y_train=y_train, n_test=30)
 
         assert result.details["ar_order"] < 7
         assert result.details["ar1_assumption_warning"] is True
@@ -536,7 +558,7 @@ class TestVolatilityThatClusters:
     def test_the_check_is_a_ljung_box_test_of_the_absolute_residuals(self) -> None:
         y_train = self.switching(0)[:500]
 
-        details = gate_theoretical_bounds(1.0, y_train, n_test=500).details
+        details = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=500).details
 
         assert details["ar_order"] == 0
         absolute = np.abs(y_train - np.mean(y_train) - np.median(y_train - np.mean(y_train)))
@@ -550,7 +572,9 @@ class TestVolatilityThatClusters:
         for seed in range(40):
             y = self.switching(seed)
             zero_forecast_mae = float(np.mean(np.abs(y[500:])))
-            result = gate_theoretical_bounds(zero_forecast_mae, y[:500], n_test=500)
+            result = gate_theoretical_bounds(
+                model_mae=zero_forecast_mae, y_train=y[:500], n_test=500
+            )
             statuses.append((zero_forecast_mae < result.threshold, result.status))
 
         below = [status for is_below, status in statuses if is_below]
@@ -559,7 +583,7 @@ class TestVolatilityThatClusters:
 
     def test_independent_absolute_errors_raise_no_flag(self) -> None:
         for name, y_train in SERIES.items():
-            details = gate_theoretical_bounds(1.0, y_train, n_test=100).details
+            details = gate_theoretical_bounds(model_mae=1.0, y_train=y_train, n_test=100).details
             assert details["margin_assumption_warning"] is False, name
 
 
@@ -570,7 +594,7 @@ class TestAMarginTooWideToDecide:
 
     def test_one_forecast_is_too_few(self) -> None:
         """With ``n_test=1`` the threshold was -0.27: an MAE of 0 passed, and so did -0.1."""
-        result = gate_theoretical_bounds(0.0, self.Y_TRAIN, n_test=1)
+        result = gate_theoretical_bounds(model_mae=0.0, y_train=self.Y_TRAIN, n_test=1)
 
         assert result.threshold < 0
         assert result.status == GateStatus.SKIP
@@ -578,7 +602,7 @@ class TestAMarginTooWideToDecide:
         assert "n_test" in result.recommendation
 
     def test_an_mae_above_the_bound_still_passes(self) -> None:
-        result = gate_theoretical_bounds(5.0, self.Y_TRAIN, n_test=1)
+        result = gate_theoretical_bounds(model_mae=5.0, y_train=self.Y_TRAIN, n_test=1)
 
         assert result.status == GateStatus.PASS
 
@@ -592,7 +616,7 @@ class TestAMarginTooWideToDecide:
         rng = np.random.default_rng(0)
         y_train = rng.choice([-1.0, 0.0, 1.0], size=1000, p=[0.45, 0.10, 0.45])
 
-        result = gate_theoretical_bounds(0.0, y_train, n_test=n_test)
+        result = gate_theoretical_bounds(model_mae=0.0, y_train=y_train, n_test=n_test)
 
         assert result.threshold > 0
         assert result.status.name == status
@@ -603,7 +627,7 @@ class TestAMarginTooWideToDecide:
 
     def test_without_n_test_the_number_of_forecasts_is_not_judged(self) -> None:
         with pytest.warns(FutureWarning, match="without n_test"):
-            result = gate_theoretical_bounds(0.0, SERIES["AR(1) 0.7"])
+            result = gate_theoretical_bounds(model_mae=0.0, y_train=SERIES["AR(1) 0.7"])
 
         assert result.details["few_forecasts_warning"] is False
         assert result.status == GateStatus.HALT
@@ -611,7 +635,7 @@ class TestAMarginTooWideToDecide:
     @pytest.mark.parametrize("bad", [-0.1, -1e-12, float("-inf"), float("nan")])
     def test_a_negative_mae_is_refused(self, bad: float) -> None:
         with pytest.raises(ValueError, match="model_mae"):
-            gate_theoretical_bounds(bad, self.Y_TRAIN, n_test=100)
+            gate_theoretical_bounds(model_mae=bad, y_train=self.Y_TRAIN, n_test=100)
 
     @pytest.mark.parametrize(
         ("alpha", "status"),
@@ -629,7 +653,7 @@ class TestAMarginTooWideToDecide:
         y_train = SERIES["AR(1) 0.7"]
         expected = expected_rule(y_train, 10**9, alpha=float(alpha))
 
-        result = gate_theoretical_bounds(0.0, y_train, n_test=10**9, alpha=alpha)
+        result = gate_theoretical_bounds(model_mae=0.0, y_train=y_train, n_test=10**9, alpha=alpha)
 
         assert np.isfinite(result.threshold)
         assert result.details["margin"] == pytest.approx(expected["margin"], rel=1e-8)
@@ -637,7 +661,9 @@ class TestAMarginTooWideToDecide:
 
     def test_a_constant_series_with_a_small_alpha(self) -> None:
         """An infinite quantile times a spread of zero was NaN."""
-        result = gate_theoretical_bounds(0.0, np.ones(100), n_test=10, alpha=1e-20)
+        result = gate_theoretical_bounds(
+            model_mae=0.0, y_train=np.ones(100), n_test=10, alpha=1e-20
+        )
 
         assert result.threshold == 0.0
         assert result.status == GateStatus.PASS
@@ -651,7 +677,9 @@ class TestToleranceOfOneOrMore:
     @pytest.mark.parametrize("tolerance", [1.0, 1.5, 3])
     def test_a_halt_comes_with_a_notice(self, tolerance: float) -> None:
         with pytest.warns(FutureWarning, match="could not HALT") as caught:
-            result = gate_theoretical_bounds(0.0, self.Y_TRAIN, tolerance, n_test=100)
+            result = gate_theoretical_bounds(
+                model_mae=0.0, y_train=self.Y_TRAIN, tolerance=tolerance, n_test=100
+            )
 
         assert result.status == GateStatus.HALT
         assert "float('inf')" in str(caught[0].message)
@@ -659,15 +687,19 @@ class TestToleranceOfOneOrMore:
     def test_a_pass_comes_without(self) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            result = gate_theoretical_bounds(5.0, self.Y_TRAIN, 1.0, n_test=100)
+            result = gate_theoretical_bounds(
+                model_mae=5.0, y_train=self.Y_TRAIN, tolerance=1.0, n_test=100
+            )
 
         assert result.status == GateStatus.PASS
 
     def test_the_default_and_infinity_come_without(self) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            halted = gate_theoretical_bounds(0.0, self.Y_TRAIN, n_test=100)
-            off = gate_theoretical_bounds(0.0, self.Y_TRAIN, float("inf"), n_test=100)
+            halted = gate_theoretical_bounds(model_mae=0.0, y_train=self.Y_TRAIN, n_test=100)
+            off = gate_theoretical_bounds(
+                model_mae=0.0, y_train=self.Y_TRAIN, tolerance=float("inf"), n_test=100
+            )
 
         assert halted.status == GateStatus.HALT
         assert halted.details["tolerance"] == 1.1
@@ -682,11 +714,13 @@ class TestMaxLagAndTheSeries:
     @pytest.mark.parametrize("bad", [-1, 2.5, "10", True, None, float("nan")])
     def test_max_lag_must_be_an_integer_of_at_least_zero(self, bad: object) -> None:
         with pytest.raises(ValueError, match="max_lag"):
-            gate_theoretical_bounds(1.0, self.Y_TRAIN, n_test=50, max_lag=bad)  # type: ignore[arg-type]
+            gate_theoretical_bounds(model_mae=1.0, y_train=self.Y_TRAIN, n_test=50, max_lag=bad)  # type: ignore[arg-type]
 
     def test_max_lag_caps_the_order(self) -> None:
         orders = [
-            gate_theoretical_bounds(1.0, self.Y_TRAIN, n_test=50, max_lag=cap).details["ar_order"]
+            gate_theoretical_bounds(
+                model_mae=1.0, y_train=self.Y_TRAIN, n_test=50, max_lag=cap
+            ).details["ar_order"]
             for cap in (0, 1, np.int8(2), 10)
         ]
 
@@ -696,4 +730,4 @@ class TestMaxLagAndTheSeries:
 
     def test_complex_values_are_refused(self) -> None:
         with pytest.raises(ValueError, match="y_train must hold real numbers"):
-            gate_theoretical_bounds(1.0, np.full(100, 1j), n_test=50)
+            gate_theoretical_bounds(model_mae=1.0, y_train=np.full(100, 1j), n_test=50)

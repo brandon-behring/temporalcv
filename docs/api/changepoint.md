@@ -141,7 +141,7 @@ rng = np.random.default_rng(42)
 series = np.concatenate([np.ones(30), 5 * np.ones(30)]) + rng.normal(0, 0.1, 60)
 found = detect_changepoints_variance(series)
 
-indicators = create_regime_indicators(series, found, recent_window=4)
+indicators = create_regime_indicators(series, changepoints=found, recent_window=4)
 print(sorted(indicators))
 # ['is_regime_change', 'periods_since_change', 'regime_HIGH', 'regime_LOW', 'regime_MEDIUM',
 #  'regime_labels']
@@ -184,16 +184,16 @@ series = np.concatenate([np.zeros(60), np.full(60, 3.0)]) + rng.normal(0, 0.5, 1
 found = detect_changepoints_variance(series[:70])  # the 70 training rows only
 print([c.index for c in found.changepoints])  # [60]
 
-features = create_regime_indicators(series, found, train_size=70)
+features = create_regime_indicators(series, changepoints=found, train_size=70)
 print(features["periods_since_change"][[69, 70, 119]].tolist())  # [9, 10, 59]
 
 later = series.copy()
 later[70:] = -5.0  # other values after the training rows
 for values in (series, later):
-    labels = classify_regimes_from_changepoints(values, found, method="level", train_size=70)
+    labels = classify_regimes_from_changepoints(values, changepoints=found, method="level", train_size=70)
     print(labels[[0, 69, 70, 119]].tolist())  # ['LOW', 'HIGH', 'HIGH', 'HIGH'] both times
 
-labels = classify_regimes_from_changepoints(later, found, method="level")  # every row
+labels = classify_regimes_from_changepoints(later, changepoints=found, method="level")  # every row
 print(labels[[0, 69, 70, 119]].tolist())  # ['HIGH', 'LOW', 'LOW', 'LOW']
 ```
 

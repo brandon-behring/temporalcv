@@ -76,9 +76,9 @@ def _run(run: dict[str, str]) -> tuple[AdaptiveConformalPredictor, np.ndarray]:
     with warnings.catch_warnings():
         # small_window starts unbounded, and says so; acp does not warn
         warnings.filterwarnings("ignore", "With 18 absolute errors", UserWarning)
-        acp.initialize(np.zeros(ncal), errors[:ncal])
+        acp.initialize(initial_predictions=np.zeros(ncal), initial_actuals=errors[:ncal])
     for error in errors[ncal:-1]:
-        acp.update(0.0, float(error))
+        acp.update(prediction=0.0, actual=float(error))
     return acp, errors
 
 
@@ -167,9 +167,9 @@ def test_the_default_window_is_the_calibration_size(run: dict[str, str]) -> None
     )
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", "With 18 absolute errors", UserWarning)
-        acp.initialize(np.zeros(ncal), errors[:ncal])
+        acp.initialize(initial_predictions=np.zeros(ncal), initial_actuals=errors[:ncal])
     for error in errors[ncal:-1]:
-        acp.update(0.0, float(error))
+        acp.update(prediction=0.0, actual=float(error))
     assert acp.quantile_history == _run(run)[0].quantile_history
 
 

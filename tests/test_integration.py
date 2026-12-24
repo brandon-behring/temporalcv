@@ -113,14 +113,16 @@ class TestWalkForwardGatePipeline:
         # 5. DM Test: Compare to persistence
         errors_model = np.array(model_errors[:40])  # Need at least n >= 30
         errors_persistence = np.array(persistence_errors[:40])
-        dm_result = dm_test(errors_model, errors_persistence, h=1)
+        dm_result = dm_test(errors_1=errors_model, errors_2=errors_persistence, h=1)
         # Result should be a valid test output (note: 'pvalue' not 'p_value')
         assert hasattr(dm_result, "statistic")
         assert hasattr(dm_result, "pvalue")
 
         # 6. MC-SS: Move-conditional skill
         threshold = compute_move_threshold(all_actuals)
-        mc = compute_move_conditional_metrics(all_preds, all_actuals, threshold=threshold)
+        mc = compute_move_conditional_metrics(
+            predictions=all_preds, actuals=all_actuals, threshold=threshold
+        )
         # Should have computed metrics
         assert mc.n_total > 0
         assert not np.isnan(mc.skill_score) or mc.n_moves == 0
@@ -163,7 +165,7 @@ class TestConformalCoveragePipeline:
         # Initialize conformal predictor with calibration data
         train_preds = model.predict(X_train)
         acp = AdaptiveConformalPredictor(alpha=0.1, gamma=0.05)
-        acp.initialize(train_preds, y_train_clean)
+        acp.initialize(initial_predictions=train_preds, initial_actuals=y_train_clean)
 
         # Online prediction with updates
         test_preds = model.predict(X_test)
@@ -178,7 +180,7 @@ class TestConformalCoveragePipeline:
                 covered_count += 1
 
             # Update quantile
-            acp.update(pred, actual)
+            acp.update(prediction=pred, actual=actual)
 
         coverage = covered_count / len(y_test_clean)
 
@@ -231,7 +233,9 @@ class TestBaggingUncertaintyPipeline:
 
         # Compute MC-SS on predictions
         threshold = compute_move_threshold(y_train)
-        mc = compute_move_conditional_metrics(mean_pred, y_test, threshold=threshold)
+        mc = compute_move_conditional_metrics(
+            predictions=mean_pred, actuals=y_test, threshold=threshold
+        )
 
         # Should have valid metrics (skill_score may be NaN if no moves)
         assert mc.n_total == len(y_test)
@@ -298,12 +302,12 @@ class TestStatisticalTestIntegration:
         errors_naive = np.abs(naive_preds - actuals)
 
         # DM Test
-        dm_result = dm_test(errors_model, errors_naive, h=1)
+        dm_result = dm_test(errors_1=errors_model, errors_2=errors_naive, h=1)
 
         # PT Test (for direction) - needs >= 30 samples
         changes = np.diff(actuals)
         pred_changes = np.diff(model_preds)
-        pt_result = pt_test(pred_changes, changes)
+        pt_result = pt_test(actual=pred_changes, predicted=changes)
 
         # Both should produce valid output (note: 'pvalue' not 'p_value', 'statistic' not 'test_statistic')
         assert hasattr(dm_result, "statistic")
@@ -375,7 +379,9 @@ class TestCrossModuleConsistency:
         test_preds = actuals[80:]
         test_actuals = actuals[80:]
 
-        mc = compute_move_conditional_metrics(test_preds, test_actuals, threshold=threshold)
+        mc = compute_move_conditional_metrics(
+            predictions=test_preds, actuals=test_actuals, threshold=threshold
+        )
 
         # Perfect predictions = 100% skill
         if mc.n_moves > 0:

@@ -99,9 +99,9 @@ psd([[1.0, 2.0], [2.0, 1.0]])           # raises: indefinite
 ```python
 from temporalcv.validators import ci_ordered
 
-lo, hi = ci_ordered(lo, hi)             # elementwise lower <= upper
-ci_ordered(-np.inf, 1.96)               # one-sided intervals are fine
-ci_ordered(2.0, 1.0)                    # raises: inverted bounds
+lo, hi = ci_ordered(lower=lo, upper=hi)             # elementwise lower <= upper
+ci_ordered(lower=-np.inf, upper=1.96)               # one-sided intervals are fine
+ci_ordered(lower=2.0, upper=1.0)                    # raises: inverted bounds
 ```
 
 ### `coverage_in_unit`

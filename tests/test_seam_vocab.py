@@ -197,7 +197,7 @@ def test_bagger_accepts_supports_bootstrap_strategy() -> None:
     X = rng.standard_normal((40, 3))
     y = X[:, 0] + rng.standard_normal(40) * 0.1
     bagger = TimeSeriesBagger(
-        Ridge(), MovingBlockBootstrap(block_length=5), n_estimators=5, random_state=0
+        Ridge(), strategy=MovingBlockBootstrap(block_length=5), n_estimators=5, random_state=0
     )
     bagger.fit(X, y)
     preds = bagger.predict(X)

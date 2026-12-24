@@ -281,7 +281,7 @@ class TestClassifyRegimes:
         series = np.concatenate([low_vol, high_vol])
 
         cp = Changepoint(index=30, cost_reduction=1.0)
-        regimes = classify_regimes_from_changepoints(series, [cp], method="volatility")
+        regimes = classify_regimes_from_changepoints(series, changepoints=[cp], method="volatility")
 
         # First segment should be LOW, second HIGH
         assert regimes[0] == "LOW"
@@ -292,7 +292,7 @@ class TestClassifyRegimes:
         series = np.concatenate([np.ones(30) * 1.0, np.ones(30) * 10.0])
 
         cp = Changepoint(index=30, cost_reduction=1.0)
-        regimes = classify_regimes_from_changepoints(series, [cp], method="level")
+        regimes = classify_regimes_from_changepoints(series, changepoints=[cp], method="level")
 
         assert regimes[0] == "LOW"
         assert regimes[35] == "HIGH"
@@ -305,7 +305,7 @@ class TestClassifyRegimes:
 
         series = np.concatenate([flat, upward])
         cp = Changepoint(index=30, cost_reduction=1.0)
-        regimes = classify_regimes_from_changepoints(series, [cp], method="trend")
+        regimes = classify_regimes_from_changepoints(series, changepoints=[cp], method="trend")
 
         # First segment low/no trend, second positive trend
         assert regimes[35] == "HIGH"  # Strong upward trend
@@ -314,7 +314,7 @@ class TestClassifyRegimes:
         """Should accept ChangepointResult as input."""
         series = np.concatenate([np.ones(30) * 1.0, np.ones(30) * 5.0])
         result = detect_changepoints_variance(series)
-        regimes = classify_regimes_from_changepoints(series, result)
+        regimes = classify_regimes_from_changepoints(series, changepoints=result)
 
         assert len(regimes) == len(series)
 
@@ -324,7 +324,7 @@ class TestClassifyRegimes:
 
         cp = Changepoint(index=30, cost_reduction=1.0)
         regimes = classify_regimes_from_changepoints(
-            series, [cp], method="level", thresholds=(3.0, 4.0)
+            series, changepoints=[cp], method="level", thresholds=(3.0, 4.0)
         )
 
         assert regimes[0] == "LOW"  # 2.0 < 3.0
@@ -333,7 +333,7 @@ class TestClassifyRegimes:
     def test_no_changepoints(self) -> None:
         """Should handle no changepoints."""
         series = np.ones(60)
-        regimes = classify_regimes_from_changepoints(series, [])
+        regimes = classify_regimes_from_changepoints(series, changepoints=[])
 
         # Should assign some regime to entire series
         assert len(regimes) == 60
@@ -348,7 +348,7 @@ class TestClassifyRegimes:
         ):
             classify_regimes_from_changepoints(
                 series,
-                [],
+                changepoints=[],
                 method="invalid",  # type: ignore[arg-type]
             )
 
@@ -360,7 +360,7 @@ class TestCreateRegimeIndicators:
         """Should create all expected indicators."""
         series = np.concatenate([np.ones(30), np.ones(30) * 5])
         cp = Changepoint(index=30, cost_reduction=1.0)
-        indicators = create_regime_indicators(series, [cp])
+        indicators = create_regime_indicators(series, changepoints=[cp])
 
         expected_keys = [
             "is_regime_change",
@@ -377,7 +377,7 @@ class TestCreateRegimeIndicators:
         """is_regime_change should be 1 near changepoints."""
         series = np.ones(60)
         cp = Changepoint(index=30, cost_reduction=1.0)
-        indicators = create_regime_indicators(series, [cp], recent_window=4)
+        indicators = create_regime_indicators(series, changepoints=[cp], recent_window=4)
 
         # Should be 1 for indices 31-34 (within 4 of changepoint)
         assert indicators["is_regime_change"][30] == 0  # At changepoint
@@ -389,7 +389,7 @@ class TestCreateRegimeIndicators:
         """periods_since_change should count correctly."""
         series = np.ones(60)
         cp = Changepoint(index=30, cost_reduction=1.0)
-        indicators = create_regime_indicators(series, [cp])
+        indicators = create_regime_indicators(series, changepoints=[cp])
 
         assert indicators["periods_since_change"][30] == 0
         assert indicators["periods_since_change"][31] == 1
@@ -399,7 +399,7 @@ class TestCreateRegimeIndicators:
         """One-hot regime encoding should be correct."""
         series = np.concatenate([np.ones(30), np.ones(30) * 5])
         cp = Changepoint(index=30, cost_reduction=1.0)
-        indicators = create_regime_indicators(series, [cp])
+        indicators = create_regime_indicators(series, changepoints=[cp])
 
         # Check one-hot properties
         for i in range(len(series)):
@@ -414,7 +414,7 @@ class TestCreateRegimeIndicators:
         """Should accept ChangepointResult as input."""
         series = np.concatenate([np.ones(30), np.ones(30) * 5])
         result = detect_changepoints_variance(series)
-        indicators = create_regime_indicators(series, result)
+        indicators = create_regime_indicators(series, changepoints=result)
 
         assert len(indicators["regime_labels"]) == len(series)
 
@@ -441,8 +441,8 @@ class TestTrainSize:
         found = detect_changepoints_variance(series[:train_size])
         later = series.copy()
         later[train_size:] = 10.0 + 5.0 * np.random.default_rng(1).standard_normal(120 - train_size)
-        a = create_regime_indicators(series, found, train_size=train_size)
-        b = create_regime_indicators(later, found, train_size=train_size)
+        a = create_regime_indicators(series, changepoints=found, train_size=train_size)
+        b = create_regime_indicators(later, changepoints=found, train_size=train_size)
         assert a.keys() == b.keys()
         for key in a:
             np.testing.assert_array_equal(a[key], b[key], err_msg=key)
@@ -452,12 +452,14 @@ class TestTrainSize:
         series, found = self._steps()
         later = series.copy()
         later[70:] = -5.0
-        default = classify_regimes_from_changepoints(series, found, method="level")
-        moved = classify_regimes_from_changepoints(later, found, method="level")
+        default = classify_regimes_from_changepoints(series, changepoints=found, method="level")
+        moved = classify_regimes_from_changepoints(later, changepoints=found, method="level")
         assert list(default[[0, 30, 60]]) == ["LOW", "MEDIUM", "HIGH"]
         assert list(moved[[0, 30, 60]]) == ["MEDIUM", "HIGH", "LOW"]
         for values in (series, later):
-            labels = classify_regimes_from_changepoints(values, found, "level", train_size=70)
+            labels = classify_regimes_from_changepoints(
+                values, changepoints=found, method="level", train_size=70
+            )
             assert list(labels[[0, 30, 60, 119]]) == ["LOW", "MEDIUM", "HIGH", "HIGH"]
 
     @pytest.mark.parametrize("method", ["volatility", "level", "trend"])
@@ -467,11 +469,11 @@ class TestTrainSize:
         found = detect_changepoints_variance(series[:70])
         labels = classify_regimes_from_changepoints(
             series,
-            found,
+            changepoints=found,
             method=method,
             train_size=70,  # type: ignore[arg-type]
         )
-        own = classify_regimes_from_changepoints(series[:70], found, method=method)  # type: ignore[arg-type]
+        own = classify_regimes_from_changepoints(series[:70], changepoints=found, method=method)  # type: ignore[arg-type]
         np.testing.assert_array_equal(labels[:70], own)
         assert set(labels[70:]) == {own[-1]}
 
@@ -479,7 +481,7 @@ class TestTrainSize:
         """Fixed thresholds label the training segments; later rows carry the last label."""
         series, found = self._steps()
         labels = classify_regimes_from_changepoints(
-            series, found, method="level", thresholds=(0.5, 1.5), train_size=70
+            series, changepoints=found, method="level", thresholds=(0.5, 1.5), train_size=70
         )
         assert list(labels[[0, 30, 60, 69, 70, 119]]) == ["LOW", "MEDIUM"] + ["HIGH"] * 4
 
@@ -487,7 +489,9 @@ class TestTrainSize:
         """periods_since_change and is_regime_change follow the changepoints into later rows."""
         series = self._series()
         near_the_end = [Changepoint(index=30, cost_reduction=1.0), Changepoint(68, 1.0)]
-        indicators = create_regime_indicators(series, near_the_end, recent_window=4, train_size=70)
+        indicators = create_regime_indicators(
+            series, changepoints=near_the_end, recent_window=4, train_size=70
+        )
         assert np.flatnonzero(indicators["is_regime_change"]).tolist() == [
             31,
             32,
@@ -503,29 +507,29 @@ class TestTrainSize:
     def test_train_size_of_every_row_is_the_default(self) -> None:
         series = self._series()
         found = detect_changepoints_variance(series)
-        a = create_regime_indicators(series, found)
-        b = create_regime_indicators(series, found, train_size=np.int64(120))
+        a = create_regime_indicators(series, changepoints=found)
+        b = create_regime_indicators(series, changepoints=found, train_size=np.int64(120))
         for key in a:
             np.testing.assert_array_equal(a[key], b[key], err_msg=key)
 
     def test_a_changepoint_after_the_training_rows_raises(self) -> None:
         series, found = self._steps()
         with pytest.raises(ValueError, match=r"changepoints lie at rows \[60\]"):
-            create_regime_indicators(series, found, train_size=60)
+            create_regime_indicators(series, changepoints=found, train_size=60)
         with pytest.raises(ValueError, match=r"changepoints lie at rows \[30, 60\]"):
-            classify_regimes_from_changepoints(series, found, train_size=30)
+            classify_regimes_from_changepoints(series, changepoints=found, train_size=30)
 
     @pytest.mark.parametrize("bad", [0, -1, 121])
     def test_a_size_outside_the_rows_raises(self, bad: int) -> None:
         series = self._series()
         with pytest.raises(ValueError, match="between 1 and the 120 rows"):
-            create_regime_indicators(series, [], train_size=bad)
+            create_regime_indicators(series, changepoints=[], train_size=bad)
 
     @pytest.mark.parametrize("bad", [70.0, True, "70"])
     def test_a_size_that_is_not_an_integer_raises(self, bad: object) -> None:
         series = self._series()
         with pytest.raises(TypeError, match="train_size must be an integer"):
-            classify_regimes_from_changepoints(series, [], train_size=bad)  # type: ignore[arg-type]
+            classify_regimes_from_changepoints(series, changepoints=[], train_size=bad)  # type: ignore[arg-type]
 
 
 class TestGetSegmentBoundaries:
@@ -534,7 +538,7 @@ class TestGetSegmentBoundaries:
     def test_single_changepoint(self) -> None:
         """Should return correct segments for one changepoint."""
         cp = Changepoint(index=30, cost_reduction=1.0)
-        boundaries = get_segment_boundaries(60, [cp])
+        boundaries = get_segment_boundaries(n=60, changepoints=[cp])
 
         assert boundaries == [(0, 30), (30, 60)]
 
@@ -544,13 +548,13 @@ class TestGetSegmentBoundaries:
             Changepoint(index=20, cost_reduction=1.0),
             Changepoint(index=40, cost_reduction=1.0),
         ]
-        boundaries = get_segment_boundaries(60, cps)
+        boundaries = get_segment_boundaries(n=60, changepoints=cps)
 
         assert boundaries == [(0, 20), (20, 40), (40, 60)]
 
     def test_no_changepoints(self) -> None:
         """Should return single segment for no changepoints."""
-        boundaries = get_segment_boundaries(60, [])
+        boundaries = get_segment_boundaries(n=60, changepoints=[])
 
         assert boundaries == [(0, 60)]
 
@@ -562,7 +566,7 @@ class TestGetSegmentBoundaries:
             method="variance",
             penalty=3.0,
         )
-        boundaries = get_segment_boundaries(60, result)
+        boundaries = get_segment_boundaries(n=60, changepoints=result)
 
         assert boundaries == [(0, 30), (30, 60)]
 

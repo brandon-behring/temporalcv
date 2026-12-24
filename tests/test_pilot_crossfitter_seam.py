@@ -82,7 +82,9 @@ class TestCrossFitResidualize:
     ) -> None:
         X, y, d, _ = linear_dgp
         cv = CrossFitCV(n_splits=5)
-        y_res, d_res = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, cv)
+        y_res, d_res = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
+        )
 
         assert y_res.shape == (X.shape[0],)
         assert d_res.shape == (X.shape[0],)
@@ -94,7 +96,9 @@ class TestCrossFitResidualize:
     ) -> None:
         X, y, d, _ = linear_dgp
         cv = CrossFitCV(n_splits=5)
-        y_res, _ = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, cv)
+        y_res, _ = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
+        )
 
         covered = np.unique(np.concatenate([te for _, te in cv.split(X)]))
         uncovered = np.setdiff1d(np.arange(X.shape[0]), covered)
@@ -108,7 +112,9 @@ class TestCrossFitResidualize:
     ) -> None:
         X, y, d, theta = linear_dgp
         cv = CrossFitCV(n_splits=5)
-        y_res, d_res = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, cv)
+        y_res, d_res = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
+        )
         mask = ~np.isnan(y_res)
         theta_hat = float(np.polyfit(d_res[mask], y_res[mask], 1)[0])
         assert abs(theta_hat - theta) < 0.1
@@ -124,7 +130,9 @@ class TestCrossFitResidualize:
         """
         X, y, d, _ = linear_dgp
         cv = CrossFitCV(n_splits=5)
-        y_res, d_res = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, cv)
+        y_res, d_res = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
+        )
 
         y_ref = y - cv.fit_predict(LinearRegression(), X, y)
         d_ref = d - cv.fit_predict(LinearRegression(), X, d)
@@ -138,7 +146,9 @@ class TestCrossFitResidualize:
         """Typed against ``Splitter`` — must work with WalkForwardCV too."""
         X, y, d, _ = linear_dgp
         wf = WalkForwardCV(n_splits=5, test_size=20)
-        y_res, d_res = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, wf)
+        y_res, d_res = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=wf
+        )
         np.testing.assert_array_equal(np.isnan(y_res), np.isnan(d_res))
         assert np.isfinite(y_res).any()
 
@@ -146,12 +156,12 @@ class TestCrossFitResidualize:
         X = np.zeros((50, 2))
         with pytest.raises(ValueError, match="first-axis length"):
             cross_fit_residualize(
-                LinearRegression(),
-                LinearRegression(),
-                X,
-                np.zeros(50),
-                np.zeros(49),
-                CrossFitCV(n_splits=3),
+                model_a=LinearRegression(),
+                model_b=LinearRegression(),
+                X=X,
+                A=np.zeros(50),
+                B=np.zeros(49),
+                cv=CrossFitCV(n_splits=3),
             )
 
 
@@ -207,7 +217,9 @@ class TestDmlTsGoldenParity:
         y_ref, d_ref = _dmlts_reference_residualize(
             LinearRegression(), LinearRegression(), X, y, d, cv
         )
-        y_new, d_new = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, cv)
+        y_new, d_new = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
+        )
         np.testing.assert_array_equal(np.isnan(y_ref), np.isnan(y_new))
         mask = ~np.isnan(y_new)
         np.testing.assert_allclose(y_new[mask], y_ref[mask], atol=1e-10)
@@ -221,7 +233,9 @@ class TestDmlTsGoldenParity:
         y_ref, d_ref = _dmlts_reference_residualize(
             LinearRegression(), LinearRegression(), X, y, d, cv
         )
-        y_new, d_new = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, cv)
+        y_new, d_new = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
+        )
         np.testing.assert_array_equal(np.isnan(y_ref), np.isnan(y_new))
         mask = ~np.isnan(y_new)
         np.testing.assert_allclose(y_new[mask], y_ref[mask], atol=1e-10)
@@ -520,7 +534,12 @@ class TestCrossFitResidualizeEdgeCases:
         X, y, d, _ = linear_dgp
         with pytest.raises(ValueError, match="no folds"):
             cross_fit_residualize(
-                LinearRegression(), LinearRegression(), X, y, d, _ZeroFoldSplitter()
+                model_a=LinearRegression(),
+                model_b=LinearRegression(),
+                X=X,
+                A=y,
+                B=d,
+                cv=_ZeroFoldSplitter(),
             )
 
     def test_noncontiguous_coverage_shares_mask(
@@ -528,7 +547,9 @@ class TestCrossFitResidualizeEdgeCases:
     ) -> None:
         X, y, d, _ = linear_dgp
         cv = _GappySplitter()
-        y_res, d_res = cross_fit_residualize(LinearRegression(), LinearRegression(), X, y, d, cv)
+        y_res, d_res = cross_fit_residualize(
+            model_a=LinearRegression(), model_b=LinearRegression(), X=X, A=y, B=d, cv=cv
+        )
         # the shared-mask guarantee must hold even when uncovered rows are non-contiguous
         np.testing.assert_array_equal(np.isnan(y_res), np.isnan(d_res))
         covered = np.unique(np.concatenate([te for _, te in cv.split(X)]))
@@ -540,7 +561,12 @@ class TestCrossFitResidualizeEdgeCases:
         X, y, d, _ = linear_dgp
         # exercises the `except TypeError: fold_model = model` clone-fallback branch
         y_res, d_res = cross_fit_residualize(
-            _NonCloneableModel(), _NonCloneableModel(), X, y, d, CrossFitCV(n_splits=5)
+            model_a=_NonCloneableModel(),
+            model_b=_NonCloneableModel(),
+            X=X,
+            A=y,
+            B=d,
+            cv=CrossFitCV(n_splits=5),
         )
         np.testing.assert_array_equal(np.isnan(y_res), np.isnan(d_res))
         assert np.isfinite(y_res[~np.isnan(y_res)]).all()
@@ -554,7 +580,12 @@ class TestCrossFitResidualizeEdgeCases:
         # leaked/reused single instance would produce.
         X, y, d, _ = linear_dgp
         y_res, _ = cross_fit_residualize(
-            _StatefulNonCloneable(), _StatefulNonCloneable(), X, y, d, CrossFitCV(n_splits=5)
+            model_a=_StatefulNonCloneable(),
+            model_b=_StatefulNonCloneable(),
+            X=X,
+            A=y,
+            B=d,
+            cv=CrossFitCV(n_splits=5),
         )
         covered = ~np.isnan(y_res)
         predicted = y - y_res  # predicted value == n_fits the fold's model has seen
@@ -571,7 +602,12 @@ class TestCrossFitResidualizeEdgeCases:
         y_bad[3] = np.nan  # row 3 lands in fold 0 -> a training fold for later folds
         with pytest.raises(ValueError, match="NaN"):
             cross_fit_residualize(
-                LinearRegression(), LinearRegression(), X, y_bad, d, CrossFitCV(n_splits=5)
+                model_a=LinearRegression(),
+                model_b=LinearRegression(),
+                X=X,
+                A=y_bad,
+                B=d,
+                cv=CrossFitCV(n_splits=5),
             )
 
 

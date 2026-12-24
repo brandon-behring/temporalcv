@@ -33,7 +33,7 @@ class TestInfluenceDiagnosticsBasic:
         errors1 = rng.standard_normal(n)
         errors2 = rng.standard_normal(n)
 
-        result = compute_dm_influence(errors1, errors2)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2)
 
         assert isinstance(result, InfluenceDiagnostic)
         assert len(result.observation_influence) == n
@@ -53,7 +53,7 @@ class TestInfluenceDiagnosticsBasic:
         # Add large outlier at position 50
         errors1[50] = 10.0  # Huge outlier
 
-        result = compute_dm_influence(errors1, errors2)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2)
 
         # Observation 50 should have high influence
         assert result.observation_high_mask[50], (
@@ -73,7 +73,7 @@ class TestInfluenceDiagnosticsBasic:
         # Add outlier
         errors1[50] = 10.0
 
-        result = compute_dm_influence(errors1, errors2, h=1)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=1)
 
         # At least one block should have high influence
         assert result.n_high_influence_blocks >= 1
@@ -87,7 +87,7 @@ class TestInfluenceDiagnosticsBasic:
         errors1 = rng.standard_normal(n)
         errors2 = rng.standard_normal(n)
 
-        result = compute_dm_influence(errors1, errors2)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2)
 
         # With threshold=2σ, expect ~5% flagged at most
         flag_rate = result.n_high_influence_obs / n
@@ -110,9 +110,13 @@ class TestTheObservationScoresUseTheVarianceOfDMTest:
         errors1, errors2 = rng.standard_normal(60), 1.3 * rng.standard_normal(60)
         d = errors1**2 - errors2**2 if loss == "squared" else np.abs(errors1) - np.abs(errors2)
 
-        scores = compute_dm_influence(errors1, errors2, h=h, loss=loss).observation_influence
+        scores = compute_dm_influence(
+            errors1=errors1, errors2=errors2, h=h, loss=loss
+        ).observation_influence
 
-        statistic = dm_test(errors1, errors2, h=h, loss=loss, harvey_correction=False).statistic
+        statistic = dm_test(
+            errors_1=errors1, errors_2=errors2, h=h, loss=loss, harvey_correction=False
+        ).statistic
         expected = (d - d.mean()) * statistic / (d.mean() * np.sqrt(60))
         np.testing.assert_allclose(scores, expected, rtol=1e-10, atol=1e-13)
 
@@ -121,7 +125,7 @@ class TestTheObservationScoresUseTheVarianceOfDMTest:
         errors1, errors2 = rng.standard_normal(60), 1.3 * rng.standard_normal(60)
         d = errors1**2 - errors2**2
 
-        scores = compute_dm_influence(errors1, errors2, h=1).observation_influence
+        scores = compute_dm_influence(errors1=errors1, errors2=errors2, h=1).observation_influence
 
         np.testing.assert_allclose(scores, (d - d.mean()) / d.std(), rtol=1e-12, atol=1e-14)
 
@@ -136,7 +140,9 @@ class TestTheObservationScoresUseTheVarianceOfDMTest:
         d = np.tile([1.5, -0.5], 15)
         errors1, errors2 = np.maximum(d, 0.0), np.maximum(-d, 0.0)
 
-        scores = compute_dm_influence(errors1, errors2, h=2, loss="absolute").observation_influence
+        scores = compute_dm_influence(
+            errors1=errors1, errors2=errors2, h=2, loss="absolute"
+        ).observation_influence
 
         np.testing.assert_allclose(scores, np.sqrt(30.0) * np.tile([1.0, -1.0], 15), rtol=1e-12)
 
@@ -144,9 +150,11 @@ class TestTheObservationScoresUseTheVarianceOfDMTest:
         rng = np.random.default_rng(5)
         errors1, errors2 = rng.standard_normal(60), 1.3 * rng.standard_normal(60)
 
-        scores = compute_dm_influence(1e-90 * errors1, 1e-90 * errors2, h=2).observation_influence
+        scores = compute_dm_influence(
+            errors1=1e-90 * errors1, errors2=1e-90 * errors2, h=2
+        ).observation_influence
 
-        expected = compute_dm_influence(errors1, errors2, h=2).observation_influence
+        expected = compute_dm_influence(errors1=errors1, errors2=errors2, h=2).observation_influence
         np.testing.assert_allclose(scores, expected, rtol=1e-10)
 
 
@@ -164,7 +172,7 @@ class TestLossDifferencesThatAgreeInMostDigits:
     def diagnostic(self) -> InfluenceDiagnostic:
         errors = np.ones(43)
         errors[:9] += 9 * 2.0**-52
-        return compute_dm_influence(errors, np.zeros(43), loss="absolute")
+        return compute_dm_influence(errors1=errors, errors2=np.zeros(43), loss="absolute")
 
     def test_the_observation_scores(self, diagnostic: InfluenceDiagnostic) -> None:
         scores = diagnostic.observation_influence
@@ -197,7 +205,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         """
         errors = np.array([0.0, 0.0, 5.0] * 9 + [0.0, 3.0, 4.0])
 
-        result = compute_dm_influence(errors, np.zeros(30), h=3, loss="squared")
+        result = compute_dm_influence(errors1=errors, errors2=np.zeros(30), h=3, loss="squared")
 
         assert result.block_influence.tolist() == [0.0] * 10
         assert result.n_high_influence_blocks == 0
@@ -213,7 +221,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         errors1 = np.array([0.0, 0.1, 1.0] * 10)
         errors2 = np.array([0.1, 0.0, 1.0] * 9 + [0.1, 1.0, 0.0])
 
-        result = compute_dm_influence(errors1, errors2, h=3, loss=loss)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=3, loss=loss)
 
         assert result.block_influence.tolist() == [0.0] * 10
         assert result.n_high_influence_blocks == 0
@@ -244,7 +252,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         were -0.020 and 0.183, whose squares vanished in the unit of the differential, and no
         block was flagged. In the second the first block was flagged in one revision.
         """
-        result = compute_dm_influence(errors1, errors2, h=h, loss="squared")
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=h, loss="squared")
 
         assert result.block_influence.tolist() == [0.0] * 10
         assert result.n_high_influence_blocks == 0
@@ -257,7 +265,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         errors = np.array([0.0, 0.0, 5.0] * 9 + [0.0, 3.0, 4.0])
         errors[2] += 2.0**-50
 
-        result = compute_dm_influence(errors, np.zeros(30), h=3, loss="squared")
+        result = compute_dm_influence(errors1=errors, errors2=np.zeros(30), h=3, loss="squared")
 
         assert result.block_influence.tolist() == [0.0] * 10
         assert result.n_high_influence_blocks == 0
@@ -273,7 +281,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         errors = np.array([0.0, 0.0, 5.0] * 9 + [0.0, 3.0, 4.0])
         errors[2] += 2.0**-30
 
-        result = compute_dm_influence(errors, np.zeros(30), h=3, loss="squared")
+        result = compute_dm_influence(errors1=errors, errors2=np.zeros(30), h=3, loss="squared")
 
         scores = result.block_influence
         assert scores[0] > 0 and np.all(scores[1:] < 0)
@@ -292,7 +300,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         errors1, errors2 = np.array([1.0, 0.0] * 4096), np.array([0.0, 1.0] * 4096)
         errors1[0] += 2.0**-39
 
-        result = compute_dm_influence(errors1, errors2, h=2, loss="squared")
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=2, loss="squared")
 
         scores = result.block_influence
         expected = Fraction(2) ** -38 * (1 - Fraction(2, 8192)) / 8190
@@ -312,7 +320,9 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         d[8:128:8] = 1.0
         d[3] = 1 / 64
 
-        result = compute_dm_influence(np.maximum(d, 0), np.maximum(-d, 0), h=1, loss="absolute")
+        result = compute_dm_influence(
+            errors1=np.maximum(d, 0), errors2=np.maximum(-d, 0), h=1, loss="absolute"
+        )
 
         expected = (Fraction(1, 64) - (15 + Fraction(1, 64)) / 256) / 255 * 16
         assert result.block_influence[3] == pytest.approx(float(expected), rel=1e-12, abs=0)
@@ -332,7 +342,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         errors2[:2] = [big, big + 8]
         errors2[4] = 1.0
 
-        result = compute_dm_influence(errors1, errors2, h=2, loss="absolute")
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=2, loss="absolute")
 
         scores = result.block_influence
         assert scores[1] == -scores[2] == pytest.approx(math.sqrt(30) / 28, rel=1e-12, abs=0)
@@ -348,7 +358,7 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         errors = np.ones(21)
         errors[-1] += 6 * 2.0**-52
 
-        result = compute_dm_influence(errors, np.zeros(21), h=2, loss="absolute")
+        result = compute_dm_influence(errors1=errors, errors2=np.zeros(21), h=2, loss="absolute")
 
         eps = Fraction(2) ** -52
         mean = (21 + 6 * eps) / 21
@@ -366,9 +376,9 @@ class TestBlocksWhoseLossesAreEqualUpToTheirPrecision:
         a, b = 2.0**800, 2.0**-273
         errors1, errors2 = np.array([a, b, 0.0, 0.0] * 10), np.array([a, 0.0, b, 0.0] * 10)
 
-        default = compute_dm_influence(errors1, errors2, h=2, loss="absolute")
+        default = compute_dm_influence(errors1=errors1, errors2=errors2, h=2, loss="absolute")
         with np.errstate(over="raise"):
-            strict = compute_dm_influence(errors1, errors2, h=2, loss="absolute")
+            strict = compute_dm_influence(errors1=errors1, errors2=errors2, h=2, loss="absolute")
 
         assert strict.block_influence.tolist() == default.block_influence.tolist()
         assert default.n_high_influence_blocks == 0
@@ -391,7 +401,9 @@ class TestCentredSumsBesideLargeValues:
         big = 2.0**60
         d = np.array([big, -big, -big, big] + [16.0, 0.0] * 13 + [17.0, 0.0])
 
-        result = compute_dm_influence(np.maximum(d, 0), np.maximum(-d, 0), h=2, loss="absolute")
+        result = compute_dm_influence(
+            errors1=np.maximum(d, 0), errors2=np.maximum(-d, 0), h=2, loss="absolute"
+        )
 
         expected = float(-2 * Fraction(225, 32) / 30) * math.sqrt(32)
         assert result.block_influence[:2].tolist() == pytest.approx(
@@ -410,7 +422,9 @@ class TestCentredSumsBesideLargeValues:
         d = np.zeros(256)
         d[:8] = [big, -big, -big, big, small, 0.0, -small, 0.0]
 
-        result = compute_dm_influence(np.maximum(d, 0), np.maximum(-d, 0), h=2, loss="absolute")
+        result = compute_dm_influence(
+            errors1=np.maximum(d, 0), errors2=np.maximum(-d, 0), h=2, loss="absolute"
+        )
 
         expected = small / 254 * 16
         assert result.block_influence[2:4].tolist() == pytest.approx(
@@ -427,7 +441,9 @@ class TestCentredSumsBesideLargeValues:
         big, small = 2.0**500, 14 * 2.0**-573
         d = np.array([big, big, -big, -big, small, 0.0, -small, 0.0] + [0.0] * 8)
 
-        result = compute_dm_influence(np.maximum(d, 0), np.maximum(-d, 0), h=2, loss="absolute")
+        result = compute_dm_influence(
+            errors1=np.maximum(d, 0), errors2=np.maximum(-d, 0), h=2, loss="absolute"
+        )
 
         assert result.block_influence[2:4].tolist() == [2.0**-571, -(2.0**-571)]
         assert result.block_influence[0] == -result.block_influence[1] > 0
@@ -455,10 +471,10 @@ class TestTheInfluenceFunctionChecksWhatDMTestChecks:
         """
         d = np.array([10.0, 9.0, -16.0] + [1.0] * 27)
         errors1, errors2 = np.maximum(d, 0.0), np.maximum(-d, 0.0)
-        expected = compute_dm_influence(errors1, errors2, h=3, loss="absolute")
+        expected = compute_dm_influence(errors1=errors1, errors2=errors2, h=3, loss="absolute")
 
         for h in (np.int8(3), 3.0):
-            result = compute_dm_influence(errors1, errors2, h=h, loss="absolute")
+            result = compute_dm_influence(errors1=errors1, errors2=errors2, h=h, loss="absolute")
             np.testing.assert_array_equal(
                 result.observation_influence, expected.observation_influence
             )
@@ -472,7 +488,7 @@ class TestTheInfluenceFunctionChecksWhatDMTestChecks:
         errors1[3] = 1e200
 
         with pytest.raises(ValueError, match="loss differential is not finite"):
-            compute_dm_influence(errors1, rng.standard_normal(40))
+            compute_dm_influence(errors1=errors1, errors2=rng.standard_normal(40))
 
     @pytest.mark.parametrize("h", [1, 3])
     def test_a_missing_error_in_the_second_series_raises(self, h: int) -> None:
@@ -481,23 +497,23 @@ class TestTheInfluenceFunctionChecksWhatDMTestChecks:
         errors2[4] = np.nan
 
         with pytest.raises(ValueError, match="errors2 must be finite"):
-            compute_dm_influence(errors1, errors2, h=h)
+            compute_dm_influence(errors1=errors1, errors2=errors2, h=h)
 
     @pytest.mark.parametrize("h", [30, 30.0, 31.0, 32.0])
     def test_a_horizon_of_the_sample_size_or_more_raises(self, h: float) -> None:
         errors1 = np.random.default_rng(2).standard_normal(30)
 
         with pytest.raises(ValueError, match="h must be below the number of observations"):
-            compute_dm_influence(errors1, 0.5 * errors1, h=h)  # type: ignore[arg-type]
+            compute_dm_influence(errors1=errors1, errors2=0.5 * errors1, h=h)  # type: ignore[arg-type]
 
     def test_block_scores_of_tiny_losses_under_strict_floating_point_errors(self) -> None:
         """Errors of 0, then 29 of 2**-600: the block scores underflow to 0, as they are."""
         errors1, errors2 = np.r_[0.0, np.full(29, 2.0**-600)], np.zeros(30)
 
         with np.errstate(under="raise"):
-            result = compute_dm_influence(errors1, errors2)
+            result = compute_dm_influence(errors1=errors1, errors2=errors2)
 
-        unit = compute_dm_influence(np.r_[0.0, np.ones(29)], errors2)
+        unit = compute_dm_influence(errors1=np.r_[0.0, np.ones(29)], errors2=errors2)
         np.testing.assert_array_equal(result.block_high_mask, unit.block_high_mask)
         assert np.all(np.asarray(result.block_influence) == 0.0)
 
@@ -513,9 +529,9 @@ class TestTheInfluenceFunctionChecksWhatDMTestChecks:
         """
         errors1, errors2 = np.r_[0.0, np.full(29, size)], np.zeros(30)
 
-        result = compute_dm_influence(errors1, errors2)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2)
 
-        unit = compute_dm_influence(np.r_[0.0, np.ones(29)], errors2)
+        unit = compute_dm_influence(errors1=np.r_[0.0, np.ones(29)], errors2=errors2)
         np.testing.assert_array_equal(result.block_high_mask, unit.block_high_mask)
         np.testing.assert_allclose(
             result.block_influence, unit.block_influence * size**2, rtol=1e-12
@@ -529,7 +545,7 @@ class TestTheInfluenceFunctionChecksWhatDMTestChecks:
         d = errors1**2 - errors2**2
 
         for h in (1, 4):
-            result = compute_dm_influence(errors1, errors2, h=h)
+            result = compute_dm_influence(errors1=errors1, errors2=errors2, h=h)
             expected = np.abs(d - d.mean()) > 2.0 * d.std()
             np.testing.assert_array_equal(result.observation_high_mask, expected)
             assert expected.sum() > 0
@@ -545,7 +561,7 @@ class TestInfluenceHorizonParameter:
         errors1 = rng.standard_normal(n)
         errors2 = rng.standard_normal(n)
 
-        result = compute_dm_influence(errors1, errors2, h=1)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=1)
 
         # With h=1, should have n blocks of size 1
         assert len(result.block_indices) == n
@@ -559,7 +575,7 @@ class TestInfluenceHorizonParameter:
         errors1 = rng.standard_normal(n)
         errors2 = rng.standard_normal(n)
 
-        result = compute_dm_influence(errors1, errors2, h=4)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=4)
 
         # With h=4, blocks should be size 4
         expected_n_blocks = n // 4
@@ -578,7 +594,7 @@ class TestInfluenceLossFunction:
         errors1 = rng.standard_normal(50)
         errors2 = rng.standard_normal(50)
 
-        result = compute_dm_influence(errors1, errors2, loss="squared")
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, loss="squared")
 
         # Should complete without error
         assert isinstance(result, InfluenceDiagnostic)
@@ -589,7 +605,7 @@ class TestInfluenceLossFunction:
         errors1 = rng.standard_normal(50)
         errors2 = rng.standard_normal(50)
 
-        result = compute_dm_influence(errors1, errors2, loss="absolute")
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, loss="absolute")
 
         # Should complete without error
         assert isinstance(result, InfluenceDiagnostic)
@@ -600,8 +616,8 @@ class TestInfluenceLossFunction:
         errors1 = rng.standard_normal(100)
         errors2 = rng.standard_normal(100)
 
-        result_sq = compute_dm_influence(errors1, errors2, loss="squared")
-        result_abs = compute_dm_influence(errors1, errors2, loss="absolute")
+        result_sq = compute_dm_influence(errors1=errors1, errors2=errors2, loss="squared")
+        result_abs = compute_dm_influence(errors1=errors1, errors2=errors2, loss="absolute")
 
         # Results should differ (not exactly equal)
         # This is a weak test - just checks they're computed differently
@@ -618,8 +634,8 @@ class TestInfluenceThreshold:
         errors1 = rng.standard_normal(n)
         errors2 = rng.standard_normal(n)
 
-        result_2 = compute_dm_influence(errors1, errors2, influence_threshold=2.0)
-        result_3 = compute_dm_influence(errors1, errors2, influence_threshold=3.0)
+        result_2 = compute_dm_influence(errors1=errors1, errors2=errors2, influence_threshold=2.0)
+        result_3 = compute_dm_influence(errors1=errors1, errors2=errors2, influence_threshold=3.0)
 
         assert result_3.n_high_influence_obs <= result_2.n_high_influence_obs
         assert result_3.n_high_influence_blocks <= result_2.n_high_influence_blocks
@@ -630,7 +646,7 @@ class TestInfluenceThreshold:
         errors1 = rng.standard_normal(50)
         errors2 = rng.standard_normal(50)
 
-        result = compute_dm_influence(errors1, errors2, influence_threshold=2.5)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, influence_threshold=2.5)
 
         assert result.influence_threshold == 2.5
 
@@ -645,7 +661,7 @@ class TestInfluenceEdgeCases:
         errors2 = rng.standard_normal(5)
 
         with pytest.raises(ValueError, match="at least 10"):
-            compute_dm_influence(errors1, errors2)
+            compute_dm_influence(errors1=errors1, errors2=errors2)
 
     def test_mismatched_array_lengths(self) -> None:
         """Should reject arrays of different lengths."""
@@ -654,14 +670,14 @@ class TestInfluenceEdgeCases:
         errors2 = rng.standard_normal(60)
 
         with pytest.raises(ValueError, match="same length"):
-            compute_dm_influence(errors1, errors2)
+            compute_dm_influence(errors1=errors1, errors2=errors2)
 
     def test_identical_errors(self) -> None:
         """Identical errors should handle gracefully."""
         n = 50
         errors = np.ones(n)
 
-        result = compute_dm_influence(errors, errors)
+        result = compute_dm_influence(errors1=errors, errors2=errors)
 
         # All loss differentials are zero - should handle
         assert isinstance(result, InfluenceDiagnostic)
@@ -675,7 +691,7 @@ class TestInfluenceEdgeCases:
         errors1 = np.zeros(n)  # Perfect predictions
         errors2 = rng.standard_normal(n)
 
-        result = compute_dm_influence(errors1, errors2)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2)
 
         # Should complete without error
         assert isinstance(result, InfluenceDiagnostic)
@@ -690,7 +706,7 @@ class TestInfluenceDataclassProperties:
         errors1 = rng.standard_normal(50)
         errors2 = rng.standard_normal(50)
 
-        result = compute_dm_influence(errors1, errors2)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2)
 
         # Should raise FrozenInstanceError on attribute assignment
         from dataclasses import FrozenInstanceError
@@ -704,7 +720,7 @@ class TestInfluenceDataclassProperties:
         errors1 = rng.standard_normal(50)
         errors2 = rng.standard_normal(50)
 
-        result = compute_dm_influence(errors1, errors2, h=5)
+        result = compute_dm_influence(errors1=errors1, errors2=errors2, h=5)
 
         for start, end in result.block_indices:
             assert isinstance(start, int)

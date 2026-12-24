@@ -43,8 +43,8 @@ class TestDMGoldenReference:
         expected = case["expected"]
 
         result = dm_test(
-            np.array(inputs["errors1"]),
-            np.array(inputs["errors2"]),
+            errors_1=np.array(inputs["errors1"]),
+            errors_2=np.array(inputs["errors2"]),
             h=inputs["h"],
             loss=inputs["loss"],
             harvey_correction=inputs["harvey_correction"],
@@ -62,8 +62,8 @@ class TestDMGoldenReference:
         case["expected"]
 
         result = dm_test(
-            np.array(inputs["errors1"]),
-            np.array(inputs["errors2"]),
+            errors_1=np.array(inputs["errors1"]),
+            errors_2=np.array(inputs["errors2"]),
             h=inputs["h"],
             loss=inputs["loss"],
             harvey_correction=inputs["harvey_correction"],
@@ -86,8 +86,8 @@ class TestDMGoldenReference:
         expected = case["expected"]
 
         result = dm_test(
-            np.array(inputs["errors1"]),
-            np.array(inputs["errors2"]),
+            errors_1=np.array(inputs["errors1"]),
+            errors_2=np.array(inputs["errors2"]),
             h=inputs["h"],
             loss=inputs["loss"],
             harvey_correction=inputs["harvey_correction"],

@@ -23,8 +23,8 @@ Quick Example
 
    # Stop when the result is too good to be true, or the gap is too short
    report = run_gates([
-       gate_suspicious_improvement(model_mae, persistence_mae, actuals=y),
-       gate_temporal_boundary(train_end_idx, test_start_idx, horizon=1),
+       gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y),
+       gate_temporal_boundary(train_end_idx=train_end_idx, test_start_idx=test_start_idx, horizon=1),
    ])
    if report.status == "HALT":
        raise ValueError(report.summary())
@@ -32,7 +32,7 @@ Quick Example
    # Move-conditional metrics for high-persistence series
    from temporalcv.persistence import compute_move_threshold, compute_move_conditional_metrics
    threshold = compute_move_threshold(train_actuals)  # From training only!
-   mc = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
+   mc = compute_move_conditional_metrics(predictions=predictions, actuals=actuals, threshold=threshold)
    print(f"MC-SS: {mc.skill_score:.3f}")
 
 Installation

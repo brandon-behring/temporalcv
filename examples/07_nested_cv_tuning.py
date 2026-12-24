@@ -319,7 +319,7 @@ Comparison of Approaches:
     Issue: Uses same data for tuning and evaluation
 
   Nested Time Series CV:
-    RMSE: {nested_score:.4f} +/- {nested_results['std_outer_score']:.4f}
+    RMSE: {nested_score:.4f} +/- {nested_results["std_outer_score"]:.4f}
     Benefit: Outer test sets never see hyperparameter tuning
 
   Difference: {nested_score - non_nested_score:.4f} RMSE

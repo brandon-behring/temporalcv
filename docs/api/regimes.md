@@ -117,10 +117,10 @@ from temporalcv.persistence import compute_move_threshold
 # Classify
 vol = classify_volatility_regime(prices, basis="changes")
 threshold = compute_move_threshold(train_actuals)
-direction = classify_direction_regime(actuals, threshold)
+direction = classify_direction_regime(actuals, threshold=threshold)
 
 # Combine
-combined = get_combined_regimes(vol[-len(actuals):], direction)
+combined = get_combined_regimes(vol_regimes=vol[-len(actuals):], dir_regimes=direction)
 print(np.unique(combined, return_counts=True))
 ```
 

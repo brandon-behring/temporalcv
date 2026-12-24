@@ -180,13 +180,13 @@ class TestGoldenParityVsDmlTs:
     @pytest.mark.parametrize(("kernel", "bw"), sorted(MEAN_SE, key=str))
     def test_mean_mode_se(self, kernel: str, bw: int | str) -> None:
         e, _ = _reference_inputs()
-        result = newey_west_se(e, bandwidth=bw, kernel=kernel)  # type: ignore[arg-type]
+        result = newey_west_se(residuals=e, bandwidth=bw, kernel=kernel)  # type: ignore[arg-type]
         assert result.se == pytest.approx(MEAN_SE[(kernel, bw)], rel=1e-10)
 
     @pytest.mark.parametrize(("kernel", "bw"), sorted(SANDWICH, key=str))
     def test_sandwich_covariance(self, kernel: str, bw: int | str) -> None:
         e, x = _reference_inputs()
-        result = newey_west_covariance(e, x, bandwidth=bw, kernel=kernel)  # type: ignore[arg-type]
+        result = newey_west_covariance(residuals=e, X=x, bandwidth=bw, kernel=kernel)  # type: ignore[arg-type]
         cov = result.covariance
         assert cov is not None
         v00, v11, v02 = SANDWICH[(kernel, bw)]
@@ -196,7 +196,7 @@ class TestGoldenParityVsDmlTs:
 
     def test_full_covariance_matrix(self) -> None:
         e, x = _reference_inputs()
-        result = newey_west_covariance(e, x, bandwidth=5, kernel="bartlett")
+        result = newey_west_covariance(residuals=e, X=x, bandwidth=5, kernel="bartlett")
         np.testing.assert_allclose(result.covariance, FULL_COV_B5_BARTLETT, rtol=1e-10)
 
     @pytest.mark.parametrize(("method", "kernel"), sorted(BANDWIDTHS))
@@ -206,7 +206,7 @@ class TestGoldenParityVsDmlTs:
 
     @pytest.mark.parametrize(("kernel", "lag", "bw"), sorted(KERNEL_VALUES))
     def test_kernel_weights(self, kernel: str, lag: int, bw: int) -> None:
-        assert _KERNEL_FUNCS[kernel](lag, bw) == pytest.approx(
+        assert _KERNEL_FUNCS[kernel](lag=lag, bandwidth=bw) == pytest.approx(
             KERNEL_VALUES[(kernel, lag, bw)], abs=1e-15
         )
 
@@ -216,8 +216,8 @@ def test_automatic_bandwidth_at_and_around_perfect_cubes(n: int, expected: int) 
     residuals = np.random.default_rng(42).standard_normal(n)
     assert optimal_bandwidth(residuals, method="newey_west") == expected
     assert optimal_bandwidth(residuals, method="auto") == expected
-    explicit = newey_west_se(residuals, bandwidth=expected)
-    automatic = newey_west_se(residuals, bandwidth="auto")
+    explicit = newey_west_se(residuals=residuals, bandwidth=expected)
+    automatic = newey_west_se(residuals=residuals, bandwidth="auto")
     assert automatic.bandwidth == expected
     assert automatic.se == explicit.se
 
@@ -262,7 +262,7 @@ class TestCorrectness:
     def test_mean_se_consistency_with_core(self) -> None:
         # mean-mode result: variance * n == long_run_variance == core's (1,1).
         e, _ = _reference_inputs()
-        result = newey_west_se(e, bandwidth=4)
+        result = newey_west_se(residuals=e, bandwidth=4)
         omega_core = long_run_covariance(e, bandwidth=4)[0, 0]
         assert result.long_run_variance == pytest.approx(omega_core, rel=1e-12)
         assert result.variance * result.n_samples == pytest.approx(
@@ -272,7 +272,7 @@ class TestCorrectness:
 
     def test_positive_autocorrelation_inflates_se(self) -> None:
         e, _ = _reference_inputs()
-        hac_se = newey_west_se(e, bandwidth=8).se
+        hac_se = newey_west_se(residuals=e, bandwidth=8).se
         naive_se = float(e.std(ddof=0) / np.sqrt(e.size))
         assert hac_se > naive_se
 
@@ -283,7 +283,7 @@ class TestSemanticsPins:
     def test_iid_se_is_sd_over_sqrt_n(self) -> None:
         rng = np.random.default_rng(0)
         psi = rng.standard_normal(400)
-        result = newey_west_se(psi, bandwidth=0)
+        result = newey_west_se(residuals=psi, bandwidth=0)
         correct = float(psi.std(ddof=0) / np.sqrt(psi.size))
         assert result.se == pytest.approx(correct, rel=1e-10)
         # The double-division mistake would be off by a factor sqrt(n) = 20.
@@ -291,8 +291,8 @@ class TestSemanticsPins:
 
     def test_sandwich_se_matches_leading_covariance(self) -> None:
         e, x = _reference_inputs()
-        result = newey_west_se(e, x, bandwidth=5)
-        cov_result = newey_west_covariance(e, x, bandwidth=5)
+        result = newey_west_se(residuals=e, X=x, bandwidth=5)
+        cov_result = newey_west_covariance(residuals=e, X=x, bandwidth=5)
         assert result.covariance is not None
         assert result.se == pytest.approx(np.sqrt(cov_result.covariance[0, 0]), rel=1e-12)
         assert result.long_run_variance is None
@@ -313,8 +313,8 @@ class TestPrewhitening:
             e[t] = phi * e[t - 1] + raw[t]
         true_omega = 1.0 / (1 - phi) ** 2  # = 100
 
-        plain = newey_west_se(e, bandwidth=2, prewhiten=False)
-        white = newey_west_se(e, bandwidth=2, prewhiten=True)
+        plain = newey_west_se(residuals=e, bandwidth=2, prewhiten=False)
+        white = newey_west_se(residuals=e, bandwidth=2, prewhiten=True)
         assert plain.long_run_variance is not None
         assert white.long_run_variance is not None
         # Plain underestimates by far more than the prewhitened estimate errs.
@@ -325,15 +325,15 @@ class TestPrewhitening:
     def test_iid_prewhitening_is_nearly_neutral(self) -> None:
         rng = np.random.default_rng(8)
         e = rng.standard_normal(5000)
-        plain = newey_west_se(e, bandwidth=3, prewhiten=False)
-        white = newey_west_se(e, bandwidth=3, prewhiten=True)
+        plain = newey_west_se(residuals=e, bandwidth=3, prewhiten=False)
+        white = newey_west_se(residuals=e, bandwidth=3, prewhiten=True)
         assert white.se == pytest.approx(plain.se, rel=0.05)
 
     def test_prewhiten_with_design_matrix_works(self) -> None:
         # Regression vs dml_ts, whose prewhiten+X path ALWAYS crashed with
         # "residuals length (n-1) != X rows (n)".
         e, x = _reference_inputs()
-        result = newey_west_covariance(e, x, bandwidth=4, prewhiten=True)
+        result = newey_west_covariance(residuals=e, X=x, bandwidth=4, prewhiten=True)
         assert result.covariance is not None
         assert result.covariance.shape == (3, 3)
         assert result.prewhitened and result.ar_coef is not None
@@ -341,16 +341,16 @@ class TestPrewhitening:
 
     def test_prewhiten_needs_three_observations(self) -> None:
         with pytest.raises(ValueError, match="at least 3"):
-            newey_west_se([1.0, 2.0], prewhiten=True)
+            newey_west_se(residuals=[1.0, 2.0], prewhiten=True)
 
     def test_prewhiten_constant_series_raises(self) -> None:
         # Both the all-zero and the constant-NONZERO series must raise:
         # before demeaning was added to the phi fit, a constant-5 series
         # sailed through with a fabricated ar_coef=0.99 (review finding).
         with pytest.raises(ValueError, match="constant series"):
-            newey_west_se(np.zeros(10), prewhiten=True)
+            newey_west_se(residuals=np.zeros(10), prewhiten=True)
         with pytest.raises(ValueError, match="constant series"):
-            newey_west_se(np.full(50, 5.0), prewhiten=True)
+            newey_west_se(residuals=np.full(50, 5.0), prewhiten=True)
 
     def test_prewhiten_neutral_on_nonzero_mean_iid_series(self) -> None:
         # Review CRITICAL finding: an un-demeaned phi fit on mean-10 iid
@@ -359,8 +359,8 @@ class TestPrewhitening:
         # ESTIMAND for influence scores, not autocorrelation.
         rng = np.random.default_rng(11)
         e = 10.0 + rng.standard_normal(500)
-        plain = newey_west_se(e, bandwidth="auto", prewhiten=False)
-        white = newey_west_se(e, bandwidth="auto", prewhiten=True)
+        plain = newey_west_se(residuals=e, bandwidth="auto", prewhiten=False)
+        white = newey_west_se(residuals=e, bandwidth="auto", prewhiten=True)
         assert white.se == pytest.approx(plain.se, rel=0.15)
         assert abs(white.ar_coef) < 0.2  # type: ignore[arg-type]
 
@@ -376,7 +376,9 @@ class TestPrewhitening:
         for t in range(1, n):
             e[t] = phi * e[t - 1] + raw[t]
         true_se = float(np.sqrt((1.0 / (1 - phi) ** 2) / n))
-        result = newey_west_covariance(e - e.mean(), np.ones((n, 1)), bandwidth=2, prewhiten=True)
+        result = newey_west_covariance(
+            residuals=e - e.mean(), X=np.ones((n, 1)), bandwidth=2, prewhiten=True
+        )
         assert result.se == pytest.approx(true_se, rel=0.25)
 
     def test_prewhiten_auto_bandwidth_uses_whitened_series(self) -> None:
@@ -389,52 +391,52 @@ class TestPrewhitening:
         e = raw.copy()
         for t in range(1, n):
             e[t] = phi * e[t - 1] + raw[t]
-        result = newey_west_se(e, bandwidth="andrews", prewhiten=True)
+        result = newey_west_se(residuals=e, bandwidth="andrews", prewhiten=True)
         assert result.bandwidth <= 3
 
 
 class TestValidation:
     def test_series_must_be_1d(self) -> None:
         with pytest.raises(ValueError, match="1-D"):
-            newey_west_se(np.ones((10, 2)))
+            newey_west_se(residuals=np.ones((10, 2)))
         with pytest.raises(ValueError, match="1-D"):
             optimal_bandwidth(np.ones((10, 2)))
 
     def test_complex_inputs_raise(self) -> None:
         with pytest.raises(ValueError, match="complex"):
-            newey_west_se(np.array([1 + 1j, 2.0]))
+            newey_west_se(residuals=np.array([1 + 1j, 2.0]))
         with pytest.raises(ValueError, match="complex"):
             long_run_covariance(np.array([1 + 1j, 2.0]))
         e, _ = _reference_inputs()
         with pytest.raises(ValueError, match="complex"):
-            newey_west_covariance(e, np.array([[1 + 1j]] * 120))
+            newey_west_covariance(residuals=e, X=np.array([[1 + 1j]] * 120))
 
     def test_none_inputs_raise(self) -> None:
         with pytest.raises(ValueError, match="None"):
-            newey_west_se(None)  # type: ignore[arg-type]
+            newey_west_se(residuals=None)  # type: ignore[arg-type]
         with pytest.raises(ValueError, match="None"):
             long_run_covariance(None)  # type: ignore[arg-type]
         e, _ = _reference_inputs()
         with pytest.raises(ValueError, match="None"):
-            newey_west_covariance(e, None)  # type: ignore[arg-type]
+            newey_west_covariance(residuals=e, X=None)  # type: ignore[arg-type]
 
     def test_non_finite_raises(self) -> None:
         with pytest.raises(ValueError, match="non-finite"):
-            newey_west_se([1.0, np.nan, 2.0])
+            newey_west_se(residuals=[1.0, np.nan, 2.0])
 
     def test_too_few_observations_raise(self) -> None:
         with pytest.raises(ValueError, match="at least 2"):
-            newey_west_se([1.0])
+            newey_west_se(residuals=[1.0])
         with pytest.raises(ValueError, match="at least 2"):
             long_run_covariance([1.0])
 
     def test_length_mismatch_raises(self) -> None:
         with pytest.raises(ValueError, match="!= X rows"):
-            newey_west_covariance([1.0, 2.0, 3.0], np.ones((4, 1)))
+            newey_west_covariance(residuals=[1.0, 2.0, 3.0], X=np.ones((4, 1)))
 
     def test_n_less_than_k_raises(self) -> None:
         with pytest.raises(ValueError, match="n >= k"):
-            newey_west_covariance([1.0, 2.0], np.ones((2, 3)))
+            newey_west_covariance(residuals=[1.0, 2.0], X=np.ones((2, 3)))
 
     def test_singular_xtx_raises(self) -> None:
         # Duplicate columns -> rank-deficient X'X. dml_ts silently fell
@@ -444,11 +446,11 @@ class TestValidation:
         col = rng.standard_normal(50)
         x = np.column_stack([col, col])
         with pytest.raises(ValueError, match="rank-deficient"):
-            newey_west_covariance(e, x, bandwidth=3)
+            newey_west_covariance(residuals=e, X=x, bandwidth=3)
 
     def test_unknown_kernel_raises(self) -> None:
         with pytest.raises(ValueError, match="kernel must be one of 'bartlett', 'parzen'"):
-            newey_west_se([1.0, 2.0, 3.0], kernel="gaussian")  # type: ignore[arg-type]
+            newey_west_se(residuals=[1.0, 2.0, 3.0], kernel="gaussian")  # type: ignore[arg-type]
 
     def test_unknown_bandwidth_method_raises(self) -> None:
         """A bandwidth string outside the four rules is refused under the name passed."""
@@ -457,12 +459,12 @@ class TestValidation:
             "got 'plugin'."
         )
         with pytest.raises(ValueError) as excinfo:
-            newey_west_se([1.0, 2.0, 3.0], bandwidth="plugin")
+            newey_west_se(residuals=[1.0, 2.0, 3.0], bandwidth="plugin")
         assert str(excinfo.value) == expected
         with pytest.raises(ValueError, match="bandwidth must be an int >= 0 or one of"):
             long_run_covariance([1.0, 2.0, 3.0], bandwidth="plugin")
         with pytest.raises(ValueError, match="bandwidth must be an int >= 0 or one of"):
-            newey_west_covariance([1.0, 2.0, 3.0], np.ones((3, 1)), bandwidth="plugin")
+            newey_west_covariance(residuals=[1.0, 2.0, 3.0], X=np.ones((3, 1)), bandwidth="plugin")
 
     def test_optimal_bandwidth_validates_method_for_every_length(self) -> None:
         """Until 2.5.0 a series of one observation returned 0 whatever the method was called."""
@@ -474,17 +476,17 @@ class TestValidation:
 
     def test_bool_or_float_bandwidth_raises(self) -> None:
         with pytest.raises(TypeError, match="bandwidth"):
-            newey_west_se([1.0, 2.0, 3.0], bandwidth=2.5)  # type: ignore[arg-type]
+            newey_west_se(residuals=[1.0, 2.0, 3.0], bandwidth=2.5)  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="bandwidth"):
-            newey_west_se([1.0, 2.0, 3.0], bandwidth=True)  # type: ignore[arg-type]
+            newey_west_se(residuals=[1.0, 2.0, 3.0], bandwidth=True)  # type: ignore[arg-type]
 
     def test_negative_bandwidth_raises(self) -> None:
         with pytest.raises(ValueError, match="bandwidth must be >= 0"):
-            newey_west_se([1.0, 2.0, 3.0], bandwidth=-1)
+            newey_west_se(residuals=[1.0, 2.0, 3.0], bandwidth=-1)
 
     def test_bandwidth_clamped_to_n_minus_1(self) -> None:
         # Parity with dml_ts: oversized int bandwidths clamp silently.
-        result = newey_west_se([1.0, 2.0, 3.0, 4.0], bandwidth=99)
+        result = newey_west_se(residuals=[1.0, 2.0, 3.0, 4.0], bandwidth=99)
         assert result.bandwidth == 3
 
     def test_andrews_on_matrix_scores_raises(self) -> None:
@@ -513,7 +515,7 @@ class TestFailLoudOnNumericGarbage:
         # float64 overflow into se=0.0 (infinite t-stats downstream).
         e = np.array([1e200, -1e200] * 10)
         with pytest.raises(ValueError, match="non-finite"):
-            newey_west_se(e, bandwidth=4)
+            newey_west_se(residuals=e, bandwidth=4)
 
     def test_long_run_covariance_overflow_raises(self) -> None:
         scores = np.array([1e200, -1e200] * 10)
@@ -528,10 +530,10 @@ class TestFailLoudOnNumericGarbage:
         e = np.array([1e200, -1e200] * 25)
         x = rng.standard_normal((50, 2))
         with pytest.raises(ValueError, match="overflow"):
-            newey_west_covariance(e, x, bandwidth=3)
+            newey_west_covariance(residuals=e, X=x, bandwidth=3)
 
     @staticmethod
-    def _weight_two(lag: int, _bandwidth: int) -> float:
+    def _weight_two(lag: int, *, bandwidth: int) -> float:  # noqa: ARG004 - a kernel's signature
         """A kernel that is not of positive type: weight 2 at every lag."""
         return 2.0 if lag else 1.0
 
@@ -542,7 +544,7 @@ class TestFailLoudOnNumericGarbage:
         monkeypatch.setitem(hac._KERNELS, "parzen", self._weight_two)
         e = np.array([(-1.0) ** t for t in range(12)])
         with pytest.raises(ValueError, match="negative"):
-            newey_west_se(e, bandwidth=1, kernel="parzen")
+            newey_west_se(residuals=e, bandwidth=1, kernel="parzen")
 
     def test_negative_sandwich_diagonal_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # The documented deviation #4 raise branch. dml_ts returned se=NaN with
@@ -550,7 +552,7 @@ class TestFailLoudOnNumericGarbage:
         monkeypatch.setitem(hac._KERNELS, "parzen", self._weight_two)
         e = np.array([(-1.0) ** t for t in range(12)])
         with pytest.raises(ValueError, match="negative diagonal"):
-            newey_west_covariance(e, np.ones((12, 1)), bandwidth=1, kernel="parzen")
+            newey_west_covariance(residuals=e, X=np.ones((12, 1)), bandwidth=1, kernel="parzen")
 
     def test_long_run_covariance_shift_invariant(self) -> None:
         # Demeaning pin by property: Omega must be invariant to adding a
@@ -571,7 +573,7 @@ class TestQuadraticSpectralAgainstR:
     @pytest.mark.parametrize("bandwidth", [3, 4, 8, "auto"])
     def test_mean_mode_se(self, bandwidth: int | str) -> None:
         e, _ = _reference_inputs()
-        result = newey_west_se(e, bandwidth=bandwidth, kernel="quadratic_spectral")  # type: ignore[arg-type]
+        result = newey_west_se(residuals=e, bandwidth=bandwidth, kernel="quadratic_spectral")  # type: ignore[arg-type]
         assert result.bandwidth == (4 if bandwidth == "auto" else bandwidth)
         assert result.se == pytest.approx(QS_SE_R[result.bandwidth], rel=1e-12, abs=0)
 
@@ -579,8 +581,8 @@ class TestQuadraticSpectralAgainstR:
     def test_sandwich_covariance(self, bandwidth: int | str) -> None:
         e, x = _reference_inputs()
         result = newey_west_covariance(
-            e,
-            x,
+            residuals=e,
+            X=x,
             bandwidth=bandwidth,  # type: ignore[arg-type]
             kernel="quadratic_spectral",
         )
@@ -601,14 +603,14 @@ class TestQuadraticSpectralAgainstR:
         values, expected = QS_OMEGA_R[name]
         omega = long_run_covariance(values, bandwidth=1, kernel="quadratic_spectral")
         assert omega[0, 0] == pytest.approx(expected, rel=1e-12, abs=0)
-        se = newey_west_se(values, bandwidth=1, kernel="quadratic_spectral").se
+        se = newey_west_se(residuals=values, bandwidth=1, kernel="quadratic_spectral").se
         assert se == pytest.approx(np.sqrt(expected / values.size), rel=1e-12, abs=0)
 
     @pytest.mark.parametrize("n", [2, 7, 64, 129])
     def test_fourier_sum_is_the_sum_over_every_pair(self, n: int) -> None:
         rng = np.random.default_rng(n)
         u = rng.standard_normal((n, 2))
-        weights = np.array([quadratic_spectral_kernel(j, 3) for j in range(n)])
+        weights = np.array([quadratic_spectral_kernel(lag=j, bandwidth=3) for j in range(n)])
         toeplitz = weights[np.abs(np.subtract.outer(np.arange(n), np.arange(n)))]
         direct = u.T @ toeplitz @ u
         size = np.abs(u).T @ np.abs(toeplitz) @ np.abs(u)
@@ -661,7 +663,10 @@ class TestQuadraticSpectralAgainstR:
         # was 1.000000388, above its bound of 1.
         lags = sorted({1, 2, 3, bandwidth // 7 + 1, bandwidth // 4 + 1, bandwidth, 2 * bandwidth})
         for j in lags:
-            weight, exact = quadratic_spectral_kernel(j, bandwidth), self._weight(j, bandwidth)
+            weight, exact = (
+                quadratic_spectral_kernel(lag=j, bandwidth=bandwidth),
+                self._weight(j, bandwidth),
+            )
             assert weight <= 1.0
             assert abs(Decimal(weight) - exact) <= Decimal("1e-15") * max(abs(exact), 1)
             if 6 * np.pi * j / (5 * (bandwidth + 1)) < 1.0:  # the series: to the last bit
@@ -682,7 +687,7 @@ class TestQuadraticSpectralAgainstR:
         scores = np.array([7e153, 0.0, 0.0, -7e153])
         omega = long_run_covariance(scores, bandwidth=1, kernel="quadratic_spectral")
         direct = sum(
-            quadratic_spectral_kernel(abs(s - t), 1) * scores[s] * scores[t]
+            quadratic_spectral_kernel(lag=abs(s - t), bandwidth=1) * scores[s] * scores[t]
             for s in range(4)
             for t in range(4)
         )
@@ -692,7 +697,7 @@ class TestQuadraticSpectralAgainstR:
 class TestHACResultContract:
     def _result(self) -> HACResult:
         e, _ = _reference_inputs()
-        return newey_west_se(e, bandwidth=4)
+        return newey_west_se(residuals=e, bandwidth=4)
 
     def test_frozen(self) -> None:
         result = self._result()
@@ -911,34 +916,38 @@ class TestHACResultFixedB:
 
     def test_mean_mode(self) -> None:
         e = np.random.default_rng(56).standard_normal(200)
-        result = newey_west_se(e, bandwidth="llsw")
+        result = newey_west_se(residuals=e, bandwidth="llsw")
         assert result.bandwidth == 18
         assert result.fixed_b_critical_value() == fixed_b_critical_value(19 / 200)
-        assert result.fixed_b_critical_value(0.01, "greater") == fixed_b_critical_value(
-            19 / 200, alpha=0.01, alternative="greater"
-        )
+        assert result.fixed_b_critical_value(
+            alpha=0.01, alternative="greater"
+        ) == fixed_b_critical_value(19 / 200, alpha=0.01, alternative="greater")
 
     def test_regression_mode(self) -> None:
         rng = np.random.default_rng(57)
         x = np.column_stack([rng.standard_normal(150), np.ones(150)])
-        result = newey_west_covariance(rng.standard_normal(150), x, bandwidth=9)
+        result = newey_west_covariance(residuals=rng.standard_normal(150), X=x, bandwidth=9)
         assert result.fixed_b_critical_value() == fixed_b_critical_value(10 / 150)
 
     def test_a_bandwidth_clamped_to_the_sample_gives_b_one(self) -> None:
-        result = newey_west_se(np.random.default_rng(58).standard_normal(30), bandwidth=500)
+        result = newey_west_se(
+            residuals=np.random.default_rng(58).standard_normal(30), bandwidth=500
+        )
         assert result.bandwidth == 29
         assert result.fixed_b_critical_value() == fixed_b_critical_value(1.0)
 
     @pytest.mark.parametrize("kernel", ["parzen", "quadratic_spectral"])
     def test_other_kernels_raise(self, kernel: str) -> None:
-        result = newey_west_se(np.random.default_rng(59).standard_normal(50), kernel=kernel)
+        result = newey_west_se(
+            residuals=np.random.default_rng(59).standard_normal(50), kernel=kernel
+        )
         with pytest.raises(ValueError, match="Bartlett kernel"):
             result.fixed_b_critical_value()
 
     def test_prewhitened_result_raises(self) -> None:
         e = np.random.default_rng(60).standard_normal(50)
         with pytest.raises(ValueError, match="prewhitened"):
-            newey_west_se(e, prewhiten=True).fixed_b_critical_value()
+            newey_west_se(residuals=e, prewhiten=True).fixed_b_critical_value()
 
     def test_a_bandwidth_beyond_the_sample_names_both(self) -> None:
         result = HACResult(
@@ -979,7 +988,7 @@ class TestLLSWRules:
         e = np.random.default_rng(n).standard_normal(n)
         expected = min(_llsw_truncation(n) - 1, n - 1)
         assert optimal_bandwidth(e, method="llsw") == expected
-        assert newey_west_se(e, bandwidth="llsw").bandwidth == expected
+        assert newey_west_se(residuals=e, bandwidth="llsw").bandwidth == expected
 
     def test_long_run_covariance_of_a_matrix(self) -> None:
         scores = np.random.default_rng(61).standard_normal((300, 2))
@@ -994,7 +1003,7 @@ class TestLLSWRules:
         with pytest.raises(ValueError, match="for the Bartlett kernel"):
             optimal_bandwidth([1.0], method="llsw", kernel=kernel)  # checked for any length
         with pytest.raises(ValueError, match="for the Bartlett kernel"):
-            newey_west_se(e, bandwidth="llsw", kernel=kernel)
+            newey_west_se(residuals=e, bandwidth="llsw", kernel=kernel)
         with pytest.raises(ValueError, match="for the Bartlett kernel"):
             long_run_covariance(np.column_stack([e, e**2]), bandwidth="llsw", kernel=kernel)
 
@@ -1002,10 +1011,10 @@ class TestLLSWRules:
         rng = np.random.default_rng(63)
         e = rng.standard_normal(100)
         with pytest.raises(ValueError, match="prewhiten=True"):
-            newey_west_se(e, bandwidth="llsw", prewhiten=True)
+            newey_west_se(residuals=e, bandwidth="llsw", prewhiten=True)
         with pytest.raises(ValueError, match="prewhiten=True"):
             newey_west_covariance(
-                e, rng.standard_normal((100, 2)), bandwidth="llsw", prewhiten=True
+                residuals=e, X=rng.standard_normal((100, 2)), bandwidth="llsw", prewhiten=True
             )
 
 
@@ -1034,7 +1043,7 @@ class TestEWC:
         x = np.column_stack([rng.standard_normal(80), rng.standard_normal(80), np.ones(80)])
         y = x @ np.array([0.5, -1.0, 2.0]) + rng.standard_normal(80)
         residuals = y - x @ np.linalg.lstsq(x, y, rcond=None)[0]
-        result = ewc_se(residuals, x, nu=7)
+        result = ewc_se(residuals, X=x, nu=7)
         projections = self._cosines(80, 7) @ (residuals.reshape(-1, 1) * x)
         meat = 80 * projections.T @ projections / 7
         bread = np.linalg.inv(x.T @ x)
@@ -1047,7 +1056,7 @@ class TestEWC:
     def test_a_constant_design_is_the_mean_mode(self) -> None:
         y = np.random.default_rng(64).standard_normal(120) + 2.0
         by_mean = ewc_se(y)
-        by_regression = ewc_se(y - y.mean(), np.ones(120))
+        by_regression = ewc_se(y - y.mean(), X=np.ones(120))
         assert by_regression.se == pytest.approx(by_mean.se, rel=1e-12)
 
     def test_iid_gaussian_t_statistic_is_student_t_with_nu(self) -> None:
@@ -1111,8 +1120,8 @@ class TestEWC:
         x1 = np.column_stack([1 + 6e-8 * z, np.ones(20)])
         x2 = np.column_stack([6e-8 * z, np.ones(20)])
         residuals = np.array([1.0, -1.0] * 5 + [2.0, -2.0] * 5)
-        v1 = ewc_se(residuals, x1).covariance
-        v2 = ewc_se(residuals, x2).covariance
+        v1 = ewc_se(residuals, X=x1).covariance
+        v2 = ewc_se(residuals, X=x2).covariance
         assert v1 is not None and v2 is not None
         m = np.array([[1.0, 0.0], [-1.0, 1.0]])
         target = m @ v2 @ m.T
@@ -1129,8 +1138,8 @@ class TestEWC:
         y = x @ np.array([1.0, -0.5, 0.2]) + rng.standard_normal(60)
         residuals = y - x @ np.linalg.lstsq(x, y, rcond=None)[0]
         a = np.array([[2.0, 0.3, 0.0], [0.1, 1.0, 0.0], [1.0, -1.0, 3.0]])
-        v = ewc_se(residuals, x, nu=9).covariance
-        v_a = ewc_se(residuals, x @ a, nu=9).covariance
+        v = ewc_se(residuals, X=x, nu=9).covariance
+        v_a = ewc_se(residuals, X=x @ a, nu=9).covariance
         assert v is not None and v_a is not None
         inverse = np.linalg.inv(a)
         np.testing.assert_allclose(v_a, inverse @ v @ inverse.T, rtol=1e-10, atol=1e-14)
@@ -1139,8 +1148,8 @@ class TestEWC:
     def test_a_joint_rescaling_changes_nothing(self, scale: float) -> None:
         """Residuals and design in other units: the coefficient's SE is the same (C2)."""
         residuals = np.array([1.0, -1.0, 2.0, -2.0])
-        expected = ewc_se(residuals, np.ones(4), nu=2).se
-        rescaled = ewc_se(scale * residuals, scale * np.ones(4), nu=2).se
+        expected = ewc_se(residuals, X=np.ones(4), nu=2).se
+        rescaled = ewc_se(scale * residuals, X=scale * np.ones(4), nu=2).se
         assert rescaled == pytest.approx(expected, rel=1e-12)
         assert expected > 0
 
@@ -1155,7 +1164,7 @@ class TestEWC:
         with pytest.raises(ValueError, match="overflows float64"):
             ewc_se(np.array([1e200, -1e200] * 10))
         with pytest.raises(ValueError, match="overflows float64"):
-            ewc_se(np.array([1e100, -1e100] * 10), 1e-100 * np.arange(1.0, 21.0))
+            ewc_se(np.array([1e100, -1e100] * 10), X=1e-100 * np.arange(1.0, 21.0))
 
     @pytest.mark.parametrize("n", [5, 13, 64, 101])
     @pytest.mark.parametrize("value", [0.1, 1 / 3, 7.7])
@@ -1174,7 +1183,7 @@ class TestEWC:
         """The covariance has rank at most nu; the leading variance is still a variance."""
         rng = np.random.default_rng(77)
         x = np.column_stack([rng.standard_normal((40, 3)), np.ones(40)])
-        result = ewc_se(rng.standard_normal(40), x, nu=2)
+        result = ewc_se(rng.standard_normal(40), X=x, nu=2)
         assert result.covariance is not None
         assert np.linalg.matrix_rank(result.covariance) <= 2
         assert np.all(np.diag(result.covariance) >= 0)
@@ -1182,7 +1191,7 @@ class TestEWC:
 
     def test_regression_result_serializes_and_is_read_only(self) -> None:
         rng = np.random.default_rng(78)
-        result = ewc_se(rng.standard_normal(30), rng.standard_normal((30, 2)), nu=4)
+        result = ewc_se(rng.standard_normal(30), X=rng.standard_normal((30, 2)), nu=4)
         payload = json.loads(json.dumps(result.to_dict()))
         assert payload["nu"] == 4 and len(payload["covariance"]) == 2
         assert result.covariance is not None
@@ -1201,19 +1210,19 @@ class TestEWC:
         with pytest.raises(ValueError):
             ewc_se(np.append(e, np.nan))
         with pytest.raises(ValueError, match="X rows"):
-            ewc_se(e, np.ones((39, 1)))
+            ewc_se(e, X=np.ones((39, 1)))
         with pytest.raises(ValueError, match="rank-deficient"):
-            ewc_se(e, np.column_stack([np.ones(40), np.ones(40)]))
+            ewc_se(e, X=np.column_stack([np.ones(40), np.ones(40)]))
         with pytest.raises(ValueError, match="complex"):
-            ewc_se(e, np.ones(40) + 1j)
+            ewc_se(e, X=np.ones(40) + 1j)
         with pytest.raises(ValueError, match="non-finite"):
-            ewc_se(e, np.append(np.ones(39), np.inf))
+            ewc_se(e, X=np.append(np.ones(39), np.inf))
         with pytest.raises(ValueError, match=r"must be \(n, k\)"):
-            ewc_se(e, np.ones((40, 1, 1)))
+            ewc_se(e, X=np.ones((40, 1, 1)))
         with pytest.raises(ValueError, match="n >= k"):
-            ewc_se(e[:3], np.eye(3)[:, :3].repeat(1, axis=0)[:3] @ np.ones((3, 4)), nu=1)
+            ewc_se(e[:3], X=np.eye(3)[:, :3].repeat(1, axis=0)[:3] @ np.ones((3, 4)), nu=1)
         with pytest.raises(ValueError, match="at least one column"):
-            ewc_se(e, np.empty((40, 0)))
+            ewc_se(e, X=np.empty((40, 0)))
 
 
 class TestEWCResult:
@@ -1225,37 +1234,43 @@ class TestEWCResult:
     def test_critical_value_is_a_quantile_of_t_with_nu(self) -> None:
         result = self._result()
         assert result.critical_value() == pytest.approx(stats.t.isf(0.025, 13), rel=1e-14)
-        assert result.critical_value(0.10, "greater") == pytest.approx(stats.t.isf(0.10, 13))
-        assert result.critical_value(0.10, "less") == result.critical_value(0.10, "greater")
+        assert result.critical_value(alpha=0.10, alternative="greater") == pytest.approx(
+            stats.t.isf(0.10, 13)
+        )
+        assert result.critical_value(alpha=0.10, alternative="less") == result.critical_value(
+            alpha=0.10, alternative="greater"
+        )
 
     def test_p_value_at_the_critical_value_is_alpha(self) -> None:
         result = self._result()
-        assert result.p_value(result.critical_value(0.05)) == pytest.approx(0.05, rel=1e-12)
+        assert result.p_value(result.critical_value(alpha=0.05)) == pytest.approx(0.05, rel=1e-12)
         statistic = 1.3
-        greater = result.p_value(statistic, "greater")
-        assert greater + result.p_value(statistic, "less") == pytest.approx(1.0, rel=1e-14)
+        greater = result.p_value(statistic, alternative="greater")
+        assert greater + result.p_value(statistic, alternative="less") == pytest.approx(
+            1.0, rel=1e-14
+        )
         assert result.p_value(-statistic) == pytest.approx(2 * greater, rel=1e-14)
         assert result.p_value(float("inf")) == 0.0
 
     @pytest.mark.parametrize("alpha", [0.0, 1.0, 1.5, -0.1, 10**400])
     def test_alpha_outside_the_unit_interval_raises(self, alpha: float) -> None:
         with pytest.raises(ValueError, match=r"alpha must be in \(0, 1\)"):
-            self._result().critical_value(alpha)
+            self._result().critical_value(alpha=alpha)
 
     @pytest.mark.parametrize("alternative", ["greater", "less"])
     @pytest.mark.parametrize("alpha", [0.5, 0.7])
     def test_one_sided_alpha_is_below_one_half(self, alternative: str, alpha: float) -> None:
         """c > 0 as documented: at alpha >= 0.5 a one-sided quantile is not positive."""
         with pytest.raises(ValueError, match=r"alpha must be in \(0, 0.5\)"):
-            self._result().critical_value(alpha, alternative)  # type: ignore[arg-type]
-        assert self._result().critical_value(alpha) > 0  # two-sided: the tail is alpha / 2
+            self._result().critical_value(alpha=alpha, alternative=alternative)  # type: ignore[arg-type]
+        assert self._result().critical_value(alpha=alpha) > 0  # two-sided: the tail is alpha / 2
 
     def test_an_alpha_too_small_for_a_float_quantile_raises(self) -> None:
         with pytest.raises(ValueError, match="too small"):
-            self._result().critical_value(5e-324)  # its half rounds to zero
+            self._result().critical_value(alpha=5e-324)  # its half rounds to zero
         result = ewc_se(np.arange(21.0))  # nu = 3
         try:
-            critical = result.critical_value(1e-300)
+            critical = result.critical_value(alpha=1e-300)
         except ValueError as error:  # SciPy's quantile far in the tail may not be finite
             assert "too small" in str(error)
         else:
@@ -1264,17 +1279,17 @@ class TestEWCResult:
     def test_arguments_of_another_type_raise(self) -> None:
         result = self._result()
         with pytest.raises(TypeError, match="alpha must be a real number"):
-            result.critical_value(True)
+            result.critical_value(alpha=True)
         with pytest.raises(TypeError, match="statistic must be a real number"):
             result.p_value("1.0")  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="statistic must be a real number"):
             result.p_value(np.timedelta64(2, "s"))  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="alpha must be a real number"):
-            result.critical_value(np.timedelta64(1, "ns"))  # type: ignore[arg-type]
+            result.critical_value(alpha=np.timedelta64(1, "ns"))  # type: ignore[arg-type]
         with pytest.raises(ValueError, match="statistic must be a number, got nan"):
             result.p_value(float("nan"))
         with pytest.raises(ValueError, match="alpha must be a number, got nan"):
-            result.critical_value(float("nan"))
+            result.critical_value(alpha=float("nan"))
         assert result.p_value(10**400) == 0.0
         assert result.p_value(Fraction(3, 2)) == result.p_value(1.5)
 
@@ -1346,11 +1361,11 @@ class TestInputsAreRealNumbers:
         """
         x = np.column_stack([np.arange(6.0), np.ones(6)])
         calls = [
-            lambda: newey_west_se(self._MASKED),
+            lambda: newey_west_se(residuals=self._MASKED),
             lambda: long_run_covariance(self._MASKED),
-            lambda: newey_west_covariance(np.arange(6.0), np.ma.array(x)),
+            lambda: newey_west_covariance(residuals=np.arange(6.0), X=np.ma.array(x)),
             lambda: ewc_se(self._MASKED, nu=2),
-            lambda: ewc_se(np.arange(6.0), np.ma.array(x), nu=2),
+            lambda: ewc_se(np.arange(6.0), X=np.ma.array(x), nu=2),
         ]
         for call in calls:
             with pytest.raises(ValueError, match="masked array"):
@@ -1367,22 +1382,22 @@ class TestInputsAreRealNumbers:
     )
     def test_dates_durations_and_strings_are_refused(self, values: np.ndarray) -> None:
         with pytest.raises(ValueError, match="expected real numbers"):
-            ewc_se([1.0, -1.0, 2.0, -2.0], values, nu=1)
+            ewc_se([1.0, -1.0, 2.0, -2.0], X=values, nu=1)
         with pytest.raises(ValueError, match="expected real numbers"):
-            newey_west_se(values)
+            newey_west_se(residuals=values)
         with pytest.raises(ValueError, match="expected real numbers"):
-            newey_west_covariance([1.0, -1.0, 2.0, -2.0], values)
+            newey_west_covariance(residuals=[1.0, -1.0, 2.0, -2.0], X=values)
 
     def test_object_arrays(self) -> None:
         reals = np.array([1.0, 2, 3.5, True, 5.0], dtype=object)
-        assert newey_west_se(reals).se == newey_west_se(reals.astype(float)).se
+        assert newey_west_se(residuals=reals).se == newey_west_se(residuals=reals.astype(float)).se
         with pytest.raises(ValueError, match="complex"):
             ewc_se(np.array([1.0, 2.0, np.complex128(3 + 1j), 4.0], dtype=object), nu=1)
         with pytest.raises(ValueError, match="holds a NoneType"):
-            newey_west_se(np.array([1.0, None, 3.0], dtype=object))
+            newey_west_se(residuals=np.array([1.0, None, 3.0], dtype=object))
 
     def test_booleans_are_numbers(self) -> None:
         dummy = np.array([True, False] * 10)
         rng = np.random.default_rng(79)
-        result = ewc_se(rng.standard_normal(20), np.column_stack([dummy, np.ones(20)]), nu=3)
+        result = ewc_se(rng.standard_normal(20), X=np.column_stack([dummy, np.ones(20)]), nu=3)
         assert result.se > 0

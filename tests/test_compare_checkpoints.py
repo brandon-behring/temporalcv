@@ -254,7 +254,7 @@ class TestCheckpointFiles:
         """A file written by 2.5.0 does not say which data and settings it holds."""
         dataset = create_synthetic_dataset(seed=0)
         stale = run_benchmark_suite([dataset], [SeasonalNaiveAdapter(season_length=4)]).results[0]
-        old_file = save_checkpoint(stale, tmp_path, "synthetic_ar1")
+        old_file = save_checkpoint(stale, checkpoint_dir=tmp_path, dataset_name="synthetic_ar1")
         assert old_file.name == "synthetic_ar1.json"
 
         with pytest.warns(UserWarning, match=r"synthetic_ar1\.json.*no key"):
@@ -263,7 +263,9 @@ class TestCheckpointFiles:
         assert [m.model_name for m in report.results[0].models] == ["Naive"]
 
     def test_load_checkpoint_refuses_a_key_that_differs(self, tmp_path: Path) -> None:
-        path = save_checkpoint(self._result(), tmp_path, "synthetic_ar1", key="a" * 64)
+        path = save_checkpoint(
+            self._result(), checkpoint_dir=tmp_path, dataset_name="synthetic_ar1", key="a" * 64
+        )
 
         assert load_checkpoint(path, key="a" * 64) is not None
         with pytest.warns(UserWarning, match=path.name):
@@ -272,13 +274,15 @@ class TestCheckpointFiles:
     def test_load_checkpoint_refuses_a_keyless_file_when_a_key_is_expected(
         self, tmp_path: Path
     ) -> None:
-        path = save_checkpoint(self._result(), tmp_path, "synthetic_ar1")
+        path = save_checkpoint(
+            self._result(), checkpoint_dir=tmp_path, dataset_name="synthetic_ar1"
+        )
         with pytest.warns(UserWarning, match="no key"):
             assert load_checkpoint(path, key="a" * 64) is None
 
     def test_without_a_key_the_functions_behave_as_before(self, tmp_path: Path) -> None:
         result = self._result()
-        path = save_checkpoint(result, tmp_path, "Synthetic AR1/weekly")
+        path = save_checkpoint(result, checkpoint_dir=tmp_path, dataset_name="Synthetic AR1/weekly")
 
         assert path == tmp_path / "synthetic_ar1_weekly.json"
         loaded = load_checkpoint(path)
@@ -288,19 +292,23 @@ class TestCheckpointFiles:
 
     def test_the_file_name_carries_the_start_of_the_key(self, tmp_path: Path) -> None:
         digest = "0f" * 8 + "a" * 48
-        path = save_checkpoint(self._result(), tmp_path, "synthetic_ar1", key=digest)
+        path = save_checkpoint(
+            self._result(), checkpoint_dir=tmp_path, dataset_name="synthetic_ar1", key=digest
+        )
 
         assert path.name == "synthetic_ar1-0f0f0f0f0f0f0f0f.json"
         assert json.loads(path.read_text())["checkpoint_key"] == digest
 
     def test_list_checkpoints_names_each_dataset_once(self, tmp_path: Path) -> None:
         result = self._result()
-        save_checkpoint(result, tmp_path, "synthetic_ar1", key="a" * 64)
-        save_checkpoint(result, tmp_path, "synthetic_ar1", key="b" * 64)
-        save_checkpoint(result, tmp_path, "other")
+        save_checkpoint(result, checkpoint_dir=tmp_path, dataset_name="synthetic_ar1", key="a" * 64)
+        save_checkpoint(result, checkpoint_dir=tmp_path, dataset_name="synthetic_ar1", key="b" * 64)
+        save_checkpoint(result, checkpoint_dir=tmp_path, dataset_name="other")
 
         assert sorted(list_checkpoints(tmp_path)) == ["Other", "Synthetic Ar1"]
 
     def test_a_key_that_is_not_a_sha256_digest_raises(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="64 hexadecimal"):
-            save_checkpoint(self._result(), tmp_path, "synthetic_ar1", key="abc")
+            save_checkpoint(
+                self._result(), checkpoint_dir=tmp_path, dataset_name="synthetic_ar1", key="abc"
+            )

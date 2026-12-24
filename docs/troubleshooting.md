@@ -54,7 +54,7 @@ Some features require additional packages:
    walk. A correct model of a series without persistence beats the persistence forecast by 29%,
    and by more than 20% whenever the lag-1 autocorrelation is below about 0.28
 
-**Solution**: Pass the series, `gate_suspicious_improvement(model_mae, baseline_mae, actuals=y)`: the
+**Solution**: Pass the series, `gate_suspicious_improvement(model_metric=model_mae, baseline_metric=baseline_mae, actuals=y)`: the
 gate then measures the model against a forecast from the series' own past and not against 20%
 (see the [API page](api/gates.md)).
 Check that the baseline is the real persistence forecast, `y[t-h]`, on the same test rows.
@@ -235,7 +235,7 @@ if np.allclose(naive_errors, 0):
     print("Series is constant, MASE undefined")
 else:
     naive_mae = np.mean(np.abs(naive_errors))
-    mase = compute_mase(predictions, actuals, naive_mae)
+    mase = compute_mase(predictions=predictions, actuals=actuals, naive_mae=naive_mae)
 ```
 
 ### "Move-conditional MAE returns NaN"
@@ -322,7 +322,7 @@ except (DatasetNotFoundError, ImportError) as error:
 from temporalcv.persistence import compute_move_conditional_metrics
 
 # MC-SS focuses on significant moves
-result = compute_move_conditional_metrics(predictions, actuals, threshold=threshold)
+result = compute_move_conditional_metrics(predictions=predictions, actuals=actuals, threshold=threshold)
 mc_ss = result.skill_score  # MC-SS (Move-Conditional Skill Score)
 ```
 
@@ -338,7 +338,7 @@ mc_ss = result.skill_score  # MC-SS (Move-Conditional Skill Score)
 ```python
 from temporalcv.statistical_tests import dm_test
 
-result = dm_test(model_errors, persistence_errors)
+result = dm_test(errors_1=model_errors, errors_2=persistence_errors)
 print(f"DM statistic: {result.statistic:.3f} (p={result.pvalue:.3f})")
 ```
 
@@ -375,7 +375,7 @@ predictor = AdaptiveConformalPredictor(
 )
 
 # Initialize with calibration set
-predictor.initialize(cal_preds, cal_actuals)
+predictor.initialize(initial_predictions=cal_preds, initial_actuals=cal_actuals)
 ```
 
 ---

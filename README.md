@@ -64,9 +64,15 @@ def walk_forward_mae(X):
 
 signal_lags = predictive_signal_test(Ridge(), lags, y, random_state=0).to_gate()
 signal_leaky = predictive_signal_test(Ridge(), leaky, y, random_state=0).to_gate()
+model_lags, naive_lags = walk_forward_mae(lags)
+model_leaky, naive_leaky = walk_forward_mae(leaky)
 # actuals=y lets the gate estimate what the series' own past predicts
-improvement_lags = gate_suspicious_improvement(*walk_forward_mae(lags), actuals=y)
-improvement_leaky = gate_suspicious_improvement(*walk_forward_mae(leaky), actuals=y)
+improvement_lags = gate_suspicious_improvement(
+    model_metric=model_lags, baseline_metric=naive_lags, actuals=y
+)
+improvement_leaky = gate_suspicious_improvement(
+    model_metric=model_leaky, baseline_metric=naive_leaky, actuals=y
+)
 
 for result in (signal_lags, signal_leaky, improvement_lags, improvement_leaky):
     print(result)
@@ -169,7 +175,7 @@ from temporalcv import run_gates
 from temporalcv.gates import gate_temporal_boundary
 
 report = run_gates([
-    gate_suspicious_improvement(*walk_forward_mae(lags), actuals=y),
+    gate_suspicious_improvement(model_metric=model_lags, baseline_metric=naive_lags, actuals=y),
     gate_temporal_boundary(train_end_idx=train[-1], test_start_idx=test[0], horizon=2),
 ])
 if report.status == "HALT":
@@ -190,11 +196,14 @@ train, test = np.arange(300), np.arange(301, 398)
 predicted = Ridge().fit(lags[train], y[train]).predict(lags[test])
 
 # Scale by the naive error of the training data
-print(f"MASE: {mase(predicted, y[test], compute_naive_error(y[train])):.3f}")
+naive_mae = compute_naive_error(y[train])
+print(f"MASE: {mase(predictions=predicted, actuals=y[test], naive_mae=naive_mae):.3f}")
 
 # Skill on moves: pass changes, not levels, and a threshold from the training data
 threshold = compute_move_threshold(np.diff(y[train]))
-score = mc_skill_score(y[test] - naive[test], predicted - naive[test], threshold=threshold)
+score = mc_skill_score(
+    actuals=y[test] - naive[test], predictions=predicted - naive[test], threshold=threshold
+)
 print(f"MC-SS: {score:.3f}")
 ```
 

@@ -102,7 +102,13 @@ class TestThePValuesAreThoseOfArch:
         reference = SPA(*losses(benchmark, models), block_size=10, reps=2000, seed=5)
         reference.compute()
 
-        result = spa_test(benchmark, models, block_size=10, n_bootstrap=2000, random_state=5)
+        result = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=2000,
+            random_state=5,
+        )
 
         assert result.pvalue_lower == reference.pvalues["lower"]
         assert result.pvalue_consistent == reference.pvalues["consistent"]
@@ -121,7 +127,11 @@ class TestThePValuesAreThoseOfArch:
         reference.compute()
 
         result = reality_check_test(
-            benchmark, models, block_size=10, n_bootstrap=2000, random_state=5
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=2000,
+            random_state=5,
         )
 
         assert result.pvalue == reference.pvalues["upper"]
@@ -135,7 +145,12 @@ class TestThePValuesAreThoseOfArch:
         reference.compute()
 
         result = spa_test(
-            benchmark, models, loss="absolute", block_size=10, n_bootstrap=500, random_state=5
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            loss="absolute",
+            block_size=10,
+            n_bootstrap=500,
+            random_state=5,
         )
 
         assert result.pvalue == reference.pvalues["consistent"]
@@ -155,7 +170,13 @@ class TestABetterModelIsFound:
     def test_the_main_pvalue_rejects_on_d2(self) -> None:
         benchmark, models = e5_errors("D2")
 
-        result = spa_test(benchmark, models, block_size=10, n_bootstrap=2000, random_state=1)
+        result = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=2000,
+            random_state=1,
+        )
 
         assert result.pvalue < 0.01
         assert result.best_model == "m0"
@@ -169,8 +190,20 @@ class TestABetterModelIsFound:
         """
         benchmark, models = e5_errors("D3")
 
-        spa = spa_test(benchmark, models, block_size=10, n_bootstrap=2000, random_state=1)
-        rc = reality_check_test(benchmark, models, block_size=10, n_bootstrap=2000, random_state=1)
+        spa = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=2000,
+            random_state=1,
+        )
+        rc = reality_check_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=2000,
+            random_state=1,
+        )
 
         assert spa.pvalue < 0.10
         assert spa.pvalue_upper > 0.40
@@ -179,7 +212,13 @@ class TestABetterModelIsFound:
     def test_no_model_is_found_among_ten_equal_ones(self) -> None:
         benchmark, models = e5_errors("D1")
 
-        result = spa_test(benchmark, models, block_size=10, n_bootstrap=2000, random_state=1)
+        result = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=2000,
+            random_state=1,
+        )
 
         assert result.pvalue > 0.20
 
@@ -249,7 +288,13 @@ class TestTheStatistics:
         benchmark = rng.normal(0, 1.0, 200)
         models = {"a": rng.normal(0, 0.9, 200), "b": rng.normal(0, 1.1, 200)}
 
-        result = spa_test(benchmark, models, block_size=1, n_bootstrap=50, random_state=0)
+        result = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=1,
+            n_bootstrap=50,
+            random_state=0,
+        )
 
         for name, errors in models.items():
             d = benchmark**2 - errors**2
@@ -265,7 +310,13 @@ class TestTheStatistics:
         reference = SPA(*losses(benchmark, models), block_size=10, reps=10, seed=0)
         reference.compute()
 
-        result = spa_test(benchmark, models, block_size=10, n_bootstrap=10, random_state=0)
+        result = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=10,
+            random_state=0,
+        )
 
         np.testing.assert_allclose(
             list(result.individual_statistics.values()),
@@ -280,7 +331,11 @@ class TestTheStatistics:
         scaled = np.sqrt(500) * (benchmark_loss[:, None] - model_losses).mean(axis=0)
 
         result = reality_check_test(
-            benchmark, models, block_size=10, n_bootstrap=50, random_state=0
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            block_size=10,
+            n_bootstrap=50,
+            random_state=0,
         )
 
         assert result.statistic == pytest.approx(scaled.max(), rel=1e-12)
@@ -296,7 +351,9 @@ class TestTheStatistics:
         benchmark = common * 1.02
         models = {"steady": common * 1.0, "low": rng.normal(0, 0.9, 400)}
 
-        result = spa_test(benchmark, models, n_bootstrap=50, random_state=0)
+        result = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=0
+        )
 
         stats = result.individual_statistics
         assert stats["steady"] > stats["low"]
@@ -331,8 +388,12 @@ class TestTheUnitsOfTheErrors:
         benchmark, models = e5_errors("D2")
         options = {"loss": loss, "block_size": 10, "n_bootstrap": 400, "random_state": 3}
 
-        unit = spa_test(benchmark, models, **options)
-        other = spa_test(factor * benchmark, {k: factor * v for k, v in models.items()}, **options)
+        unit = spa_test(benchmark_errors=benchmark, model_errors_dict=models, **options)
+        other = spa_test(
+            benchmark_errors=factor * benchmark,
+            model_errors_dict={k: factor * v for k, v in models.items()},
+            **options,
+        )
 
         assert other.pvalue == unit.pvalue
         assert other.pvalue_lower == unit.pvalue_lower
@@ -345,9 +406,11 @@ class TestTheUnitsOfTheErrors:
         benchmark, models = e5_errors("D2")
         options = {"block_size": 10, "n_bootstrap": 400, "random_state": 3}
 
-        unit = reality_check_test(benchmark, models, **options)
+        unit = reality_check_test(benchmark_errors=benchmark, model_errors_dict=models, **options)
         other = reality_check_test(
-            factor * benchmark, {k: factor * v for k, v in models.items()}, **options
+            benchmark_errors=factor * benchmark,
+            model_errors_dict={k: factor * v for k, v in models.items()},
+            **options,
         )
 
         assert other.pvalue == unit.pvalue
@@ -373,7 +436,13 @@ class TestTheUnitsOfTheErrors:
         on_unit_scale.compute()
         on_small_scale = SPA(*losses(factor * benchmark, small), **options)
         on_small_scale.compute()
-        ours = spa_test(factor * benchmark, small, block_size=10, n_bootstrap=300, random_state=1)
+        ours = spa_test(
+            benchmark_errors=factor * benchmark,
+            model_errors_dict=small,
+            block_size=10,
+            n_bootstrap=300,
+            random_state=1,
+        )
 
         # arch alone: the statistic it compares the draws with falls from 3.159 to 0.0013.
         assert on_unit_scale._studentized_mean().max() == pytest.approx(3.159, abs=1e-3)
@@ -392,8 +461,12 @@ class TestTheUnitsOfTheErrors:
         with_outlier = dict(models, enormous=1e9 * rng.standard_normal(benchmark.size))
         options = {"block_size": 10, "n_bootstrap": 200, "random_state": 3}
 
-        alone = spa_test(benchmark, models, **options).individual_statistics
-        together = spa_test(benchmark, with_outlier, **options).individual_statistics
+        alone = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, **options
+        ).individual_statistics
+        together = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=with_outlier, **options
+        ).individual_statistics
 
         for name, statistic in alone.items():
             assert together[name] == pytest.approx(statistic, rel=1e-9)
@@ -411,9 +484,17 @@ class TestTheUnitsOfTheErrors:
         options = {"block_size": 1, "n_bootstrap": 1000, "random_state": 0}
 
         with pytest.warns(UserWarning, match="Bootstrap draws can equal"):
-            unit = spa_test(benchmark, {"m": model}, **options)
-            small = spa_test(2.0**-537 * benchmark, {"m": 2.0**-537 * model}, **options)
-            large = spa_test(2.0**400 * benchmark, {"m": 2.0**400 * model}, **options)
+            unit = spa_test(benchmark_errors=benchmark, model_errors_dict={"m": model}, **options)
+            small = spa_test(
+                benchmark_errors=2.0**-537 * benchmark,
+                model_errors_dict={"m": 2.0**-537 * model},
+                **options,
+            )
+            large = spa_test(
+                benchmark_errors=2.0**400 * benchmark,
+                model_errors_dict={"m": 2.0**400 * model},
+                **options,
+            )
 
         assert small.pvalue == large.pvalue == unit.pvalue
         assert small.statistic == large.statistic == unit.statistic
@@ -431,7 +512,12 @@ class TestTheUnitsOfTheErrors:
         benchmark[1:33] = 2.0**-538
 
         with pytest.warns(UserWarning, match="Bootstrap draws can equal"):
-            result = reality_check_test(benchmark, {"m": model}, n_bootstrap=50, random_state=0)
+            result = reality_check_test(
+                benchmark_errors=benchmark,
+                model_errors_dict={"m": model},
+                n_bootstrap=50,
+                random_state=0,
+            )
 
         assert result.statistic == 2.0**-1074 > 0.0
 
@@ -445,7 +531,9 @@ class TestTheUnitsOfTheErrors:
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
             warnings.simplefilter("ignore", UserWarning)
-            result = test(np.zeros(pattern.size), models, **options)
+            result = test(
+                benchmark_errors=np.zeros(pattern.size), model_errors_dict=models, **options
+            )
 
         assert np.isfinite(list(result.individual_statistics.values())).all()
         assert result.pvalue == 1.0
@@ -454,8 +542,12 @@ class TestTheUnitsOfTheErrors:
         benchmark, models = e5_errors("D2")
         options = {"loss": "absolute", "block_size": 10, "n_bootstrap": 200, "random_state": 3}
 
-        unit = spa_test(benchmark, models, **options)
-        tiny = spa_test(1e-160 * benchmark, {k: 1e-160 * v for k, v in models.items()}, **options)
+        unit = spa_test(benchmark_errors=benchmark, model_errors_dict=models, **options)
+        tiny = spa_test(
+            benchmark_errors=1e-160 * benchmark,
+            model_errors_dict={k: 1e-160 * v for k, v in models.items()},
+            **options,
+        )
 
         assert tiny.pvalue == unit.pvalue
         assert tiny.statistic == pytest.approx(unit.statistic, rel=1e-9)
@@ -471,7 +563,7 @@ class TestInputsThatAreRefused:
         models["copy"] = benchmark.copy()
 
         with pytest.raises(ValueError, match=r"loss differential of \['copy'\] is constant"):
-            test(benchmark, models)
+            test(benchmark_errors=benchmark, model_errors_dict=models)
 
     def test_a_differential_that_is_constant_up_to_rounding(self, test: Any) -> None:
         """
@@ -483,7 +575,9 @@ class TestInputsThatAreRefused:
         benchmark = np.arange(1.0, 41.0)
 
         with pytest.raises(ValueError, match="constant up to the rounding error"):
-            test(benchmark, {"shifted": np.sqrt(benchmark**2 - 1)})
+            test(
+                benchmark_errors=benchmark, model_errors_dict={"shifted": np.sqrt(benchmark**2 - 1)}
+            )
 
     def test_a_differential_that_varies_by_a_few_units_in_the_last_place(self, test: Any) -> None:
         """One observation differs by 2e-15 from a differential of 1: nine units in the last place."""
@@ -491,7 +585,7 @@ class TestInputsThatAreRefused:
         model[0] = 2e-15
 
         with pytest.raises(ValueError, match="constant up to the rounding error"):
-            test(np.ones(40), {"m": model}, loss="absolute")
+            test(benchmark_errors=np.ones(40), model_errors_dict={"m": model}, loss="absolute")
 
     def test_a_differential_that_is_constant_where_the_losses_differ_in_size(
         self, test: Any
@@ -506,7 +600,9 @@ class TestInputsThatAreRefused:
         benchmark = np.r_[1.0, np.full(39, 1000.0)]
 
         with pytest.raises(ValueError, match="constant up to the rounding error"):
-            test(benchmark, {"shifted": np.sqrt(benchmark**2 - 1)})
+            test(
+                benchmark_errors=benchmark, model_errors_dict={"shifted": np.sqrt(benchmark**2 - 1)}
+            )
 
     @pytest.mark.parametrize(
         ("factor", "loss", "message"),
@@ -523,7 +619,11 @@ class TestInputsThatAreRefused:
         benchmark, models = e5_errors("D2", n=60)
 
         with pytest.raises(ValueError, match=message):
-            test(factor * benchmark, {k: factor * v for k, v in models.items()}, loss=loss)
+            test(
+                benchmark_errors=factor * benchmark,
+                model_errors_dict={k: factor * v for k, v in models.items()},
+                loss=loss,
+            )
 
     def test_a_model_whose_losses_dwarf_the_others(self, test: Any) -> None:
         """
@@ -538,7 +638,7 @@ class TestInputsThatAreRefused:
         with_outlier = dict(models, enormous=1e80 * rng.standard_normal(benchmark.size))
 
         with pytest.raises(ValueError, match="less than 1e-100 of the largest loss.*'enormous'"):
-            test(benchmark, with_outlier)
+            test(benchmark_errors=benchmark, model_errors_dict=with_outlier)
 
     @pytest.mark.parametrize("factor", [1.0, 1.5])
     def test_the_limit_on_the_spreads_does_not_depend_on_the_units(
@@ -549,7 +649,7 @@ class TestInputsThatAreRefused:
         models = {"small": factor * pattern, "large": factor * 4e149 * pattern[::-1]}
 
         with pytest.raises(ValueError, match=r"\['small'\] vary by less than 1e-100.*'large'"):
-            test(np.zeros(40), models, loss="absolute")
+            test(benchmark_errors=np.zeros(40), model_errors_dict=models, loss="absolute")
 
     def test_one_observation_that_dwarfs_the_others(self, test: Any) -> None:
         """A shared error of 1e80 next to errors of 1e-80: the squares differ by 1e320."""
@@ -558,7 +658,7 @@ class TestInputsThatAreRefused:
         model = np.r_[1e80, 1e-80 * (1 - pattern)]
 
         with pytest.raises(ValueError, match="largest loss in the data.*of the benchmark"):
-            test(benchmark, {"m": model})
+            test(benchmark_errors=benchmark, model_errors_dict={"m": model})
 
     def test_a_model_named_benchmark(self, test: Any) -> None:
         """2.5.0 overwrote the benchmark's entry of ``mean_losses`` with the model's."""
@@ -566,7 +666,7 @@ class TestInputsThatAreRefused:
         models["benchmark"] = models.pop("m0")
 
         with pytest.raises(ValueError, match='a model named "benchmark"'):
-            test(benchmark, models)
+            test(benchmark_errors=benchmark, model_errors_dict=models)
 
     @pytest.mark.parametrize(("bad", "message"), [(np.nan, "contains NaN"), (np.inf, "infinity")])
     def test_an_error_that_is_not_finite(self, test: Any, bad: float, message: str) -> None:
@@ -574,20 +674,20 @@ class TestInputsThatAreRefused:
         models["m1"][7] = bad
 
         with pytest.raises(ValueError, match=message):
-            test(benchmark, models)
+            test(benchmark_errors=benchmark, model_errors_dict=models)
 
     def test_models_that_are_not_a_mapping(self, test: Any) -> None:
         """2.5.0 failed on numpy's "truth value of an array is ambiguous"."""
         benchmark, models = e5_errors("D2", n=60)
 
         with pytest.raises(TypeError, match="model_errors_dict must map each model's name"):
-            test(benchmark, list(models.values()))
+            test(benchmark_errors=benchmark, model_errors_dict=list(models.values()))
 
     def test_errors_in_two_columns(self, test: Any) -> None:
         benchmark, models = e5_errors("D2", n=60)
 
         with pytest.raises(ValueError, match="benchmark_errors must be one-dimensional"):
-            test(benchmark.reshape(30, 2), models)
+            test(benchmark_errors=benchmark.reshape(30, 2), model_errors_dict=models)
 
     @pytest.mark.parametrize(
         ("options", "message"),
@@ -606,7 +706,7 @@ class TestInputsThatAreRefused:
         benchmark, models = e5_errors("D2", n=60)
 
         with pytest.raises(ValueError, match=message):
-            test(benchmark, models, **options)
+            test(benchmark_errors=benchmark, model_errors_dict=models, **options)
 
 
 # ---------------------------------------------------------------------------------------
@@ -658,7 +758,9 @@ class TestNamesStayWithTheirErrors:
         models["Z"] = 0.5 * rng.standard_normal(100)
         models["A"] = 2.0 * rng.standard_normal(100)
 
-        result = spa_test(benchmark, models, n_bootstrap=50, random_state=0)
+        result = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=0
+        )
 
         assert result.best_model == "Z"
         assert result.mean_losses["Z"] == pytest.approx(np.mean(models["Z"] ** 2))
@@ -679,7 +781,10 @@ class TestNamesStayWithTheirErrors:
             errors[0] = 1e10
 
         result = test(
-            benchmark, {"worse": worse, "better": better}, n_bootstrap=100, random_state=0
+            benchmark_errors=benchmark,
+            model_errors_dict={"worse": worse, "better": better},
+            n_bootstrap=100,
+            random_state=0,
         )
 
         assert result.mean_losses["worse"] == result.mean_losses["better"] == 1e18
@@ -704,7 +809,12 @@ class TestLargeLossesThatCarryNoInformation:
         """
         models = {"worse": np.full(40, 2.0), "better": np.ones(40)}
 
-        result = test(1e9 * np.arange(1.0, 41.0), models, n_bootstrap=100, random_state=0)
+        result = test(
+            benchmark_errors=1e9 * np.arange(1.0, 41.0),
+            model_errors_dict=models,
+            n_bootstrap=100,
+            random_state=0,
+        )
 
         assert (result.mean_losses["worse"], result.mean_losses["better"]) == (4.0, 1.0)
         assert result.best_model == "better"
@@ -729,7 +839,10 @@ class TestLargeLossesThatCarryNoInformation:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)  # few distinct values, by construction
             result = reality_check_test(
-                benchmark, {name: errors[name] for name in order}, n_bootstrap=50, random_state=0
+                benchmark_errors=benchmark,
+                model_errors_dict={name: errors[name] for name in order},
+                n_bootstrap=50,
+                random_state=0,
             )
 
         assert result.best_model == "b"
@@ -739,7 +852,12 @@ class TestLargeLossesThatCarryNoInformation:
         """Mean losses of 4e-40 and 1e-40 are reported as such, and the smaller one is best."""
         models = {"larger": np.full(40, 2e-20), "smaller": np.full(40, 1e-20)}
 
-        result = test(np.linspace(1e148, 1e149, 40), models, n_bootstrap=50, random_state=0)
+        result = test(
+            benchmark_errors=np.linspace(1e148, 1e149, 40),
+            model_errors_dict=models,
+            n_bootstrap=50,
+            random_state=0,
+        )
 
         assert result.mean_losses["larger"] == pytest.approx(4e-40, rel=1e-12, abs=0.0)
         assert result.mean_losses["smaller"] == pytest.approx(1e-40, rel=1e-12, abs=0.0)
@@ -754,7 +872,11 @@ class TestLargeLossesThatCarryNoInformation:
         benchmark = np.full(40, 1e15)
         options = {"loss": "absolute", "n_bootstrap": 100, "random_state": 0}
 
-        result = spa_test(benchmark, {"m": benchmark - np.arange(40.0)}, **options)
+        result = spa_test(
+            benchmark_errors=benchmark,
+            model_errors_dict={"m": benchmark - np.arange(40.0)},
+            **options,
+        )
 
         # A trend from 0 to 39: its mean is 19.5 and far from 0 in standard errors.
         assert result.individual_statistics["m"] == pytest.approx(5.075, abs=1e-3)
@@ -772,7 +894,12 @@ class TestLossesWithFewDistinctValues:
         model_miss = (rng.random(500) < 0.40).astype(float)
 
         with pytest.warns(UserWarning, match=r"exactly for 'm' \(3 distinct values"):
-            result = test(benchmark_miss, {"m": model_miss}, n_bootstrap=200, random_state=0)
+            result = test(
+                benchmark_errors=benchmark_miss,
+                model_errors_dict={"m": model_miss},
+                n_bootstrap=200,
+                random_state=0,
+            )
 
         assert 0.0 <= result.pvalue <= 1.0
 
@@ -783,7 +910,9 @@ class TestLossesWithFewDistinctValues:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            test(benchmark, models, n_bootstrap=50, random_state=0)
+            test(
+                benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=0
+            )
 
     @requires_arch
     def test_each_model_is_named_with_its_own_count(self) -> None:
@@ -793,7 +922,13 @@ class TestLossesWithFewDistinctValues:
         models = {"z": 1 - benchmark, "a": rng.integers(0, 3, 60).astype(float)}
 
         with pytest.warns(UserWarning, match=r"'z' \(2 distinct values.*'a' \(4 distinct values"):
-            spa_test(benchmark, models, loss="absolute", n_bootstrap=50, random_state=0)
+            spa_test(
+                benchmark_errors=benchmark,
+                model_errors_dict=models,
+                loss="absolute",
+                n_bootstrap=50,
+                random_state=0,
+            )
 
     @staticmethod
     def sparse_errors() -> tuple[np.ndarray, np.ndarray]:
@@ -811,7 +946,11 @@ class TestLossesWithFewDistinctValues:
         options = {"loss": "absolute", "n_bootstrap": 100, "random_state": 0}
 
         with pytest.warns(UserWarning, match=r"21 distinct values.*most frequent in 96%"):
-            spa_test(factor * benchmark, {"m": factor * model}, **options)
+            spa_test(
+                benchmark_errors=factor * benchmark,
+                model_errors_dict={"m": factor * model},
+                **options,
+            )
 
     @measured_on_arch_9_0_0
     def test_what_the_ties_do_in_that_case(self) -> None:
@@ -823,8 +962,10 @@ class TestLossesWithFewDistinctValues:
         options = {"loss": "absolute", "n_bootstrap": 2000, "random_state": 0}
 
         with pytest.warns(UserWarning, match="Bootstrap draws can equal"):
-            unit = spa_test(benchmark, {"m": model}, **options)
-            tenth = spa_test(0.1 * benchmark, {"m": 0.1 * model}, **options)
+            unit = spa_test(benchmark_errors=benchmark, model_errors_dict={"m": model}, **options)
+            tenth = spa_test(
+                benchmark_errors=0.1 * benchmark, model_errors_dict={"m": 0.1 * model}, **options
+            )
 
         assert abs(tenth.pvalue - unit.pvalue) > 0.3
 
@@ -842,9 +983,13 @@ class TestLossesWithFewDistinctValues:
         options = {"loss": "absolute", "n_bootstrap": 2000, "random_state": 0}
 
         with pytest.warns(UserWarning, match="3 distinct values"):
-            unit = spa_test(benchmark, {"m": model}, **options)
-            halved = spa_test(0.5 * benchmark, {"m": 0.5 * model}, **options)
-            tenth = spa_test(0.1 * benchmark, {"m": 0.1 * model}, **options)
+            unit = spa_test(benchmark_errors=benchmark, model_errors_dict={"m": model}, **options)
+            halved = spa_test(
+                benchmark_errors=0.5 * benchmark, model_errors_dict={"m": 0.5 * model}, **options
+            )
+            tenth = spa_test(
+                benchmark_errors=0.1 * benchmark, model_errors_dict={"m": 0.1 * model}, **options
+            )
 
         assert halved.pvalue == unit.pvalue
         assert abs(tenth.pvalue - unit.pvalue) > 0.5
@@ -893,7 +1038,7 @@ class TestAnArchThatIsTooOld:
         benchmark, models = e5_errors("D2", n=60)
 
         with pytest.raises(ImportError, match="needs arch 9.0 or later"):
-            test(benchmark, models)
+            test(benchmark_errors=benchmark, model_errors_dict=models)
 
     def test_pp_test_raises(self, arch_8: None) -> None:
         with pytest.raises(ImportError, match="pp_test needs arch 9.0 or later"):
@@ -960,7 +1105,9 @@ class TestWithoutArch:
         benchmark, models = e5_errors("D2", n=60)
 
         with pytest.raises(ImportError, match=r"needs the arch package .*temporalcv\[arch\]"):
-            test(benchmark, models, n_bootstrap=20, random_state=0)
+            test(
+                benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=20, random_state=0
+            )
 
     def test_pp_test_raises(self) -> None:
         series = np.random.default_rng(0).standard_normal(60)

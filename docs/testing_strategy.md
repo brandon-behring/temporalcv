@@ -72,7 +72,7 @@ Layer 6: End-to-end validation (full workflow)
 def test_compute_mae():
     predictions = np.array([1.0, 2.0, 3.0])
     actuals = np.array([1.5, 2.5, 2.5])
-    mae = compute_mae(predictions, actuals)
+    mae = compute_mae(predictions=predictions, actuals=actuals)
     np.testing.assert_almost_equal(mae, 0.5)
 ```
 
@@ -191,15 +191,15 @@ def test_full_validation_workflow():
 
     # 2. Walk-forward CV
     cv = WalkForwardCV(n_splits=5, horizon=1, extra_gap=0, test_size=20)
-    results = walk_forward_evaluate(model, X, y, cv)
+    results = walk_forward_evaluate(model, X, y, cv=cv)
 
     # 3. Compute metrics
-    mae = compute_mae(results.predictions, results.actuals)
+    mae = compute_mae(predictions=results.predictions, actuals=results.actuals)
 
     # 4. Statistical test vs baseline
     baseline_errors = compute_naive_error(y)
     model_errors = results.predictions - results.actuals
-    dm = dm_test(model_errors, baseline_errors)
+    dm = dm_test(errors_1=model_errors, errors_2=baseline_errors)
 
     assert dm.pvalue < 0.05  # Model significantly better
 ```
@@ -408,7 +408,7 @@ def test_dm_test_identical_models():
 
     # The loss differences are all zero, so their variance is zero: the test warns
     with pytest.warns(UserWarning, match="variance is non-positive"):
-        result = dm_test(errors1, errors2, h=1)
+        result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
 
     assert np.isnan(result.statistic)  # no statistic without a variance
     assert result.pvalue == 1.0
@@ -418,7 +418,7 @@ def test_dm_test_significantly_different():
     errors1 = np.zeros(100)  # Perfect model
     errors2 = np.random.default_rng(0).standard_normal(100)  # Random errors
 
-    result = dm_test(errors1, errors2, h=1)
+    result = dm_test(errors_1=errors1, errors_2=errors2, h=1)
 
     assert result.pvalue < 0.01  # Highly significant
 ```

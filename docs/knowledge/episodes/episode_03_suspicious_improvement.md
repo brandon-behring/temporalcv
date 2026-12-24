@@ -97,7 +97,7 @@ whenever φ is below about 0.28. In MSE the improvement is `(1 - φ) / 2`: 25% a
 is no such formula, and the gate estimates the number from the series.
 
 ```python
-result = gate_suspicious_improvement(model_mae, persistence_mae, actuals=y)
+result = gate_suspicious_improvement(model_metric=model_mae, baseline_metric=persistence_mae, actuals=y)
 ```
 
 With `actuals` the gate estimates what a forecast from the series' own past gains over

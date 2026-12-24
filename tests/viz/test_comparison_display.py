@@ -20,7 +20,9 @@ class TestMetricComparisonDisplayInit:
         metric_names = ["MAE", "RMSE"]
         values = np.array([[0.15, 0.22], [0.12, 0.19]])
 
-        display = MetricComparisonDisplay(model_names, metric_names, values)
+        display = MetricComparisonDisplay(
+            model_names=model_names, metric_names=metric_names, values=values
+        )
 
         assert display.n_models == 2
         assert display.n_metrics == 2
@@ -33,7 +35,10 @@ class TestMetricComparisonDisplayInit:
         lower_is_better = {"MAE": True, "R2": False}
 
         display = MetricComparisonDisplay(
-            model_names, metric_names, values, lower_is_better=lower_is_better
+            model_names=model_names,
+            metric_names=metric_names,
+            values=values,
+            lower_is_better=lower_is_better,
         )
 
         assert display.lower_is_better["MAE"] is True
@@ -45,7 +50,9 @@ class TestMetricComparisonDisplayInit:
         metric_names = ["MAE"]
         values = np.array([[0.20], [0.15]])
 
-        display = MetricComparisonDisplay(model_names, metric_names, values, baseline_idx=0)
+        display = MetricComparisonDisplay(
+            model_names=model_names, metric_names=metric_names, values=values, baseline_idx=0
+        )
 
         assert display.baseline_idx == 0
 

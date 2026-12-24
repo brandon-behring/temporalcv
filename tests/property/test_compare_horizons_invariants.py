@@ -56,11 +56,11 @@ def _same(a: float, b: float) -> bool:
 @settings(max_examples=100, deadline=None)
 def test_each_horizon_is_the_test_of_its_errors(case: Case) -> None:
     horizons, errors = case
-    result = compare_horizons(errors["m0"], errors["m1"])
+    result = compare_horizons(errors_1=errors["m0"], errors_2=errors["m1"])
 
     assert result.horizons == tuple(sorted(horizons))
     for h in horizons:
-        alone = dm_test(errors["m0"][h], errors["m1"][h], h=h)
+        alone = dm_test(errors_1=errors["m0"][h], errors_2=errors["m1"][h], h=h)
         assert _same(result.dm_results[h].statistic, alone.statistic)
         assert _same(result.dm_results[h].pvalue, alone.pvalue)
         assert result.n_per_horizon[h] == errors["m0"][h].size
@@ -78,8 +78,8 @@ def test_other_horizons_and_their_order_change_nothing(case: Case, seed: int) ->
     }
     reordered = {name: dict(reversed(list(by_h.items()))) for name, by_h in replaced.items()}
 
-    first = compare_horizons(errors["m0"], errors["m1"]).dm_results[target]
-    second = compare_horizons(reordered["m0"], reordered["m1"]).dm_results[target]
+    first = compare_horizons(errors_1=errors["m0"], errors_2=errors["m1"]).dm_results[target]
+    second = compare_horizons(errors_1=reordered["m0"], errors_2=reordered["m1"]).dm_results[target]
 
     assert _same(first.statistic, second.statistic)
     assert _same(first.pvalue, second.pvalue)
@@ -106,4 +106,4 @@ def test_one_pair_for_several_horizons_raises(horizons: list[int]) -> None:
     errors_1, errors_2 = rng.normal(0.0, 1.0, 60), rng.normal(0.0, 1.2, 60)
 
     with pytest.raises(ValueError, match="one array each"):
-        compare_horizons(errors_1, errors_2, horizons=horizons)
+        compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=horizons)

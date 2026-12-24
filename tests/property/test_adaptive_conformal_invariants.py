@@ -64,13 +64,13 @@ def _path(
     actuals = predictions + scale * np.array([e for _, e in stream])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)  # a first interval that is unbounded
-        acp.initialize(predictions[:10], actuals[:10])
+        acp.initialize(initial_predictions=predictions[:10], initial_actuals=actuals[:10])
     misses, intervals = [], []
     for prediction, actual in zip(predictions[10:], actuals[10:], strict=True):
         lower, upper = acp.predict_interval(float(prediction))
         intervals.append((lower, upper))
         misses.append(not (lower <= actual <= upper))
-        acp.update(float(prediction), float(actual))
+        acp.update(prediction=float(prediction), actual=float(actual))
     return acp, misses, intervals
 
 

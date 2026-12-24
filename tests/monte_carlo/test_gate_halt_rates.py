@@ -186,7 +186,9 @@ class TestTheoreticalBoundsOnTheOracle:
                 y, innovations = ar_path(coefficients, n_train + n_test, rng, laplace)
                 mae = float(np.mean(np.abs(error_scale * innovations[n_train:])))
                 statuses.append(
-                    gate_theoretical_bounds(mae, y[:n_train], tolerance, **keywords).status
+                    gate_theoretical_bounds(
+                        model_mae=mae, y_train=y[:n_train], tolerance=tolerance, **keywords
+                    ).status
                 )
         return self.tally(statuses)
 
@@ -294,8 +296,12 @@ class TestTheoreticalBoundsOnTheOracle:
             state = np.cumsum(rng.random(1300) < 0.02) % 2
             y = (rng.standard_normal(1300) * np.where(state == 1, 3.0, 1.0))[300:]
             mae = float(np.mean(np.abs(y[500:])))
-            oracle.append(gate_theoretical_bounds(mae, y[:500], n_test=500).status)
-            leak.append(gate_theoretical_bounds(0.5 * mae, y[:500], n_test=500).status)
+            oracle.append(
+                gate_theoretical_bounds(model_mae=mae, y_train=y[:500], n_test=500).status
+            )
+            leak.append(
+                gate_theoretical_bounds(model_mae=0.5 * mae, y_train=y[:500], n_test=500).status
+            )
         oracle_rates, leak_rates = self.tally(oracle), self.tally(leak)
 
         assert oracle_rates[GateStatus.HALT] <= 0.005 + 4 * standard_error(0.005, series)
@@ -320,7 +326,9 @@ class TestTheoreticalBoundsOnTheOracle:
             rng = np.random.default_rng([128, 9, n_test, seed])
             y = rng.choice([-1.0, 0.0, 1.0], size=1000 + n_test, p=[0.45, 0.10, 0.45])
             mae = float(np.mean(np.abs(y[1000:])))
-            statuses.append(gate_theoretical_bounds(mae, y[:1000], n_test=n_test).status)
+            statuses.append(
+                gate_theoretical_bounds(model_mae=mae, y_train=y[:1000], n_test=n_test).status
+            )
         rates = self.tally(statuses)
 
         assert rates[GateStatus.HALT] <= halt_at_most, rates
@@ -357,7 +365,9 @@ class TestSuspiciousImprovementOnTheConditionalMean:
                 model_mae = float(np.mean(np.abs(error_scale * innovations[1:])))
                 persistence_mae = float(np.mean(np.abs(np.diff(y))))
                 keywords = {"actuals": y} if with_actuals else {}
-                result = gate_suspicious_improvement(model_mae, persistence_mae, **keywords)
+                result = gate_suspicious_improvement(
+                    model_metric=model_mae, baseline_metric=persistence_mae, **keywords
+                )
                 counts[result.status] += 1
         return {status: count / self.SERIES for status, count in counts.items()}
 
@@ -399,7 +409,9 @@ class TestSuspiciousImprovementOnTheConditionalMean:
             for seed in range(series):
                 rng = np.random.default_rng([113, 7, int(round(coefficient * 100)), seed])
                 y, innovations = ar_path((coefficient,), self.ROWS, rng)
-                report = run_gates_stratified([], y, y - innovations, regimes="auto")
+                report = run_gates_stratified(
+                    overall_gates=[], actuals=y, predictions=y - innovations, regimes="auto"
+                )
                 halts += report.status == "HALT"
                 warns += report.status == "WARN"
 
@@ -426,15 +438,22 @@ class TestSuspiciousImprovementOnTheConditionalMean:
             y, innovations = path[300:], shocks[300:]
             model_mae = float(np.mean(np.abs(innovations[1:])))
             persistence_mae = float(np.mean(np.abs(np.diff(y))))
-            default[gate_suspicious_improvement(model_mae, persistence_mae, actuals=y).status] += 1
+            default[
+                gate_suspicious_improvement(
+                    model_metric=model_mae, baseline_metric=persistence_mae, actuals=y
+                ).status
+            ] += 1
             reaching[
                 gate_suspicious_improvement(
-                    model_mae, persistence_mae, actuals=y, max_lag=12
+                    model_metric=model_mae, baseline_metric=persistence_mae, actuals=y, max_lag=12
                 ).status
             ] += 1
             leaked[
                 gate_suspicious_improvement(
-                    0.5 * model_mae, persistence_mae, actuals=y, max_lag=12
+                    model_metric=0.5 * model_mae,
+                    baseline_metric=persistence_mae,
+                    actuals=y,
+                    max_lag=12,
                 ).status
             ] += 1
 
@@ -456,10 +475,16 @@ class TestSuspiciousImprovementOnTheConditionalMean:
             walk = np.cumsum(np.random.default_rng([113, 372, seed]).standard_normal(372))
             persistence_mae = float(np.mean(np.abs(walk[12:] - walk[:-12])))
             best = gate_suspicious_improvement(
-                persistence_mae, persistence_mae, actuals=walk, horizon=12
+                model_metric=persistence_mae,
+                baseline_metric=persistence_mae,
+                actuals=walk,
+                horizon=12,
             )
             leak = gate_suspicious_improvement(
-                0.5 * persistence_mae, persistence_mae, actuals=walk, horizon=12
+                model_metric=0.5 * persistence_mae,
+                baseline_metric=persistence_mae,
+                actuals=walk,
+                horizon=12,
             )
             halted_best += best.status == GateStatus.HALT
             halted_leak += leak.status == GateStatus.HALT
@@ -483,9 +508,14 @@ class TestSuspiciousImprovementOnTheConditionalMean:
             previous = np.concatenate(([0.0], y[:-1]))
             size = np.abs(previous)
             labels = np.where(size > 2.0, "BIG", np.where(size < 0.2, "SMALL", "MID"))
-            best = run_gates_stratified([], y, np.zeros(5000), regimes=labels)
+            best = run_gates_stratified(
+                overall_gates=[], actuals=y, predictions=np.zeros(5000), regimes=labels
+            )
             leak = run_gates_stratified(
-                [], y, np.where(labels == "SMALL", 0.3 * y, previous), regimes=labels
+                overall_gates=[],
+                actuals=y,
+                predictions=np.where(labels == "SMALL", 0.3 * y, previous),
+                regimes=labels,
             )
             halted_best += best.status == "HALT"
             halted_leak += leak.status == "HALT"

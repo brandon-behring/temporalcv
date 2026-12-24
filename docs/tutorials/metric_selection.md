@@ -55,7 +55,7 @@ from temporalcv.metrics import compute_mase, compute_naive_error
 
 # CRITICAL: Compute naive errors from TRAINING data only
 naive_mae = compute_naive_error(training_data)  # MAE of "predict the last value"
-mase = compute_mase(predictions, actuals, naive_mae)
+mase = compute_mase(predictions=predictions, actuals=actuals, naive_mae=naive_mae)
 
 if mase < 1:
     print(f"Model beats persistence by {(1-mase)*100:.1f}%")
@@ -152,12 +152,12 @@ from temporalcv.persistence import compute_direction_accuracy
 predicted_changes = predictions - previous_values
 actual_changes = actuals - previous_values
 
-da = compute_direction_accuracy(predicted_changes, actual_changes)
+da = compute_direction_accuracy(predictions=predicted_changes, actuals=actual_changes)
 print(f"Direction accuracy: {da:.1%}")
 
 # Statistical significance via Pesaran-Timmermann test
 from temporalcv import pt_test
-result = pt_test(actual_changes, predicted_changes)
+result = pt_test(actual=actual_changes, predicted=predicted_changes)
 print(f"PT p-value: {result.pvalue:.4f}")
 ```
 
@@ -171,7 +171,7 @@ Tests whether direction forecasts have predictive ability beyond chance.
 ```python
 from temporalcv import pt_test
 
-result = pt_test(actual_changes, predicted_changes)
+result = pt_test(actual=actual_changes, predicted=predicted_changes)
 if result.pvalue < 0.05:
     print("Significant directional predictive ability")
 else:
@@ -220,7 +220,7 @@ IS = width + (2/α) × (lower - y) × I(y < lower) + (2/α) × (y - upper) × I(
 ```python
 from temporalcv.conformal import evaluate_interval_quality
 
-quality = evaluate_interval_quality(intervals, actuals)
+quality = evaluate_interval_quality(intervals=intervals, actuals=actuals)
 print(f"Coverage: {quality['coverage']:.1%} (target: {quality['target_coverage']:.1%})")
 print(f"Mean width: {quality['mean_width']:.4f}")
 print(f"Interval score: {quality['interval_score']:.4f}")
@@ -246,7 +246,7 @@ The standard for comparing forecast accuracy.
 ```python
 from temporalcv import dm_test
 
-result = dm_test(errors_model_a, errors_model_b, h=1)
+result = dm_test(errors_1=errors_model_a, errors_2=errors_model_b, h=1)
 print(f"DM statistic: {result.statistic:.3f}")
 print(f"p-value: {result.pvalue:.4f}")
 
@@ -327,11 +327,11 @@ threshold = compute_move_threshold(np.diff(y_train))
 
 # Evaluate on test data
 mc_metrics = compute_move_conditional_metrics(
-    predicted_changes, actual_changes, threshold=threshold
+    predictions=predicted_changes, actuals=actual_changes, threshold=threshold
 )
-move_mae, n_moves = compute_move_only_mae(predicted_changes, actual_changes, threshold)
+move_mae, n_moves = compute_move_only_mae(predictions=predicted_changes, actuals=actual_changes, threshold=threshold)
 
-print(f"MAE on all periods: {compute_mae(predicted_changes, actual_changes):.4f}")
+print(f"MAE on all periods: {compute_mae(predictions=predicted_changes, actuals=actual_changes):.4f}")
 print(f"Move-Conditional MAE: {move_mae:.4f} (n={n_moves})")
 print(f"Move-Conditional Skill Score: {mc_metrics.skill_score:.3f}")
 ```
@@ -422,9 +422,9 @@ START: What kind of prediction?
 ### Point Forecasts
 | Metric | When to Use | Code |
 |--------|-------------|------|
-| MASE | Always for time series | `compute_mase(preds, actuals, compute_naive_error(train))` |
-| MAE | Interpretable units | `compute_mae(preds, actuals)` |
-| RMSE | Large errors costly | `compute_rmse(preds, actuals)` |
+| MASE | Always for time series | `compute_mase(predictions=preds, actuals=actuals, naive_mae=compute_naive_error(train))` |
+| MAE | Interpretable units | `compute_mae(predictions=preds, actuals=actuals)` |
+| RMSE | Large errors costly | `compute_rmse(predictions=preds, actuals=actuals)` |
 | Direction Accuracy | Up/down matters | `compute_direction_accuracy(...)` |
 
 ### Intervals
@@ -437,9 +437,9 @@ START: What kind of prediction?
 ### Statistical Tests
 | Test | When to Use | Code |
 |------|-------------|------|
-| DM | Compare 2 models | `dm_test(errors_a, errors_b)` |
-| PT | Direction significance | `pt_test(actual_changes, predicted_changes)` |
-| CW | Nested models | `cw_test(errors_b, errors_a, preds_b, preds_a)` (B is the larger model) |
+| DM | Compare 2 models | `dm_test(errors_1=errors_a, errors_2=errors_b)` |
+| PT | Direction significance | `pt_test(actual=actual_changes, predicted=predicted_changes)` |
+| CW | Nested models | `cw_test(errors_unrestricted=errors_b, errors_restricted=errors_a, predictions_unrestricted=preds_b, predictions_restricted=preds_a)` (B is the larger model) |
 
 ---
 

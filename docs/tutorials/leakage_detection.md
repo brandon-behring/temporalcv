@@ -98,9 +98,15 @@ def walk_forward_mae(X):
     return np.mean(model_errors), np.mean(naive_errors)
 
 
+model_lags, naive_lags = walk_forward_mae(X_lags)
+model_leaky, naive_leaky = walk_forward_mae(X_leaky)
 # actuals=y lets the gate estimate what the series' own past predicts
-improvement_lags = gate_suspicious_improvement(*walk_forward_mae(X_lags), actuals=y)
-improvement_leaky = gate_suspicious_improvement(*walk_forward_mae(X_leaky), actuals=y)
+improvement_lags = gate_suspicious_improvement(
+    model_metric=model_lags, baseline_metric=naive_lags, actuals=y
+)
+improvement_leaky = gate_suspicious_improvement(
+    model_metric=model_leaky, baseline_metric=naive_leaky, actuals=y
+)
 print("lags: ", improvement_lags)
 print("leaky:", improvement_leaky)
 ```

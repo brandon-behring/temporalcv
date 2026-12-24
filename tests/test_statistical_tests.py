@@ -288,7 +288,7 @@ class TestDMTest:
         rng = np.random.default_rng(42)
         errors = rng.standard_normal(50)
 
-        result = dm_test(errors, errors, h=1)
+        result = dm_test(errors_1=errors, errors_2=errors, h=1)
 
         # Identical errors => no difference
         assert result.mean_loss_diff == pytest.approx(0.0, abs=1e-10)
@@ -298,7 +298,7 @@ class TestDMTest:
         """Model with smaller errors should have negative statistic (one-sided)."""
         errors_1, errors_2 = correlated_errors
 
-        result = dm_test(errors_1, errors_2, h=1, alternative="less")
+        result = dm_test(errors_1=errors_1, errors_2=errors_2, h=1, alternative="less")
 
         # Model 1 has smaller errors => should be significantly better
         assert result.statistic < 0  # Negative = model 1 better
@@ -308,8 +308,8 @@ class TestDMTest:
         """Test should work with both loss functions."""
         errors_1, errors_2 = correlated_errors
 
-        result_se = dm_test(errors_1, errors_2, h=1, loss="squared")
-        result_ae = dm_test(errors_1, errors_2, h=1, loss="absolute")
+        result_se = dm_test(errors_1=errors_1, errors_2=errors_2, h=1, loss="squared")
+        result_ae = dm_test(errors_1=errors_1, errors_2=errors_2, h=1, loss="absolute")
 
         # Both should indicate model 1 is better
         assert result_se.mean_loss_diff < 0
@@ -319,8 +319,8 @@ class TestDMTest:
         """Harvey adjustment should modify statistic."""
         errors_1, errors_2 = correlated_errors
 
-        result_adj = dm_test(errors_1, errors_2, h=2, harvey_correction=True)
-        result_raw = dm_test(errors_1, errors_2, h=2, harvey_correction=False)
+        result_adj = dm_test(errors_1=errors_1, errors_2=errors_2, h=2, harvey_correction=True)
+        result_raw = dm_test(errors_1=errors_1, errors_2=errors_2, h=2, harvey_correction=False)
 
         # Adjustment should modify the statistic
         assert result_adj.statistic != result_raw.statistic
@@ -331,7 +331,7 @@ class TestDMTest:
         """Horizon should be stored in result."""
         errors_1, errors_2 = correlated_errors
 
-        result = dm_test(errors_1, errors_2, h=4)
+        result = dm_test(errors_1=errors_1, errors_2=errors_2, h=4)
 
         assert result.h == 4
 
@@ -339,7 +339,7 @@ class TestDMTest:
         """Alternative='less' should test if model 1 is better."""
         errors_1, errors_2 = correlated_errors
 
-        result = dm_test(errors_1, errors_2, alternative="less")
+        result = dm_test(errors_1=errors_1, errors_2=errors_2, alternative="less")
 
         # Model 1 is better, so p-value should be small
         # (but depends on randomness, so just check it runs)
@@ -349,7 +349,7 @@ class TestDMTest:
         """Alternative='greater' should test if model 2 is better."""
         errors_1, errors_2 = correlated_errors
 
-        result = dm_test(errors_1, errors_2, alternative="greater")
+        result = dm_test(errors_1=errors_1, errors_2=errors_2, alternative="greater")
 
         # Model 2 is worse, so p-value should be large
         assert result.alternative == "greater"
@@ -359,7 +359,7 @@ class TestDMTest:
         errors = np.array([1, 2, 3, 4, 5])
 
         with pytest.raises(ValueError, match="Insufficient samples"):
-            dm_test(errors, errors, h=1)
+            dm_test(errors_1=errors, errors_2=errors, h=1)
 
     def test_mismatched_lengths(self) -> None:
         """Should raise error with mismatched lengths."""
@@ -367,21 +367,21 @@ class TestDMTest:
         errors_2 = np.random.randn(60)
 
         with pytest.raises(ValueError, match="same length"):
-            dm_test(errors_1, errors_2)
+            dm_test(errors_1=errors_1, errors_2=errors_2)
 
     def test_invalid_loss(self, correlated_errors: tuple) -> None:
         """Should raise error with invalid loss function."""
         errors_1, errors_2 = correlated_errors
 
         with pytest.raises(ValueError, match="loss must be one of 'squared', 'absolute'"):
-            dm_test(errors_1, errors_2, loss="invalid")  # type: ignore
+            dm_test(errors_1=errors_1, errors_2=errors_2, loss="invalid")  # type: ignore
 
     def test_invalid_horizon(self, correlated_errors: tuple) -> None:
         """Should raise error with invalid horizon."""
         errors_1, errors_2 = correlated_errors
 
         with pytest.raises(ValueError, match="Horizon"):
-            dm_test(errors_1, errors_2, h=0)
+            dm_test(errors_1=errors_1, errors_2=errors_2, h=0)
 
 
 # =============================================================================
@@ -398,7 +398,7 @@ class TestPTTest:
         actual = rng.standard_normal(100)
         predicted = actual.copy()  # Perfect prediction
 
-        result = pt_test(actual, predicted)
+        result = pt_test(actual=actual, predicted=predicted)
 
         assert result.accuracy == 1.0
         assert result.statistic > 0
@@ -412,7 +412,7 @@ class TestPTTest:
         actual = rng.standard_normal(n)
         predicted = rng.standard_normal(n)  # Independent
 
-        result = pt_test(actual, predicted)
+        result = pt_test(actual=actual, predicted=predicted)
 
         # Accuracy should be near expected (random)
         assert abs(result.accuracy - result.expected) < 0.15
@@ -425,7 +425,7 @@ class TestPTTest:
         actual = rng.standard_normal(n)
         predicted = actual * 0.5 + rng.standard_normal(n) * 0.5
 
-        result = pt_test(actual, predicted, move_threshold=0.5)
+        result = pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
 
         assert result.n_classes == 3
         assert 0 < result.accuracy < 1
@@ -436,8 +436,8 @@ class TestPTTest:
         actual = rng.standard_normal(100)
         predicted = rng.standard_normal(100)
 
-        result_2class = pt_test(actual, predicted, move_threshold=None)
-        result_3class = pt_test(actual, predicted, move_threshold=0.5)
+        result_2class = pt_test(actual=actual, predicted=predicted, move_threshold=None)
+        result_3class = pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
 
         # Different classification schemes
         assert result_2class.n_classes == 2
@@ -454,9 +454,9 @@ class TestPTTest:
         predicted = np.zeros(100)
 
         with pytest.raises(ValueError, match="both non-zero, got 0 of 100"):
-            pt_test(actual, predicted, move_threshold=None)
+            pt_test(actual=actual, predicted=predicted, move_threshold=None)
         with pytest.warns(UserWarning, match="predicted class never changes"):
-            result = pt_test(actual, predicted, move_threshold=0.5)
+            result = pt_test(actual=actual, predicted=predicted, move_threshold=0.5)
 
         assert result.n_classes == 3
         assert np.isnan(result.statistic)
@@ -468,7 +468,7 @@ class TestPTTest:
         predicted = np.array([1, 2, 3])
 
         with pytest.raises(ValueError, match="Insufficient samples"):
-            pt_test(actual, predicted)
+            pt_test(actual=actual, predicted=predicted)
 
     def test_mismatched_lengths(self) -> None:
         """Should raise error with mismatched lengths."""
@@ -476,13 +476,13 @@ class TestPTTest:
         predicted = np.random.randn(60)
 
         with pytest.raises(ValueError, match="same length"):
-            pt_test(actual, predicted)
+            pt_test(actual=actual, predicted=predicted)
 
     def test_significant_skill(self, direction_data: tuple) -> None:
         """Data with known skill should show significance."""
         actual, predicted = direction_data
 
-        result = pt_test(actual, predicted)
+        result = pt_test(actual=actual, predicted=predicted)
 
         # 70% accuracy vs ~50% expected should be significant
         assert result.accuracy > result.expected
@@ -513,8 +513,8 @@ class TestIntegration:
             errors_1[t] = 0.5 * errors_1[t - 1] + rng.normal(0, 0.8)
             errors_2[t] = 0.5 * errors_2[t - 1] + rng.normal(0, 1.2)
 
-        result_h1 = dm_test(errors_1, errors_2, h=1)
-        result_h3 = dm_test(errors_1, errors_2, h=3)
+        result_h1 = dm_test(errors_1=errors_1, errors_2=errors_2, h=1)
+        result_h3 = dm_test(errors_1=errors_1, errors_2=errors_2, h=3)
 
         # Different horizons should give different results
         # due to different HAC bandwidth
@@ -530,10 +530,10 @@ class TestIntegration:
         errors_baseline = actual  # Baseline predicts 0
 
         # DM test
-        dm_result = dm_test(errors_model, errors_baseline, h=1)
+        dm_result = dm_test(errors_1=errors_model, errors_2=errors_baseline, h=1)
 
         # PT test
-        pt_result = pt_test(actual, predicted)
+        pt_result = pt_test(actual=actual, predicted=predicted)
 
         # Both should complete without error
         assert isinstance(dm_result, DMTestResult)
@@ -578,7 +578,7 @@ class TestPTTestVarianceRegression:
                 actual * np.sign(actual),  # Correct direction
                 -actual * np.sign(actual),  # Wrong direction
             )
-            result = pt_test(actual, predicted)
+            result = pt_test(actual=actual, predicted=predicted)
             results[n] = result.pvalue
 
         # P-values should be in similar range (not decreasing by factor of n)
@@ -606,7 +606,7 @@ class TestPTTestVarianceRegression:
         pvalues = []
         accuracies = []
         for _ in range(reps):
-            result = pt_test(rng.standard_normal(n), rng.standard_normal(n))
+            result = pt_test(actual=rng.standard_normal(n), predicted=rng.standard_normal(n))
             pvalues.append(result.pvalue)
             accuracies.append(result.accuracy)
 
@@ -626,7 +626,7 @@ class TestPTTestVarianceRegression:
         actual = rng.choice([-1.0, 1.0], size=n)
         predicted = actual * rng.choice([1.0, -1.0], size=n, p=[0.7, 0.3])
 
-        result = pt_test(actual, predicted)
+        result = pt_test(actual=actual, predicted=predicted)
 
         p_y = float(np.mean(actual > 0))
         p_x = float(np.mean(predicted > 0))
@@ -720,9 +720,9 @@ class TestMultiModelComparisonResult:
         )
 
         # Should find regardless of order
-        assert result.get_pairwise("A", "B") == dm_result
-        assert result.get_pairwise("B", "A") == dm_result
-        assert result.get_pairwise("A", "C") is None
+        assert result.get_pairwise(model_a="A", model_b="B") == dm_result
+        assert result.get_pairwise(model_a="B", model_b="A") == dm_result
+        assert result.get_pairwise(model_a="A", model_b="C") is None
 
 
 class TestCompareMultipleModels:
@@ -997,8 +997,8 @@ class TestDMTestSelfNormalized:
         errors_2 = errors_1 + rng.normal(0, 0.1, n)  # Very similar predictions
 
         result = dm_test(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             h=1,
             variance_method="self_normalized",
         )
@@ -1016,8 +1016,8 @@ class TestDMTestSelfNormalized:
         errors_1 = rng.normal(0, 0.5, n)
         errors_2 = rng.normal(0, 1.5, n)
 
-        result_hac = dm_test(errors_1, errors_2, variance_method="hac")
-        result_sn = dm_test(errors_1, errors_2, variance_method="self_normalized")
+        result_hac = dm_test(errors_1=errors_1, errors_2=errors_2, variance_method="hac")
+        result_sn = dm_test(errors_1=errors_1, errors_2=errors_2, variance_method="self_normalized")
 
         # Both should indicate model 1 is better (negative statistic)
         if np.isfinite(result_hac.statistic) and np.isfinite(result_sn.statistic):
@@ -1033,7 +1033,7 @@ class TestDMTestSelfNormalized:
         errors_1 = rng.normal(0, 1, n)
         errors_2 = rng.normal(0, 1.5, n)
 
-        result = dm_test(errors_1, errors_2)
+        result = dm_test(errors_1=errors_1, errors_2=errors_2)
 
         assert result.variance_method == "hac", (
             f"Default should be 'hac', got '{result.variance_method}'"
@@ -1047,8 +1047,8 @@ class TestDMTestSelfNormalized:
         errors_1 = rng.normal(0, 1, n)
         errors_2 = rng.normal(0, 1.5, n)
 
-        result_hac = dm_test(errors_1, errors_2, variance_method="hac")
-        result_sn = dm_test(errors_1, errors_2, variance_method="self_normalized")
+        result_hac = dm_test(errors_1=errors_1, errors_2=errors_2, variance_method="hac")
+        result_sn = dm_test(errors_1=errors_1, errors_2=errors_2, variance_method="self_normalized")
 
         assert result_hac.variance_method == "hac"
         assert result_sn.variance_method == "self_normalized"
@@ -1062,7 +1062,7 @@ class TestDMTestSelfNormalized:
         errors_2 = rng.normal(0, 1.5, n)
 
         with pytest.raises(ValueError, match="variance_method must be one of"):
-            dm_test(errors_1, errors_2, variance_method="unknown")  # type: ignore
+            dm_test(errors_1=errors_1, errors_2=errors_2, variance_method="unknown")  # type: ignore
 
     def test_harvey_not_applied_for_sn(self) -> None:
         """Harvey correction should not be applied for self-normalized."""
@@ -1073,8 +1073,8 @@ class TestDMTestSelfNormalized:
         errors_2 = rng.normal(0, 1.5, n)
 
         result = dm_test(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             harvey_correction=True,  # Request Harvey
             variance_method="self_normalized",
         )
@@ -1092,8 +1092,8 @@ class TestDMTestSelfNormalized:
 
         for alt in ["two-sided", "less", "greater"]:
             result = dm_test(
-                errors_1,
-                errors_2,
+                errors_1=errors_1,
+                errors_2=errors_2,
                 alternative=alt,
                 variance_method="self_normalized",
             )
@@ -1102,14 +1102,14 @@ class TestDMTestSelfNormalized:
 
         # "less" (model 1 better) should have smallest p-value
         result_less = dm_test(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             alternative="less",
             variance_method="self_normalized",
         )
         result_greater = dm_test(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             alternative="greater",
             variance_method="self_normalized",
         )
@@ -1127,8 +1127,8 @@ class TestDMTestSelfNormalized:
         errors_2 = rng.normal(0, 1.5, n)
 
         result = dm_test(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             alternative="less",
             variance_method="self_normalized",
         )
@@ -1258,7 +1258,7 @@ class TestGWTest:
         rng = np.random.default_rng(42)
         errors = rng.standard_normal(100)
 
-        result = gw_test(errors, errors.copy())
+        result = gw_test(errors_1=errors, errors_2=errors.copy())
 
         # Identical errors => no difference, R² should be ~0
         assert result.mean_loss_diff == pytest.approx(0.0, abs=1e-10)
@@ -1269,7 +1269,7 @@ class TestGWTest:
         """Model with smaller errors should have negative mean_loss_diff."""
         errors_1, errors_2 = correlated_errors
 
-        result = gw_test(errors_1, errors_2)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         # Model 1 has smaller errors => negative loss differential
         assert result.mean_loss_diff < 0
@@ -1278,8 +1278,8 @@ class TestGWTest:
         """Test should work with both loss functions."""
         errors_1, errors_2 = correlated_errors
 
-        result_se = gw_test(errors_1, errors_2, loss="squared")
-        result_ae = gw_test(errors_1, errors_2, loss="absolute")
+        result_se = gw_test(errors_1=errors_1, errors_2=errors_2, loss="squared")
+        result_ae = gw_test(errors_1=errors_1, errors_2=errors_2, loss="absolute")
 
         # Both should indicate model 1 is better
         assert result_se.mean_loss_diff < 0
@@ -1291,8 +1291,8 @@ class TestGWTest:
         """n_lags should be stored in result."""
         errors_1, errors_2 = correlated_errors
 
-        result_1lag = gw_test(errors_1, errors_2, n_lags=1)
-        result_3lag = gw_test(errors_1, errors_2, n_lags=3)
+        result_1lag = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=1)
+        result_3lag = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=3)
 
         assert result_1lag.n_lags == 1
         assert result_1lag.q == 2  # 1 + n_lags
@@ -1304,8 +1304,8 @@ class TestGWTest:
         errors_1, errors_2 = correlated_errors
         n_original = len(errors_1)
 
-        result_1lag = gw_test(errors_1, errors_2, n_lags=1)
-        result_3lag = gw_test(errors_1, errors_2, n_lags=3)
+        result_1lag = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=1)
+        result_3lag = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=3)
 
         assert result_1lag.n == n_original - 1
         assert result_3lag.n == n_original - 3
@@ -1314,7 +1314,7 @@ class TestGWTest:
         """Two-sided alternative should be default."""
         errors_1, errors_2 = correlated_errors
 
-        result = gw_test(errors_1, errors_2)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         assert result.alternative == "two-sided"
 
@@ -1322,7 +1322,7 @@ class TestGWTest:
         """Alternative='less' should test if model 1 is conditionally better."""
         errors_1, errors_2 = correlated_errors
 
-        result = gw_test(errors_1, errors_2, alternative="less")
+        result = gw_test(errors_1=errors_1, errors_2=errors_2, alternative="less")
 
         assert result.alternative == "less"
         # Model 1 is better, so p-value should be reasonable
@@ -1332,7 +1332,7 @@ class TestGWTest:
         """Alternative='greater' should test if model 2 is conditionally better."""
         errors_1, errors_2 = correlated_errors
 
-        result = gw_test(errors_1, errors_2, alternative="greater")
+        result = gw_test(errors_1=errors_1, errors_2=errors_2, alternative="greater")
 
         assert result.alternative == "greater"
         # Model 2 is worse, so p-value should be high for this direction
@@ -1345,7 +1345,7 @@ class TestGWTest:
         errors = np.random.randn(53)
 
         with pytest.raises(ValueError, match="Insufficient samples"):
-            gw_test(errors, errors.copy(), n_lags=4)
+            gw_test(errors_1=errors, errors_2=errors.copy(), n_lags=4)
 
     def test_mismatched_lengths(self) -> None:
         """Should raise error with mismatched lengths."""
@@ -1353,28 +1353,28 @@ class TestGWTest:
         errors_2 = np.random.randn(110)
 
         with pytest.raises(ValueError, match="same length"):
-            gw_test(errors_1, errors_2)
+            gw_test(errors_1=errors_1, errors_2=errors_2)
 
     def test_invalid_n_lags_zero(self) -> None:
         """Should raise error with n_lags < 1."""
         errors = np.random.randn(100)
 
         with pytest.raises(ValueError, match="n_lags must be >= 1"):
-            gw_test(errors, errors.copy(), n_lags=0)
+            gw_test(errors_1=errors, errors_2=errors.copy(), n_lags=0)
 
     def test_invalid_n_lags_too_large(self) -> None:
         """Should raise error with n_lags > 10."""
         errors = np.random.randn(200)
 
         with pytest.raises(ValueError, match="n_lags must be <= 10"):
-            gw_test(errors, errors.copy(), n_lags=11)
+            gw_test(errors_1=errors, errors_2=errors.copy(), n_lags=11)
 
     def test_invalid_loss(self, correlated_errors: tuple) -> None:
         """Should raise error with invalid loss function."""
         errors_1, errors_2 = correlated_errors
 
         with pytest.raises(ValueError, match="loss must be one of 'squared', 'absolute'"):
-            gw_test(errors_1, errors_2, loss="invalid")  # type: ignore
+            gw_test(errors_1=errors_1, errors_2=errors_2, loss="invalid")  # type: ignore
 
     def test_nan_in_errors_1(self) -> None:
         """Should raise error if errors_1 contains NaN."""
@@ -1382,7 +1382,7 @@ class TestGWTest:
         errors_2 = np.zeros(100)
 
         with pytest.raises(ValueError, match="errors_1 contains NaN"):
-            gw_test(errors_1, errors_2)
+            gw_test(errors_1=errors_1, errors_2=errors_2)
 
     def test_nan_in_errors_2(self) -> None:
         """Should raise error if errors_2 contains NaN."""
@@ -1390,13 +1390,13 @@ class TestGWTest:
         errors_2 = np.array([1.0, 2.0, np.nan, 4.0] + [0.0] * 96)
 
         with pytest.raises(ValueError, match="errors_2 contains NaN"):
-            gw_test(errors_1, errors_2)
+            gw_test(errors_1=errors_1, errors_2=errors_2)
 
     def test_r_squared_in_valid_range(self, correlated_errors: tuple) -> None:
         """R-squared should be in [0, 1]."""
         errors_1, errors_2 = correlated_errors
 
-        result = gw_test(errors_1, errors_2)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         assert 0 <= result.r_squared <= 1
 
@@ -1404,7 +1404,7 @@ class TestGWTest:
         """GW statistic (T × R²) should be non-negative."""
         errors_1, errors_2 = correlated_errors
 
-        result = gw_test(errors_1, errors_2)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         assert result.statistic >= 0
 
@@ -1420,7 +1420,7 @@ class TestGWTestPredictableSwitching:
         """
         errors_1, errors_2 = predictable_switching_errors
 
-        result = gw_test(errors_1, errors_2, n_lags=1)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=1)
 
         # R² should be substantial (pattern is very predictable)
         assert result.r_squared > 0.1, (
@@ -1441,8 +1441,8 @@ class TestGWTestPredictableSwitching:
         """
         errors_1, errors_2 = predictable_switching_errors
 
-        dm_result = dm_test(errors_1, errors_2)
-        gw_result = gw_test(errors_1, errors_2, n_lags=1)
+        dm_result = dm_test(errors_1=errors_1, errors_2=errors_2)
+        gw_result = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=1)
 
         # Both tests ran successfully
         assert isinstance(dm_result, DMTestResult)
@@ -1466,8 +1466,8 @@ class TestGWTestIntegration:
         errors_1 = rng.normal(0, 0.5, n)
         errors_2 = rng.normal(0, 1.5, n)
 
-        dm_result = dm_test(errors_1, errors_2)
-        gw_result = gw_test(errors_1, errors_2)
+        dm_result = dm_test(errors_1=errors_1, errors_2=errors_2)
+        gw_result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         # Both should indicate model 1 is better (negative loss diff)
         assert dm_result.mean_loss_diff < 0
@@ -1482,8 +1482,8 @@ class TestGWTestIntegration:
         errors_2 = rng.normal(0, 1.0, n)
 
         # Run both tests
-        dm_result = dm_test(errors_1, errors_2, h=1)
-        gw_result = gw_test(errors_1, errors_2, n_lags=1)
+        dm_result = dm_test(errors_1=errors_1, errors_2=errors_2, h=1)
+        gw_result = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=1)
 
         # Both should complete without error
         assert isinstance(dm_result, DMTestResult)
@@ -1504,7 +1504,7 @@ class TestGWTestIntegration:
         # Test with different lag specifications
         results = {}
         for n_lags in [1, 2, 3, 5]:
-            results[n_lags] = gw_test(errors_1, errors_2, n_lags=n_lags)
+            results[n_lags] = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=n_lags)
 
         # All should produce valid results
         for n_lags, result in results.items():
@@ -1526,7 +1526,7 @@ class TestGWEdgeCases:
         errors_1 = np.ones(n) * 0.5
         errors_2 = np.ones(n) * 0.5
 
-        result = gw_test(errors_1, errors_2)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         # Constant d => Z = 0 => R² = 0
         assert result.r_squared == pytest.approx(0.0, abs=0.01)
@@ -1542,7 +1542,7 @@ class TestGWEdgeCases:
         errors_2 = errors_1 + 1e-10 * rng.normal(0, 1, n)  # Nearly identical
 
         # Should not crash; may produce NaN statistic with warning
-        result = gw_test(errors_1, errors_2)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         # Result should have valid structure
         assert result.n == n - 1  # After lag adjustment
@@ -1556,7 +1556,7 @@ class TestGWEdgeCases:
         errors_1 = rng.normal(0, 1, 51)
         errors_2 = rng.normal(0, 1.5, 51)
 
-        result = gw_test(errors_1, errors_2, n_lags=1)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2, n_lags=1)
 
         assert result.n == 50  # Effective sample size
         assert 0 <= result.pvalue <= 1
@@ -1569,7 +1569,7 @@ class TestGWEdgeCases:
         errors = rng.normal(0, 1, 60)
 
         with pytest.raises(ValueError, match="too large"):
-            gw_test(errors, errors.copy(), n_lags=6)
+            gw_test(errors_1=errors, errors_2=errors.copy(), n_lags=6)
 
     def test_extreme_r_squared_values(self) -> None:
         """R-squared should be properly bounded even for extreme cases."""
@@ -1580,7 +1580,7 @@ class TestGWEdgeCases:
         errors_1 = rng.normal(0, 0.1, n)
         errors_2 = rng.normal(0, 10.0, n)
 
-        result = gw_test(errors_1, errors_2)
+        result = gw_test(errors_1=errors_1, errors_2=errors_2)
 
         assert 0 <= result.r_squared <= 1, f"R² should be in [0, 1], got {result.r_squared}"
 
@@ -2567,7 +2567,7 @@ class TestCompareHorizons:
         errors_1 = _by_horizon(rng, 0.5, (1, 2, 4))
         errors_2 = _by_horizon(rng, 1.5, (1, 2, 4))
 
-        result = compare_horizons(errors_1, errors_2)
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2)
 
         assert isinstance(result, MultiHorizonResult)
         assert result.horizons == (1, 2, 4)
@@ -2580,7 +2580,7 @@ class TestCompareHorizons:
         errors_1 = _by_horizon(rng, 0.5, (4, 1, 2))
         errors_2 = _by_horizon(rng, 1.5, (2, 4, 1))
 
-        result = compare_horizons(errors_1, errors_2)
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2)
 
         assert result.horizons == (1, 2, 4)
 
@@ -2591,7 +2591,7 @@ class TestCompareHorizons:
         errors_1 = _by_horizon(rng, 0.5, (1, 4, 8))
         errors_2 = _by_horizon(rng, 1.5, (1, 4, 8))
 
-        result = compare_horizons(errors_1, errors_2, horizons=(1, 4, 8))
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=(1, 4, 8))
 
         # Horizons should be stored in dm_results
         assert 1 in result.dm_results
@@ -2611,8 +2611,12 @@ class TestCompareHorizons:
         errors_1 = rng.normal(0, 1, n)
         errors_2 = rng.normal(0, 1.5, n)
 
-        result_se = compare_horizons(errors_1, errors_2, horizons=(1,), loss="squared")
-        result_ae = compare_horizons(errors_1, errors_2, horizons=(1,), loss="absolute")
+        result_se = compare_horizons(
+            errors_1=errors_1, errors_2=errors_2, horizons=(1,), loss="squared"
+        )
+        result_ae = compare_horizons(
+            errors_1=errors_1, errors_2=errors_2, horizons=(1,), loss="absolute"
+        )
 
         assert result_se.loss == "squared"
         assert result_ae.loss == "absolute"
@@ -2628,8 +2632,8 @@ class TestCompareHorizons:
         errors_2 = rng.normal(0, 1.5, n)
 
         result = compare_horizons(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             horizons=(1,),
             alternative="less",
         )
@@ -2646,8 +2650,12 @@ class TestCompareHorizons:
         errors_1 = rng.normal(0, 0.8, n)
         errors_2 = rng.normal(0, 1.2, n)
 
-        result_strict = compare_horizons(errors_1, errors_2, horizons=(1,), alpha=0.01)
-        result_loose = compare_horizons(errors_1, errors_2, horizons=(1,), alpha=0.10)
+        result_strict = compare_horizons(
+            errors_1=errors_1, errors_2=errors_2, horizons=(1,), alpha=0.01
+        )
+        result_loose = compare_horizons(
+            errors_1=errors_1, errors_2=errors_2, horizons=(1,), alpha=0.10
+        )
 
         # Same test, different alpha thresholds
         assert result_strict.alpha == 0.01
@@ -2662,14 +2670,14 @@ class TestCompareHorizons:
         errors_2 = rng.normal(0, 1.5, n)
 
         result_hac = compare_horizons(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             horizons=(1,),
             variance_method="hac",
         )
         result_sn = compare_horizons(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             horizons=(1,),
             variance_method="self_normalized",
         )
@@ -2686,8 +2694,8 @@ class TestCompareHorizons:
         errors_2 = rng.normal(0, 1.5, n)
 
         result = compare_horizons(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             horizons=(1,),
             model_1_name="ARIMA",
             model_2_name="Persistence",
@@ -2705,7 +2713,7 @@ class TestCompareHorizons:
         errors_2 = rng.normal(0, 1.5, n)
 
         with pytest.raises(ValueError, match="cannot be empty"):
-            compare_horizons(errors_1, errors_2, horizons=())
+            compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=())
 
     def test_invalid_horizon_raises(self) -> None:
         """Should raise error for non-positive horizons."""
@@ -2716,7 +2724,7 @@ class TestCompareHorizons:
         errors_2 = rng.normal(0, 1.5, n)
 
         with pytest.raises(ValueError, match="must be >= 1"):
-            compare_horizons(errors_1, errors_2, horizons=(1, 0, 4))
+            compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=(1, 0, 4))
 
     def test_degrading_pattern_detected(self) -> None:
         """Should detect degrading pattern when advantage fades."""
@@ -2727,7 +2735,7 @@ class TestCompareHorizons:
         errors_1 = _by_horizon(rng, 0.3, (1, 2, 4, 8), n)
         errors_2 = _by_horizon(rng, 1.5, (1, 2, 4, 8), n)
 
-        result = compare_horizons(errors_1, errors_2, alternative="less")
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2, alternative="less")
 
         # With such a clear difference, all horizons should be significant
         # but pattern can still be analyzed
@@ -2740,7 +2748,7 @@ class TestCompareHorizons:
         errors_1 = {1: rng.normal(0, 0.5, 100), 4: rng.normal(0, 0.5, 97)}
         errors_2 = {1: rng.normal(0, 1.5, 100), 4: rng.normal(0, 1.5, 97)}
 
-        result = compare_horizons(errors_1, errors_2)
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2)
 
         assert result.n_per_horizon == {1: 100, 4: 97}
 
@@ -2751,7 +2759,7 @@ class TestCompareHorizons:
         errors_1 = _by_horizon(rng, 0.5, (1, 2, 4))
         errors_2 = _by_horizon(rng, 1.5, (1, 2, 4))
 
-        result = compare_horizons(errors_1, errors_2, horizons=[1, 2, 4])
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=[1, 2, 4])
 
         assert isinstance(result.horizons, tuple)
         assert result.horizons == (1, 2, 4)
@@ -2771,8 +2779,8 @@ class TestCompareHorizonsErrorsOfEachHorizon:
         errors_2 = {h: rng.normal(0, 1.4, 120 - h) for h in (1, 3, 6)}
 
         result = compare_horizons(
-            errors_1,
-            errors_2,
+            errors_1=errors_1,
+            errors_2=errors_2,
             loss=loss,  # type: ignore[arg-type]
             alternative=alternative,  # type: ignore[arg-type]
             variance_method=variance_method,  # type: ignore[arg-type]
@@ -2780,8 +2788,8 @@ class TestCompareHorizonsErrorsOfEachHorizon:
 
         for h in (1, 3, 6):
             alone = dm_test(
-                errors_1[h],
-                errors_2[h],
+                errors_1=errors_1[h],
+                errors_2=errors_2[h],
                 h=h,
                 loss=loss,  # type: ignore[arg-type]
                 alternative=alternative,  # type: ignore[arg-type]
@@ -2799,8 +2807,8 @@ class TestCompareHorizonsErrorsOfEachHorizon:
         errors_2 = _by_horizon(rng, 1.0, (1, 2))
         swapped = {1: errors_1[2], 2: errors_1[1]}
 
-        first = compare_horizons(errors_1, errors_2)
-        second = compare_horizons(swapped, errors_2)
+        first = compare_horizons(errors_1=errors_1, errors_2=errors_2)
+        second = compare_horizons(errors_1=swapped, errors_2=errors_2)
 
         assert first.dm_results[1].statistic != second.dm_results[1].statistic
 
@@ -2813,33 +2821,39 @@ class TestCompareHorizonsErrorsOfEachHorizon:
         errors_1, errors_2 = rng.normal(0, 0.5, 100), rng.normal(0, 1.5, 100)
 
         with pytest.raises(ValueError, match="one array each, the errors of one horizon"):
-            compare_horizons(errors_1, errors_2, horizons=horizons)
+            compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=horizons)
 
     def test_one_pair_for_one_horizon_is_dm_test(self) -> None:
         rng = np.random.default_rng(42)
         errors_1, errors_2 = rng.normal(0, 0.5, 100), rng.normal(0, 1.5, 100)
 
-        result = compare_horizons(errors_1, errors_2, horizons=(4,))
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=(4,))
 
         assert result.horizons == (4,)
-        assert result.dm_results[4].pvalue == dm_test(errors_1, errors_2, h=4).pvalue
+        assert (
+            result.dm_results[4].pvalue == dm_test(errors_1=errors_1, errors_2=errors_2, h=4).pvalue
+        )
 
     def test_a_mapping_and_an_array_raise(self) -> None:
         rng = np.random.default_rng(42)
         with pytest.raises(TypeError, match="map horizons to errors"):
-            compare_horizons(_by_horizon(rng, 0.5, (1, 2)), rng.normal(0, 1.5, 100))
+            compare_horizons(
+                errors_1=_by_horizon(rng, 0.5, (1, 2)), errors_2=rng.normal(0, 1.5, 100)
+            )
 
     def test_mappings_of_different_horizons_raise(self) -> None:
         rng = np.random.default_rng(42)
         with pytest.raises(ValueError, match=r"horizons \[1, 2\] and those of 'errors_2' \[1, 4\]"):
-            compare_horizons(_by_horizon(rng, 0.5, (1, 2)), _by_horizon(rng, 1.5, (1, 4)))
+            compare_horizons(
+                errors_1=_by_horizon(rng, 0.5, (1, 2)), errors_2=_by_horizon(rng, 1.5, (1, 4))
+            )
 
     def test_horizons_select_and_order(self) -> None:
         rng = np.random.default_rng(42)
         errors_1 = _by_horizon(rng, 0.5, (1, 2, 4))
         errors_2 = _by_horizon(rng, 1.5, (1, 2, 4))
 
-        result = compare_horizons(errors_1, errors_2, horizons=(4, 1))
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2, horizons=(4, 1))
 
         assert result.horizons == (4, 1)
         assert list(result.dm_results) == [4, 1]
@@ -2848,19 +2862,23 @@ class TestCompareHorizonsErrorsOfEachHorizon:
         rng = np.random.default_rng(42)
         with pytest.raises(ValueError, match=r"horizons \[8\] are not among"):
             compare_horizons(
-                _by_horizon(rng, 0.5, (1, 2)), _by_horizon(rng, 1.5, (1, 2)), horizons=(1, 8)
+                errors_1=_by_horizon(rng, 0.5, (1, 2)),
+                errors_2=_by_horizon(rng, 1.5, (1, 2)),
+                horizons=(1, 8),
             )
 
     def test_a_horizon_named_twice_raises(self) -> None:
         rng = np.random.default_rng(42)
         with pytest.raises(ValueError, match="names a horizon twice"):
             compare_horizons(
-                _by_horizon(rng, 0.5, (1, 2)), _by_horizon(rng, 1.5, (1, 2)), horizons=(1, 1)
+                errors_1=_by_horizon(rng, 0.5, (1, 2)),
+                errors_2=_by_horizon(rng, 1.5, (1, 2)),
+                horizons=(1, 1),
             )
 
     def test_no_horizon_raises(self) -> None:
         with pytest.raises(ValueError, match="hold no horizon"):
-            compare_horizons({}, {})
+            compare_horizons(errors_1={}, errors_2={})
 
     @pytest.mark.parametrize(
         ("bad", "error"),
@@ -2871,19 +2889,21 @@ class TestCompareHorizonsErrorsOfEachHorizon:
         errors_1 = {bad: rng.normal(0, 0.5, 100)}
         errors_2 = {bad: rng.normal(0, 1.5, 100)}
         with pytest.raises(error):
-            compare_horizons(errors_1, errors_2)  # type: ignore[arg-type]
+            compare_horizons(errors_1=errors_1, errors_2=errors_2)  # type: ignore[arg-type]
 
     def test_a_number_for_horizons_raises(self) -> None:
         rng = np.random.default_rng(42)
         with pytest.raises(TypeError, match="a sequence of horizons"):
-            compare_horizons(rng.normal(0, 0.5, 100), rng.normal(0, 1.5, 100), horizons=4)  # type: ignore[arg-type]
+            compare_horizons(
+                errors_1=rng.normal(0, 0.5, 100), errors_2=rng.normal(0, 1.5, 100), horizons=4
+            )  # type: ignore[arg-type]
 
     def test_numpy_and_float_horizons_become_integers(self) -> None:
         rng = np.random.default_rng(42)
         errors_1 = {np.int64(1): rng.normal(0, 0.5, 100), 4.0: rng.normal(0, 0.5, 100)}
         errors_2 = {1: rng.normal(0, 1.5, 100), np.int32(4): rng.normal(0, 1.5, 100)}
 
-        result = compare_horizons(errors_1, errors_2)  # type: ignore[arg-type]
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2)  # type: ignore[arg-type]
 
         assert result.horizons == (1, 4)
         assert all(type(h) is int for h in result.horizons)
@@ -3227,7 +3247,7 @@ class TestMultiHorizonIntegration:
         errors_1 = _by_horizon(rng, 0.5, (1, 2, 4, 8), n)
         errors_2 = _by_horizon(rng, 1.5, (1, 2, 4, 8), n)
 
-        result = compare_horizons(errors_1, errors_2, alternative="less")
+        result = compare_horizons(errors_1=errors_1, errors_2=errors_2, alternative="less")
 
         # Check all properties are accessible and have correct types
         assert isinstance(result.significant_horizons, list)
@@ -3250,8 +3270,8 @@ class TestMultiHorizonIntegration:
 
         # Two-model comparison across horizons
         result = compare_horizons(
-            errors_model,
-            errors_baseline,
+            errors_1=errors_model,
+            errors_2=errors_baseline,
             alternative="less",
             model_1_name="Model",
             model_2_name="Baseline",
@@ -3383,7 +3403,9 @@ class TestForecastEncompassingTest:
         forecast_a = actual + rng.normal(0, 0.3, n)
         forecast_b = actual + rng.normal(0, 0.5, n)
 
-        result = forecast_encompassing_test(actual, forecast_a, forecast_b)
+        result = forecast_encompassing_test(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b
+        )
 
         assert hasattr(result, "lambda_coef")
         assert hasattr(result, "pvalue")
@@ -3401,7 +3423,9 @@ class TestForecastEncompassingTest:
         forecast_a = actual + rng.normal(0, 0.1, n)  # Very good
         forecast_b = actual + rng.normal(0, 1.0, n)  # Much worse
 
-        result = forecast_encompassing_test(actual, forecast_a, forecast_b)
+        result = forecast_encompassing_test(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b
+        )
 
         # Lambda should be close to 0 (B adds no information)
         assert result.lambda_coef < 0.3
@@ -3417,7 +3441,9 @@ class TestForecastEncompassingTest:
         forecast_a = actual + 0.5 * rng.normal(0, 1, n)
         forecast_b = actual + 0.5 * rng.normal(0, 1, n)
 
-        result = forecast_encompassing_test(actual, forecast_a, forecast_b)
+        result = forecast_encompassing_test(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b
+        )
 
         # Lambda should be between 0 and 1 (both contribute)
         assert 0 < result.lambda_coef < 1 or result.pvalue > 0.1
@@ -3432,8 +3458,12 @@ class TestForecastEncompassingTest:
         forecast_a = actual + rng.normal(0, 0.3, n)
         forecast_b = actual + rng.normal(0, 0.5, n)
 
-        result_h1 = forecast_encompassing_test(actual, forecast_a, forecast_b, h=1)
-        result_h4 = forecast_encompassing_test(actual, forecast_a, forecast_b, h=4)
+        result_h1 = forecast_encompassing_test(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b, h=1
+        )
+        result_h4 = forecast_encompassing_test(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b, h=4
+        )
 
         # Both should produce valid results
         assert 0 <= result_h1.pvalue <= 1
@@ -3451,7 +3481,7 @@ class TestForecastEncompassingTest:
         forecast_b = np.array([1.2, 2.2, 3.2])
 
         with pytest.raises(ValueError, match="at least"):
-            forecast_encompassing_test(actual, forecast_a, forecast_b)
+            forecast_encompassing_test(actual=actual, forecast_a=forecast_a, forecast_b=forecast_b)
 
 
 class TestForecastEncompassingBidirectional:
@@ -3467,7 +3497,9 @@ class TestForecastEncompassingBidirectional:
         forecast_a = actual + rng.normal(0, 0.3, n)
         forecast_b = actual + rng.normal(0, 0.5, n)
 
-        result = forecast_encompassing_bidirectional(actual, forecast_a, forecast_b)
+        result = forecast_encompassing_bidirectional(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b
+        )
 
         assert hasattr(result, "a_encompasses_b")
         assert hasattr(result, "b_encompasses_a")
@@ -3484,7 +3516,9 @@ class TestForecastEncompassingBidirectional:
         forecast_a = actual + rng.normal(0, 0.05, n)  # Very good
         forecast_b = actual + rng.normal(0, 1.0, n)  # Much worse
 
-        result = forecast_encompassing_bidirectional(actual, forecast_a, forecast_b)
+        result = forecast_encompassing_bidirectional(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b
+        )
 
         # A should encompass B, B should not encompass A
         # Result should recommend using A
@@ -3501,7 +3535,9 @@ class TestForecastEncompassingBidirectional:
         forecast_a = actual + rng.normal(0, 0.5, n)
         forecast_b = actual + rng.normal(0, 0.5, n)
 
-        result = forecast_encompassing_bidirectional(actual, forecast_a, forecast_b)
+        result = forecast_encompassing_bidirectional(
+            actual=actual, forecast_a=forecast_a, forecast_b=forecast_b
+        )
 
         # When neither encompasses the other, should recommend combine
         # (or equivalent if both encompass)
@@ -3580,7 +3616,9 @@ class TestRealityCheckTest:
 
         benchmark, models = _snooping_errors(42, 100, {"A": 0.8, "B": 1.2})
 
-        result = reality_check_test(benchmark, models, n_bootstrap=100, random_state=42)
+        result = reality_check_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=100, random_state=42
+        )
 
         assert 0 <= result.pvalue <= 1
         assert result.best_model == "A"
@@ -3594,7 +3632,9 @@ class TestRealityCheckTest:
 
         benchmark, models = _snooping_errors(42, 100, {"A": 2.0, "B": 3.0})
 
-        result = reality_check_test(benchmark, models, n_bootstrap=200, random_state=42)
+        result = reality_check_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=200, random_state=42
+        )
 
         assert result.statistic < 0
         assert result.pvalue > 0.9
@@ -3605,7 +3645,9 @@ class TestRealityCheckTest:
 
         benchmark, models = _snooping_errors(42, 200, {"A": 0.1})
 
-        result = reality_check_test(benchmark, models, n_bootstrap=200, random_state=42)
+        result = reality_check_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=200, random_state=42
+        )
 
         assert result.pvalue < 0.01
 
@@ -3615,8 +3657,12 @@ class TestRealityCheckTest:
 
         benchmark, models = _snooping_errors(42, 50, {"A": 1.0, "B": 1.0})
 
-        result1 = reality_check_test(benchmark, models, n_bootstrap=50, random_state=123)
-        result2 = reality_check_test(benchmark, models, n_bootstrap=50, random_state=123)
+        result1 = reality_check_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=123
+        )
+        result2 = reality_check_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=123
+        )
 
         assert result1.pvalue == result2.pvalue
         assert result1.statistic == result2.statistic
@@ -3688,7 +3734,9 @@ class TestSPATest:
 
         benchmark, models = _snooping_errors(42, 100, {"A": 0.8, "B": 1.2})
 
-        result = spa_test(benchmark, models, n_bootstrap=100, random_state=42)
+        result = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=100, random_state=42
+        )
 
         for pvalue in (result.pvalue_lower, result.pvalue_consistent, result.pvalue_upper):
             assert 0 <= pvalue <= 1
@@ -3703,7 +3751,9 @@ class TestSPATest:
         scales = {"A": 0.9, "B": 1.0, "C": 1.3, "D": 2.0}
         benchmark, models = _snooping_errors(seed, 80, scales)
 
-        result = spa_test(benchmark, models, n_bootstrap=200, random_state=seed)
+        result = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=200, random_state=seed
+        )
 
         assert result.pvalue_lower <= result.pvalue_consistent <= result.pvalue_upper
 
@@ -3713,8 +3763,12 @@ class TestSPATest:
 
         benchmark, models = _snooping_errors(42, 100, {"A": 0.5})
 
-        rc = reality_check_test(benchmark, models, n_bootstrap=200, random_state=42)
-        spa = spa_test(benchmark, models, n_bootstrap=200, random_state=42)
+        rc = reality_check_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=200, random_state=42
+        )
+        spa = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=200, random_state=42
+        )
 
         assert rc.best_model == spa.best_model == "A"
         assert rc.pvalue < 0.05 and spa.pvalue < 0.05
@@ -3725,8 +3779,12 @@ class TestSPATest:
 
         benchmark, models = _snooping_errors(7, 300, {"better": 0.85, "noisy": 6.0})
 
-        spa = spa_test(benchmark, models, n_bootstrap=500, random_state=7)
-        rc = reality_check_test(benchmark, models, n_bootstrap=500, random_state=7)
+        spa = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=500, random_state=7
+        )
+        rc = reality_check_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=500, random_state=7
+        )
 
         assert spa.best_model == "better"
         assert spa.pvalue < 0.05
@@ -3741,8 +3799,12 @@ class TestSPATest:
 
         benchmark, models = _snooping_errors(42, 50, {"A": 1.0})
 
-        result1 = spa_test(benchmark, models, n_bootstrap=50, random_state=123)
-        result2 = spa_test(benchmark, models, n_bootstrap=50, random_state=123)
+        result1 = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=123
+        )
+        result2 = spa_test(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=123
+        )
 
         assert result1.pvalue == result2.pvalue
 
@@ -3759,7 +3821,7 @@ class TestDataSnoopingInputChecksNeedNoArch:
         models = {"A": np.array([1.1, 2.1, 3.1])}
 
         with pytest.raises(ValueError, match="at least 30 observations"):
-            getattr(module, name)(benchmark, models)
+            getattr(module, name)(benchmark_errors=benchmark, model_errors_dict=models)
 
     @pytest.mark.parametrize("name", ["reality_check_test", "spa_test"])
     def test_the_check_comes_before_the_import(
@@ -3774,7 +3836,7 @@ class TestDataSnoopingInputChecksNeedNoArch:
         monkeypatch.setitem(sys.modules, "arch.bootstrap", None)
 
         with pytest.raises(ValueError, match="at least 30 observations"):
-            getattr(module, name)(np.zeros(3), {"A": np.ones(3)})
+            getattr(module, name)(benchmark_errors=np.zeros(3), model_errors_dict={"A": np.ones(3)})
 
 
 @requires_arch
@@ -3802,9 +3864,21 @@ class TestMultipleComparisonIntegration:
         model_errors = {"A": model_a - actual, "B": model_b - actual}
 
         # Run all tests
-        rc = reality_check_test(benchmark_errors, model_errors, n_bootstrap=200, random_state=42)
-        spa = spa_test(benchmark_errors, model_errors, n_bootstrap=200, random_state=42)
-        enc = forecast_encompassing_bidirectional(actual, model_a, model_b)
+        rc = reality_check_test(
+            benchmark_errors=benchmark_errors,
+            model_errors_dict=model_errors,
+            n_bootstrap=200,
+            random_state=42,
+        )
+        spa = spa_test(
+            benchmark_errors=benchmark_errors,
+            model_errors_dict=model_errors,
+            n_bootstrap=200,
+            random_state=42,
+        )
+        enc = forecast_encompassing_bidirectional(
+            actual=actual, forecast_a=model_a, forecast_b=model_b
+        )
 
         # Model A has 36% of the benchmark's error variance: both tests reject.
         assert rc.pvalue < 0.05
@@ -3829,8 +3903,16 @@ class TestBootstrapTestsAutoBlockSize:
         test_fn = getattr(st, test_name)
         benchmark, models = _snooping_errors(0, n, {"A": 0.9, "B": 1.1})
 
-        auto = test_fn(benchmark, models, n_bootstrap=50, random_state=1)
-        explicit = test_fn(benchmark, models, n_bootstrap=50, block_size=expected, random_state=1)
+        auto = test_fn(
+            benchmark_errors=benchmark, model_errors_dict=models, n_bootstrap=50, random_state=1
+        )
+        explicit = test_fn(
+            benchmark_errors=benchmark,
+            model_errors_dict=models,
+            n_bootstrap=50,
+            block_size=expected,
+            random_state=1,
+        )
 
         assert auto.block_size == expected
         assert auto.pvalue == explicit.pvalue
@@ -3843,7 +3925,31 @@ class TestBootstrapTestsAutoBlockSize:
         test_fn = getattr(st, test_name)
         benchmark, models = _snooping_errors(0, 100, {"A": 0.9})
 
-        assert test_fn(benchmark, models, h=4, n_bootstrap=50, random_state=1).block_size == 10
-        assert test_fn(benchmark, models, h=24, n_bootstrap=50, random_state=1).block_size == 24
+        assert (
+            test_fn(
+                benchmark_errors=benchmark,
+                model_errors_dict=models,
+                h=4,
+                n_bootstrap=50,
+                random_state=1,
+            ).block_size
+            == 10
+        )
+        assert (
+            test_fn(
+                benchmark_errors=benchmark,
+                model_errors_dict=models,
+                h=24,
+                n_bootstrap=50,
+                random_state=1,
+            ).block_size
+            == 24
+        )
         with pytest.raises(ValueError, match="block_size must be an integer from h = 12"):
-            test_fn(benchmark, models, h=12, block_size=5, n_bootstrap=50)
+            test_fn(
+                benchmark_errors=benchmark,
+                model_errors_dict=models,
+                h=12,
+                block_size=5,
+                n_bootstrap=50,
+            )

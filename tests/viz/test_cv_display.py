@@ -21,7 +21,7 @@ class TestCVFoldsDisplayInit:
         trains = [np.array([0, 1, 2]), np.array([0, 1, 2, 3])]
         tests = [np.array([3, 4]), np.array([4, 5])]
 
-        display = CVFoldsDisplay(trains, tests)
+        display = CVFoldsDisplay(train_indices=trains, test_indices=tests)
 
         assert display.n_splits == 2
         assert len(display.train_indices) == 2
@@ -33,7 +33,7 @@ class TestCVFoldsDisplayInit:
         tests = [np.array([4, 5])]
         gaps = [np.array([3])]
 
-        display = CVFoldsDisplay(trains, tests, gap_indices=gaps)
+        display = CVFoldsDisplay(train_indices=trains, test_indices=tests, gap_indices=gaps)
 
         assert display.gap_indices is not None
         assert len(display.gap_indices[0]) == 1
@@ -43,7 +43,7 @@ class TestCVFoldsDisplayInit:
         trains = [np.array([0, 1, 2, 3, 4])]
         tests = [np.array([5, 6, 7, 8, 9])]
 
-        display = CVFoldsDisplay(trains, tests)
+        display = CVFoldsDisplay(train_indices=trains, test_indices=tests)
 
         assert display.n_samples == 10
 
@@ -52,7 +52,7 @@ class TestCVFoldsDisplayInit:
         trains = [np.array([0, 1, 2])]
         tests = [np.array([3, 4])]
 
-        display = CVFoldsDisplay(trains, tests, n_samples=100)
+        display = CVFoldsDisplay(train_indices=trains, test_indices=tests, n_samples=100)
 
         assert display.n_samples == 100
 
@@ -146,7 +146,7 @@ class TestCVFoldsDisplayPlot:
             np.array([5, 6]),
             np.array([7, 8]),
         ]
-        return CVFoldsDisplay(trains, tests, n_samples=10)
+        return CVFoldsDisplay(train_indices=trains, test_indices=tests, n_samples=10)
 
     def test_plot_creates_figure(self, display):
         """Plotting creates figure and axes."""
@@ -202,7 +202,9 @@ class TestCVFoldsDisplayPlot:
         tests = [np.array([5, 6])]
         gaps = [np.array([3, 4])]
 
-        display = CVFoldsDisplay(trains, tests, gap_indices=gaps, n_samples=7)
+        display = CVFoldsDisplay(
+            train_indices=trains, test_indices=tests, gap_indices=gaps, n_samples=7
+        )
         display.plot()
 
         # Verify plot has gap bars (check legend or patches)

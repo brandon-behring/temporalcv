@@ -87,46 +87,64 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         Ridge(), _X, _Y, window_type=v, window_size=20
     ),
     ("temporalcv.statistical_tests", "dm_test", "alternative"): lambda v: st.dm_test(
-        _E1, _E2, alternative=v
+        errors_1=_E1, errors_2=_E2, alternative=v
     ),
-    ("temporalcv.statistical_tests", "dm_test", "loss"): lambda v: st.dm_test(_E1, _E2, loss=v),
+    ("temporalcv.statistical_tests", "dm_test", "loss"): lambda v: st.dm_test(
+        errors_1=_E1, errors_2=_E2, loss=v
+    ),
     ("temporalcv.statistical_tests", "dm_test", "variance_method"): lambda v: st.dm_test(
-        _E1, _E2, variance_method=v
+        errors_1=_E1, errors_2=_E2, variance_method=v
     ),
     ("temporalcv.statistical_tests", "cw_test", "alternative"): lambda v: st.cw_test(
-        _E1, _E2, _Y - _E1, _Y - _E2, alternative=v
+        errors_unrestricted=_E1,
+        errors_restricted=_E2,
+        predictions_unrestricted=_Y - _E1,
+        predictions_restricted=_Y - _E2,
+        alternative=v,
     ),
     ("temporalcv.statistical_tests", "cw_test", "loss"): lambda v: st.cw_test(
-        _E1, _E2, _Y - _E1, _Y - _E2, loss=v
+        errors_unrestricted=_E1,
+        errors_restricted=_E2,
+        predictions_unrestricted=_Y - _E1,
+        predictions_restricted=_Y - _E2,
+        loss=v,
     ),
     ("temporalcv.statistical_tests", "cw_test", "variance_method"): lambda v: st.cw_test(
-        _E1, _E2, _Y - _E1, _Y - _E2, variance_method=v
+        errors_unrestricted=_E1,
+        errors_restricted=_E2,
+        predictions_unrestricted=_Y - _E1,
+        predictions_restricted=_Y - _E2,
+        variance_method=v,
     ),
     ("temporalcv.statistical_tests", "pt_test", "variance_method"): lambda v: st.pt_test(
-        _Y, _Y - _E1, move_threshold=0.5, variance_method=v
+        actual=_Y, predicted=_Y - _E1, move_threshold=0.5, variance_method=v
     ),
     ("temporalcv.statistical_tests", "gw_test", "alternative"): lambda v: st.gw_test(
-        _E1, _E2, alternative=v
+        errors_1=_E1, errors_2=_E2, alternative=v
     ),
-    ("temporalcv.statistical_tests", "gw_test", "loss"): lambda v: st.gw_test(_E1, _E2, loss=v),
+    ("temporalcv.statistical_tests", "gw_test", "loss"): lambda v: st.gw_test(
+        errors_1=_E1, errors_2=_E2, loss=v
+    ),
     (
         "temporalcv.statistical_tests",
         "forecast_encompassing_test",
         "alternative",
-    ): lambda v: st.forecast_encompassing_test(_Y, _Y - _E1, _Y - _E2, alternative=v),
+    ): lambda v: st.forecast_encompassing_test(
+        actual=_Y, forecast_a=_Y - _E1, forecast_b=_Y - _E2, alternative=v
+    ),
     (
         "temporalcv.statistical_tests",
         "compare_multiple_models",
         "loss",
     ): lambda v: st.compare_multiple_models(_MODELS, loss=v),
     ("temporalcv.statistical_tests", "compare_horizons", "alternative"): lambda v: (
-        st.compare_horizons(_BY_H1, _BY_H2, alternative=v)
+        st.compare_horizons(errors_1=_BY_H1, errors_2=_BY_H2, alternative=v)
     ),
     ("temporalcv.statistical_tests", "compare_horizons", "loss"): lambda v: st.compare_horizons(
-        _BY_H1, _BY_H2, loss=v
+        errors_1=_BY_H1, errors_2=_BY_H2, loss=v
     ),
     ("temporalcv.statistical_tests", "compare_horizons", "variance_method"): lambda v: (
-        st.compare_horizons(_BY_H1, _BY_H2, variance_method=v)
+        st.compare_horizons(errors_1=_BY_H1, errors_2=_BY_H2, variance_method=v)
     ),
     (
         "temporalcv.statistical_tests",
@@ -134,13 +152,13 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         "loss",
     ): lambda v: st.compare_models_horizons({"a": _BY_H1, "b": _BY_H2}, loss=v),
     ("temporalcv.statistical_tests", "reality_check_test", "loss"): lambda v: st.reality_check_test(
-        _E1, {"b": _E2}, loss=v, n_bootstrap=20, random_state=0
+        benchmark_errors=_E1, model_errors_dict={"b": _E2}, loss=v, n_bootstrap=20, random_state=0
     ),
     ("temporalcv.statistical_tests", "spa_test", "loss"): lambda v: st.spa_test(
-        _E1, {"b": _E2}, loss=v, n_bootstrap=20, random_state=0
+        benchmark_errors=_E1, model_errors_dict={"b": _E2}, loss=v, n_bootstrap=20, random_state=0
     ),
     ("temporalcv.bagging.base", "TimeSeriesBagger.__init__", "aggregation"): lambda v: (
-        TimeSeriesBagger(LinearRegression(), MovingBlockBootstrap(), aggregation=v)
+        TimeSeriesBagger(LinearRegression(), strategy=MovingBlockBootstrap(), aggregation=v)
     ),
     (
         "temporalcv.inference.wild_bootstrap",
@@ -165,9 +183,11 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         _E1, kernel=v
     ),
     ("temporalcv.hac", "newey_west_covariance", "kernel"): lambda v: hac.newey_west_covariance(
-        _E1, _X, kernel=v
+        residuals=_E1, X=_X, kernel=v
     ),
-    ("temporalcv.hac", "newey_west_se", "kernel"): lambda v: hac.newey_west_se(_E1, kernel=v),
+    ("temporalcv.hac", "newey_west_se", "kernel"): lambda v: hac.newey_west_se(
+        residuals=_E1, kernel=v
+    ),
     ("temporalcv.hac", "optimal_bandwidth", "kernel"): lambda v: hac.optimal_bandwidth(
         _E1, kernel=v
     ),
@@ -178,7 +198,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         hac.fixed_b_critical_value(0.1, alternative=v)
     ),
     ("temporalcv.hac", "HACResult.fixed_b_critical_value", "alternative"): lambda v: (
-        hac.newey_west_se(_E1, bandwidth=4).fixed_b_critical_value(alternative=v)
+        hac.newey_west_se(residuals=_E1, bandwidth=4).fixed_b_critical_value(alternative=v)
     ),
     ("temporalcv.hac", "ewc_se", "nu"): lambda v: hac.ewc_se(_E1, nu=v),
     ("temporalcv.hac", "EWCResult.critical_value", "alternative"): lambda v: hac.ewc_se(
@@ -191,10 +211,12 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         metrics.compute_naive_error(_Y, method=v)
     ),
     ("temporalcv.metrics.core", "compute_forecast_correlation", "method"): lambda v: (
-        metrics.compute_forecast_correlation(_E1, _Y, method=v)
+        metrics.compute_forecast_correlation(predictions=_E1, actuals=_Y, method=v)
     ),
     ("temporalcv.metrics.event", "compute_direction_brier", "n_classes"): lambda v: (
-        metrics.compute_direction_brier(_PROBABILITY, _DIRECTION, n_classes=v)
+        metrics.compute_direction_brier(
+            pred_probs=_PROBABILITY, actual_directions=_DIRECTION, n_classes=v
+        )
     ),
     ("temporalcv.metrics.volatility_weighted", "compute_local_volatility", "method"): lambda v: (
         metrics.compute_local_volatility(_Y, method=v)
@@ -203,17 +225,23 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         "temporalcv.metrics.volatility_weighted",
         "compute_volatility_weighted_mae",
         "weighting",
-    ): lambda v: metrics.compute_volatility_weighted_mae(_E1, _Y, _VOLATILITY, weighting=v),
+    ): lambda v: metrics.compute_volatility_weighted_mae(
+        predictions=_E1, actuals=_Y, volatility=_VOLATILITY, weighting=v
+    ),
     (
         "temporalcv.metrics.volatility_weighted",
         "compute_volatility_stratified_metrics",
         "method",
-    ): lambda v: metrics.compute_volatility_stratified_metrics(_E1, _Y, method=v),
+    ): lambda v: metrics.compute_volatility_stratified_metrics(
+        predictions=_E1, actuals=_Y, method=v
+    ),
     ("temporalcv.persistence", "compute_move_threshold", "target_mode"): lambda v: (
         persistence.compute_move_threshold(_Y, target_mode=v)
     ),
     ("temporalcv.persistence", "compute_move_conditional_metrics", "target_mode"): lambda v: (
-        persistence.compute_move_conditional_metrics(_E1, _Y, threshold=0.5, target_mode=v)
+        persistence.compute_move_conditional_metrics(
+            predictions=_E1, actuals=_Y, threshold=0.5, target_mode=v
+        )
     ),
     ("temporalcv.compare.runner", "run_comparison", "aggregation_mode"): lambda v: run_comparison(
         _DATASET, [NaiveAdapter()], aggregation_mode=v
@@ -310,7 +338,7 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         bootstrap_ci_mae(_E1, n_bootstrap=20, block_length=v, random_state=0)
     ),
     ("temporalcv.gates", "run_gates_stratified", "regimes"): lambda v: gates.run_gates_stratified(
-        [], _Y, _Y - _E1, regimes=v
+        overall_gates=[], actuals=_Y, predictions=_Y - _E1, regimes=v
     ),
     ("temporalcv.regimes", "classify_volatility_regime", "basis"): lambda v: (
         regimes.classify_volatility_regime(_Y, basis=v)
@@ -330,10 +358,10 @@ CALLS: dict[tuple[str, str, str], Callable[[Any], object]] = {
         changepoint.detect_changepoints_pelt(_Y, cost_model=v)
     ),
     ("temporalcv.changepoint", "classify_regimes_from_changepoints", "method"): lambda v: (
-        changepoint.classify_regimes_from_changepoints(_Y, [], method=v)
+        changepoint.classify_regimes_from_changepoints(_Y, changepoints=[], method=v)
     ),
     ("temporalcv.diagnostics.influence", "compute_dm_influence", "loss"): lambda v: (
-        compute_dm_influence(_E1, _E2, loss=v)
+        compute_dm_influence(errors1=_E1, errors2=_E2, loss=v)
     ),
     ("temporalcv.diagnostics.sensitivity", "gap_sensitivity_analysis", "metric"): lambda v: (
         gap_sensitivity_analysis(Ridge(), _X, _Y, gap_range=[0, 1], n_splits=3, metric=v)
@@ -551,7 +579,7 @@ def test_also_accepts_names_only_union_typed_parameters() -> None:
 def test_the_issue_example() -> None:
     """``dm_test(..., alternative="two_sided")`` raises and names the accepted values (#94)."""
     with pytest.raises(ValueError) as excinfo:
-        st.dm_test(_E1, _E2, alternative="two_sided")  # type: ignore[arg-type]
+        st.dm_test(errors_1=_E1, errors_2=_E2, alternative="two_sided")  # type: ignore[arg-type]
 
     assert str(excinfo.value) == (
         "alternative must be one of 'two-sided', 'less', 'greater'; got 'two_sided'."

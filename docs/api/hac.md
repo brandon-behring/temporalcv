@@ -33,12 +33,12 @@ explicit split exists to prevent).
 from temporalcv import newey_west_se
 
 # SE of the mean of an influence-score series (psi):
-result = newey_west_se(psi, bandwidth="auto", kernel="bartlett")
+result = newey_west_se(residuals=psi, bandwidth="auto", kernel="bartlett")
 result.se          # final HAC standard error of mean(psi)
 result.bandwidth   # bandwidth actually used
 
 # AR(1) prewhitening (Andrews & Monahan 1992, scalar form):
-result = newey_west_se(psi, bandwidth=3, prewhiten=True)
+result = newey_west_se(residuals=psi, bandwidth=3, prewhiten=True)
 result.ar_coef     # fitted AR(1) coefficient
 ```
 
@@ -47,7 +47,7 @@ result.ar_coef     # fitted AR(1) coefficient
 ```python
 from temporalcv.hac import newey_west_covariance
 
-result = newey_west_covariance(residuals, X, bandwidth="auto")
+result = newey_west_covariance(residuals=residuals, X=X, bandwidth="auto")
 result.covariance  # (k, k) sandwich covariance
 result.se          # sqrt of the leading diagonal element
 ```
@@ -116,7 +116,7 @@ from temporalcv import newey_west_se
 rng = np.random.default_rng(0)
 y = rng.standard_normal(200)
 
-result = newey_west_se(y, bandwidth="llsw")   # ceil(1.3 * sqrt(200)) - 1 = 18 lags
+result = newey_west_se(residuals=y, bandwidth="llsw")   # ceil(1.3 * sqrt(200)) - 1 = 18 lags
 statistic = y.mean() / result.se
 critical = result.fixed_b_critical_value()    # 2.221 at b = 19/200; 1.960 would over-reject
 reject = abs(statistic) > critical
@@ -139,7 +139,7 @@ from temporalcv.hac import ewc_se
 result = ewc_se(y)                            # nu = floor(0.4 * 200 ** (2/3)) = 13 cosines
 statistic = y.mean() / result.se
 p_value = result.p_value(statistic)           # Student's t with 13 degrees of freedom
-critical = result.critical_value(0.05)        # 2.160
+critical = result.critical_value(alpha=0.05)        # 2.160
 ```
 
 `ewc_se(residuals, X=None, *, nu="llsw")` averages the squared projections of the scores on

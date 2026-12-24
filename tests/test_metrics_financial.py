@@ -261,20 +261,20 @@ class TestComputeInformationRatio:
         """Consistent outperformance yields positive IR."""
         portfolio = np.array([0.02, 0.03, 0.02, 0.03, 0.02])
         benchmark = np.array([0.01, 0.01, 0.01, 0.01, 0.01])
-        ir = compute_information_ratio(portfolio, benchmark)
+        ir = compute_information_ratio(portfolio_returns=portfolio, benchmark_returns=benchmark)
         assert ir > 0
 
     def test_underperformance_negative_ir(self):
         """Consistent underperformance yields negative IR."""
         portfolio = np.array([0.01, 0.01, 0.01, 0.01, 0.01])
         benchmark = np.array([0.02, 0.03, 0.02, 0.03, 0.02])
-        ir = compute_information_ratio(portfolio, benchmark)
+        ir = compute_information_ratio(portfolio_returns=portfolio, benchmark_returns=benchmark)
         assert ir < 0
 
     def test_identical_returns_zero_ir(self):
         """Identical returns yield IR of 0."""
         returns = np.array([0.01, 0.02, 0.01, 0.02, 0.01])
-        ir = compute_information_ratio(returns, returns)
+        ir = compute_information_ratio(portfolio_returns=returns, benchmark_returns=returns)
         assert ir == 0.0
 
     def test_higher_tracking_error_lower_ir(self):
@@ -287,8 +287,12 @@ class TestComputeInformationRatio:
         # High tracking error, same mean outperformance
         port_high_te = np.array([0.03, 0.0, 0.02, 0.01, 0.025])
 
-        ir_low = compute_information_ratio(port_low_te, benchmark)
-        ir_high = compute_information_ratio(port_high_te, benchmark)
+        ir_low = compute_information_ratio(
+            portfolio_returns=port_low_te, benchmark_returns=benchmark
+        )
+        ir_high = compute_information_ratio(
+            portfolio_returns=port_high_te, benchmark_returns=benchmark
+        )
 
         assert ir_low > ir_high
 
@@ -297,8 +301,12 @@ class TestComputeInformationRatio:
         portfolio = np.array([0.02, 0.01, 0.03, 0.01, 0.02])
         benchmark = np.array([0.01, 0.01, 0.01, 0.01, 0.01])
 
-        ir_daily = compute_information_ratio(portfolio, benchmark, annualization=252)
-        ir_weekly = compute_information_ratio(portfolio, benchmark, annualization=52)
+        ir_daily = compute_information_ratio(
+            portfolio_returns=portfolio, benchmark_returns=benchmark, annualization=252
+        )
+        ir_weekly = compute_information_ratio(
+            portfolio_returns=portfolio, benchmark_returns=benchmark, annualization=52
+        )
 
         ratio = ir_daily / ir_weekly
         assert ratio == pytest.approx(np.sqrt(252 / 52), rel=0.01)
@@ -307,18 +315,22 @@ class TestComputeInformationRatio:
         """Zero tracking error with positive alpha returns infinity."""
         portfolio = np.array([0.02, 0.02, 0.02])  # Constant outperformance
         benchmark = np.array([0.01, 0.01, 0.01])  # Constant
-        ir = compute_information_ratio(portfolio, benchmark)
+        ir = compute_information_ratio(portfolio_returns=portfolio, benchmark_returns=benchmark)
         assert ir == np.inf
 
     def test_length_mismatch_error(self):
         """Different lengths raise ValueError."""
         with pytest.raises(ValueError, match="lengths must match"):
-            compute_information_ratio(np.array([0.01, 0.02]), np.array([0.01]))
+            compute_information_ratio(
+                portfolio_returns=np.array([0.01, 0.02]), benchmark_returns=np.array([0.01])
+            )
 
     def test_empty_array_error(self):
         """Empty arrays raise ValueError."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_information_ratio(np.array([]), np.array([0.01]))
+            compute_information_ratio(
+                portfolio_returns=np.array([]), benchmark_returns=np.array([0.01])
+            )
 
 
 # =============================================================================
@@ -333,42 +345,42 @@ class TestComputeHitRate:
         """Correct direction every time yields 100% hit rate."""
         predicted = np.array([1.0, -1.0, 1.0, -1.0])
         actual = np.array([0.5, -0.3, 0.2, -0.1])
-        hr = compute_hit_rate(predicted, actual)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
         assert hr == 1.0
 
     def test_all_wrong_predictions(self):
         """Wrong direction every time yields 0% hit rate."""
         predicted = np.array([1.0, -1.0, 1.0, -1.0])
         actual = np.array([-0.5, 0.3, -0.2, 0.1])
-        hr = compute_hit_rate(predicted, actual)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
         assert hr == 0.0
 
     def test_half_correct(self):
         """Half correct yields 50% hit rate."""
         predicted = np.array([1.0, -1.0, 1.0, -1.0])
         actual = np.array([0.5, 0.3, -0.2, -0.1])  # 1st and 4th correct
-        hr = compute_hit_rate(predicted, actual)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
         assert hr == 0.5
 
     def test_zero_prediction_is_not_a_hit_when_the_actual_moved(self):
         """Predicting no change for a period that moved is a miss (was 1.0 in 2.4.1)."""
         predicted = np.array([0.0, 0.0, 0.0])
         actual = np.array([0.5, -0.3, 0.2])
-        hr = compute_hit_rate(predicted, actual)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
         assert hr == 0.0
 
     def test_direction_called_for_a_flat_period_is_a_miss(self):
         """Predicting a move for a period that did not move is a miss (was 1.0 in 2.4.1)."""
         predicted = np.array([1.0, -1.0, 1.0])
         actual = np.array([0.0, 0.0, 0.0])
-        hr = compute_hit_rate(predicted, actual)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
         assert hr == 0.0
 
     def test_zero_prediction_for_a_flat_period_is_a_hit(self):
         """No change predicted and no change realised agree."""
         predicted = np.array([0.0, 0.0, 1.0, -1.0])
         actual = np.array([0.0, 0.5, 0.0, -0.2])
-        hr = compute_hit_rate(predicted, actual)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
         assert hr == 0.5
 
     def test_magnitude_doesnt_matter(self):
@@ -377,8 +389,8 @@ class TestComputeHitRate:
         predicted_large = np.array([100.0, -100.0])
         actual = np.array([0.5, -0.3])
 
-        hr_small = compute_hit_rate(predicted_small, actual)
-        hr_large = compute_hit_rate(predicted_large, actual)
+        hr_small = compute_hit_rate(predicted_changes=predicted_small, actual_changes=actual)
+        hr_large = compute_hit_rate(predicted_changes=predicted_large, actual_changes=actual)
 
         assert hr_small == hr_large == 1.0
 
@@ -386,18 +398,20 @@ class TestComputeHitRate:
         """Hit rate is always in [0, 1]."""
         rng = np.random.default_rng(42)
         predicted = rng.standard_normal(len(mixed_returns))
-        hr = compute_hit_rate(predicted, mixed_returns)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=mixed_returns)
         assert 0.0 <= hr <= 1.0
 
     def test_length_mismatch_error(self):
         """Different lengths raise ValueError."""
         with pytest.raises(ValueError, match="lengths must match"):
-            compute_hit_rate(np.array([1.0, -1.0]), np.array([0.1]))
+            compute_hit_rate(
+                predicted_changes=np.array([1.0, -1.0]), actual_changes=np.array([0.1])
+            )
 
     def test_empty_array_error(self):
         """Empty arrays raise ValueError."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_hit_rate(np.array([]), np.array([]))
+            compute_hit_rate(predicted_changes=np.array([]), actual_changes=np.array([]))
 
 
 # =============================================================================
@@ -412,14 +426,14 @@ class TestComputeProfitFactor:
         """All profitable trades yield infinite profit factor."""
         predicted = np.array([1.0, -1.0, 1.0, -1.0])
         actual = np.array([0.01, -0.01, 0.02, -0.02])
-        pf = compute_profit_factor(predicted, actual)
+        pf = compute_profit_factor(predicted_changes=predicted, actual_changes=actual)
         assert pf == np.inf
 
     def test_all_losing_trades(self):
         """All losing trades yield zero profit factor."""
         predicted = np.array([1.0, -1.0, 1.0, -1.0])
         actual = np.array([-0.01, 0.01, -0.02, 0.02])
-        pf = compute_profit_factor(predicted, actual)
+        pf = compute_profit_factor(predicted_changes=predicted, actual_changes=actual)
         assert pf == 0.0
 
     def test_profit_factor_calculation(self):
@@ -434,7 +448,7 @@ class TestComputeProfitFactor:
         # Total profit: 0.02 + 0.01 + 0.02 = 0.05
         # Total loss: 0.01
         # PF = 5.0
-        pf = compute_profit_factor(predicted, actual)
+        pf = compute_profit_factor(predicted_changes=predicted, actual_changes=actual)
         assert pf == pytest.approx(5.0, rel=1e-6)
 
     def test_balanced_trades(self):
@@ -443,7 +457,7 @@ class TestComputeProfitFactor:
         actual = np.array([0.01, 0.01])  # Long wins, short loses
         # Long +0.01: profit 0.01
         # Short +0.01: loss 0.01
-        pf = compute_profit_factor(predicted, actual)
+        pf = compute_profit_factor(predicted_changes=predicted, actual_changes=actual)
         assert pf == pytest.approx(1.0, rel=1e-6)
 
     def test_separate_returns_parameter(self):
@@ -452,7 +466,9 @@ class TestComputeProfitFactor:
         actual = np.array([1.0, -1.0])  # Ignored when returns provided
         returns = np.array([0.05, -0.02])
 
-        pf = compute_profit_factor(predicted, actual, returns=returns)
+        pf = compute_profit_factor(
+            predicted_changes=predicted, actual_changes=actual, returns=returns
+        )
         # Long +0.05: profit 0.05
         # Short -0.02: gain 0.02
         # Total profit: 0.07, no losses
@@ -465,18 +481,20 @@ class TestComputeProfitFactor:
         # First: no trade (0.10 not counted)
         # Second: long +0.01
         # Third: short -0.01 (gain)
-        pf = compute_profit_factor(predicted, actual)
+        pf = compute_profit_factor(predicted_changes=predicted, actual_changes=actual)
         assert pf == np.inf  # All profitable
 
     def test_length_mismatch_error(self):
         """Different lengths raise ValueError."""
         with pytest.raises(ValueError, match="lengths must match"):
-            compute_profit_factor(np.array([1.0, -1.0]), np.array([0.01]))
+            compute_profit_factor(
+                predicted_changes=np.array([1.0, -1.0]), actual_changes=np.array([0.01])
+            )
 
     def test_empty_array_error(self):
         """Empty arrays raise ValueError."""
         with pytest.raises(ValueError, match="cannot be empty"):
-            compute_profit_factor(np.array([]), np.array([]))
+            compute_profit_factor(predicted_changes=np.array([]), actual_changes=np.array([]))
 
 
 # =============================================================================
@@ -564,8 +582,8 @@ class TestFinancialMetricsIntegration:
         actual = np.array([1, 1, 1, 1, -1, -1, -1, -1, -1, 1])
         # 8/10 correct
 
-        hr = compute_hit_rate(predicted, actual)
-        pf = compute_profit_factor(predicted, actual)
+        hr = compute_hit_rate(predicted_changes=predicted, actual_changes=actual)
+        pf = compute_profit_factor(predicted_changes=predicted, actual_changes=actual)
 
         assert hr == 0.8
         # PF = 8/2 = 4.0 (8 wins, 2 losses, equal magnitude)
@@ -628,7 +646,13 @@ class TestFinancialMetricsEdgeCases:
         assert isinstance(compute_sharpe_ratio(returns), float)
         assert isinstance(compute_max_drawdown(returns=returns), float)
         assert isinstance(compute_cumulative_return(returns), float)
-        assert isinstance(compute_information_ratio(returns, benchmark), float)
-        assert isinstance(compute_hit_rate(predicted, actual), float)
-        assert isinstance(compute_profit_factor(predicted, actual), float)
+        assert isinstance(
+            compute_information_ratio(portfolio_returns=returns, benchmark_returns=benchmark), float
+        )
+        assert isinstance(
+            compute_hit_rate(predicted_changes=predicted, actual_changes=actual), float
+        )
+        assert isinstance(
+            compute_profit_factor(predicted_changes=predicted, actual_changes=actual), float
+        )
         assert isinstance(compute_calmar_ratio(returns), float)
