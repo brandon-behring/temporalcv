@@ -2,8 +2,8 @@
 Example 09: Multi-Horizon Comparison
 ====================================
 
-Real-World Case Study: Horizon-Dependent Model Performance
-----------------------------------------------------------
+Case Study on Synthetic Data: Horizon-Dependent Model Performance
+-----------------------------------------------------------------
 A model that excels at short-term forecasting may fail at long horizons.
 This is one of the most overlooked aspects of forecast evaluation:
 

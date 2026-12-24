@@ -6,8 +6,8 @@ Example 05: Conformal Prediction for Time Series
 This example demonstrates temporalcv's conformal prediction framework for
 constructing distribution-free prediction intervals with coverage guarantees.
 
-Real-World Case Study: Quantifying Forecast Uncertainty
--------------------------------------------------------
+Case Study on Synthetic Data: Quantifying Forecast Uncertainty
+--------------------------------------------------------------
 Point predictions are insufficient for decision-making. Stakeholders need to
 know: "How confident are you?" Conformal prediction provides prediction
 intervals with finite-sample coverage guarantees — no distributional

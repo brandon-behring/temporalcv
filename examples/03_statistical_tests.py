@@ -6,8 +6,8 @@ Example 03: Statistical Tests for Forecast Comparison
 This example demonstrates temporalcv's statistical testing framework for
 rigorously comparing forecasting models.
 
-Real-World Case Study: Is Your Model Better Than Persistence?
--------------------------------------------------------------
+Case Study on Synthetic Data: Is Your Model Better Than Persistence?
+--------------------------------------------------------------------
 The persistence (naive) baseline — predicting y[t+1] = y[t] — is surprisingly
 hard to beat in many time-series domains. Before deploying a complex model,
 you should statistically verify it outperforms this simple baseline.

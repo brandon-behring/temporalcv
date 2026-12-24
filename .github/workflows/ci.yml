@@ -9,15 +9,22 @@ on:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    # Every Python version the dependencies publish wheels for, on Linux; two on Windows and
+    # two on macOS (Apple silicon). docs/support.md states this matrix: change both together.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ["3.10", "3.11", "3.12"]
-        exclude:
-          # Reduce matrix size: only test 3.11 and 3.12 on Windows
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
           - os: windows-latest
-            python-version: "3.10"
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.15"
 
     steps:
       - uses: actions/checkout@v7
@@ -28,11 +35,18 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       # The changepoint extra installs ruptures: without it every PELT test is
-      # skipped, and none of them ran in CI through 2.4.1.
+      # skipped, and none of them ran in CI through 2.4.1. ruptures 1.1.10 has no wheel
+      # for Python 3.14 or later, so there the extra is left out and the PELT tests are
+      # skipped; they run on the other cells (docs/support.md).
       - name: Install dependencies
+        shell: bash
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,changepoint,arch]"
+          extras="dev,arch"
+          if python -c "import sys; sys.exit(sys.version_info >= (3, 14))"; then
+            extras="$extras,changepoint"
+          fi
+          pip install -e ".[$extras]"
           # spa_test, reality_check_test and pp_test are delegated to arch. Their tests
           # are skipped where arch is absent, so its absence here must fail the step.
           python -c "import arch"
@@ -83,11 +97,17 @@ jobs:
         # where arch is absent, so that the doctests pass on an install without the
         # extras. Here they must run: the imports below fail the step if an extra
         # did not bring its package, before anything could be skipped.
+        # statsforecast 2.1.1 has no wheel for Python 3.15: there the [compare] extra is
+        # left out, and the adapter examples are skipped (docs/support.md).
         env:
           MPLBACKEND: Agg
+        shell: bash
         run: |
-          pip install -e ".[compare]"
-          python -c "import statsforecast, arch"
+          if python -c "import sys; sys.exit(sys.version_info >= (3, 15))"; then
+            pip install -e ".[compare]"
+            python -c "import statsforecast"
+          fi
+          python -c "import arch"
           pytest --doctest-modules src/temporalcv/ --override-ini="addopts=" -q -rs
 
   # The documentation's code against the package's signatures (issue #88). The script

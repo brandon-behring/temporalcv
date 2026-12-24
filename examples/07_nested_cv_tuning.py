@@ -2,8 +2,8 @@
 Example 07: Nested Cross-Validation for Hyperparameter Tuning
 ============================================================
 
-Real-World Case Study: Avoiding Hyperparameter Leakage
-------------------------------------------------------
+Case Study on Synthetic Data: Avoiding Hyperparameter Leakage
+-------------------------------------------------------------
 When tuning hyperparameters on time series data, using the same data for
 both tuning and evaluation causes optimistic bias. The selected hyperparameters
 are "overfit" to the evaluation period.

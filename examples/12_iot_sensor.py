@@ -2,8 +2,8 @@
 Example 12: IoT Sensor Forecasting
 ==================================
 
-Real-World Case Study: Predictive Maintenance
----------------------------------------------
+Case Study on Synthetic Data: Predictive Maintenance
+----------------------------------------------------
 Industrial IoT sensors generate high-frequency data with unique challenges:
 
 1. **High-Frequency Data**: Minute-level readings create large datasets

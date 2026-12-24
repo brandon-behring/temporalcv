@@ -2,8 +2,8 @@
 Example 16: FAILURE CASE — Rolling Statistics on Full Series
 ============================================================
 
-Real-World Failure: Feature Engineering Leakage
------------------------------------------------
+Failure Case on Synthetic Data: Feature Engineering Leakage
+-----------------------------------------------------------
 One of the most common—and insidious—bugs in time series ML is computing
 rolling statistics without a shift, so that each window includes the current value.
 

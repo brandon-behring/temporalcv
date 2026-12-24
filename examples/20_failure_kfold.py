@@ -2,8 +2,8 @@
 Example 20: FAILURE CASE — KFold Instead of WalkForward
 ========================================================
 
-Real-World Failure: The Most Common Time Series CV Mistake
-----------------------------------------------------------
+Failure Case on Synthetic Data: The Most Common Time Series CV Mistake
+----------------------------------------------------------------------
 Using sklearn's KFold (or any random-shuffle CV) on time series data is
 the single most common validation mistake. It causes massive data leakage:
 

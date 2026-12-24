@@ -3,8 +3,8 @@
 Examples Gallery
 ================
 
-21 real-world case studies demonstrating temporalcv's capabilities across
-different domains and use cases.
+21 examples of temporalcv across domains and use cases. Each runs on synthetic
+data shaped like its domain.
 
 Core Concepts (00-05)
 ---------------------
@@ -13,7 +13,7 @@ statistical tests, persistence metrics, and conformal prediction.
 
 Production Workflows (06-10)
 ----------------------------
-Complete pipelines for real ML systems: financial CV with purging,
+Complete pipelines: financial CV with purging,
 nested CV for hyperparameter tuning, regime stratification, multi-horizon
 comparison, and end-to-end deployment.
 
@@ -30,5 +30,7 @@ validation gates catch the issue before it corrupts your results.
 
 .. note::
 
-   All examples use synthetic data and require no external datasets.
-   Run any example with ``python examples/XX_name.py``.
+   All examples use synthetic data and require no external datasets. Example 02
+   loads a monthly series of the M3 competition instead when the ``monash`` extra
+   is installed and the data can be downloaded; this gallery is built without it. Run any example with
+   ``python examples/XX_name.py``.

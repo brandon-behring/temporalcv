@@ -2,8 +2,8 @@
 Example 17: FAILURE CASE — Threshold Leakage
 =============================================
 
-Real-World Failure: Classification Threshold Computed on Full Data
--------------------------------------------------------------------
+Failure Case on Synthetic Data: Classification Threshold Computed on Full Data
+------------------------------------------------------------------------------
 A subtle but devastating bug: computing the optimal classification
 threshold (e.g., for binary classification) on the FULL dataset before
 splitting into train/test.

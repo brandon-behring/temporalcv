@@ -2,8 +2,8 @@
 Example 15: Crypto Volatility Forecasting
 =========================================
 
-Real-World Case Study: Cryptocurrency Volatility with Regime Shifts
--------------------------------------------------------------------
+Case Study on Synthetic Data: Cryptocurrency Volatility with Regime Shifts
+--------------------------------------------------------------------------
 Cryptocurrency markets exhibit extreme characteristics:
 
 1. **Regime Shifts**: Calm periods → crashes → recovery

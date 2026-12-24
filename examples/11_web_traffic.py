@@ -2,8 +2,8 @@
 Example 11: Web Traffic Forecasting
 ===================================
 
-Real-World Case Study: Website Traffic Prediction
--------------------------------------------------
+Case Study on Synthetic Data: Website Traffic Prediction
+--------------------------------------------------------
 Web traffic data has unique characteristics that require careful handling:
 
 1. **Strong Weekly Seasonality**: Traffic patterns repeat weekly

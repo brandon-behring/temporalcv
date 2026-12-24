@@ -13,6 +13,16 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Added
 
+- **CI tests what the package claims to support, and a page says what that is**
+  ([#155](https://github.com/brandon-behring/temporalcv/issues/155); audit of 2026-12-08, 07 CI-04,
+  CI-05 and CI-08). The test matrix ran Python 3.10 to 3.12 on Linux and Windows, while the README
+  listed macOS. It now runs Python 3.10 to 3.15 on Linux, 3.11 and 3.12 on Windows, and 3.12 and
+  3.15 on macOS (Apple silicon). `docs/support.md` states the matrix, the lowest dependency
+  versions that the `floors` job installs, which extra each cell leaves out for want of a wheel
+  (ruptures on 3.14 and 3.15, statsforecast on 3.15), and that Python 3.10, past its end of life
+  since 2026-10-01, is supported until 3.0.0 (decision D4). The classifiers list 3.13 to 3.15,
+  and `[project.urls]` gains `Changelog`. The `arch` extra already serves
+  `compute_local_volatility(method="garch")`, whose error names it.
 - **The `arch` extra: `pip install "temporalcv[arch]"`** (audit of 2026-12-08, C11 EXT-03, option A).
   It brings arch 9.0 or later, below 10. `spa_test`, `reality_check_test` and `pp_test` are
   computed by arch from this release and need it; `compute_local_volatility(method="garch")` uses
@@ -1263,6 +1273,18 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Documentation
 
+- **The README claims what was checked**
+  ([#146](https://github.com/brandon-behring/temporalcv/issues/146); audit of 2026-12-08, 08 DOC-14
+  and DOC-05, 09 CLAR-03, 11 EXT-01). The comparison table credited sktime with partial DM and PT
+  tests, which it lacks, called the horizon handling of sktime and Darts manual, although both take
+  the horizon as an argument, and gave sktime's splitters a mark for sklearn, inside whose
+  `cross_validate` they fail. It is replaced by the external audit's table, with the versions
+  compared, the date and a link to the source of each cell, and adds statsmodels, arch and MAPIE.
+  The platform line named macOS, which CI did not test, and the dependency line gave numpy 1.21
+  and statsmodels 0.13, below the declared floors; both now state what CI tests. The DM size row
+  gave "5% ± 2%" beside a test that accepts 2% to 10%; it now gives the measured rate, 24 of 500
+  (4.8%), and the test's band. 18 example headers said "Real-World"; the 17 whose data are
+  synthetic say "on Synthetic Data", and example 02 says when it loads M3.
 - **Example 09 forecasts each horizon**
   ([#118](https://github.com/brandon-behring/temporalcv/issues/118)). It trains one model per
   horizon on features known at the origin, every horizon forecasting the same test periods, and

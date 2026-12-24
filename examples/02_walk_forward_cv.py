@@ -7,10 +7,13 @@ This example demonstrates temporalcv's walk-forward CV implementation,
 which prevents the #1 source of data leakage in time-series ML: using
 future information during training.
 
-Real-World Case Study: M3 Competition Monthly Series
-----------------------------------------------------
+Case Study: M3 Competition Monthly Series
+-----------------------------------------
 The M3 Competition (Makridakis et al., 2000) is a foundational benchmark
-for forecasting methods. We use it to demonstrate:
+for forecasting methods. With the ``monash`` extra installed and the data
+reachable, the example loads its first monthly series; otherwise, as in the
+online gallery, it generates a synthetic monthly series. We use it to
+demonstrate:
 
 1. **Gap enforcement**: For h-step forecasting, the gap between train
    and test must be >= h to prevent target leakage.

@@ -2,8 +2,8 @@
 Example 14: Energy Load Forecasting
 ===================================
 
-Real-World Case Study: Electrical Load Prediction
--------------------------------------------------
+Case Study on Synthetic Data: Electrical Load Prediction
+--------------------------------------------------------
 Energy load forecasting is a classic time series problem with:
 
 1. **Multiple Seasonalities**: Daily (24h), weekly (168h), annual patterns

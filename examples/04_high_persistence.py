@@ -6,8 +6,8 @@ Example 04: Handling High-Persistence Time Series
 This example demonstrates how to validate models on high-persistence data
 (ACF(1) > 0.9) where standard metrics can be misleading.
 
-Real-World Case Study: Interest Rate Forecasting
-------------------------------------------------
+Case Study on Synthetic Data: Interest Rate Forecasting
+-------------------------------------------------------
 Treasury rates, exchange rates, and many financial series have ACF(1) > 0.95.
 On such data:
 - Persistence (naive) baseline has near-zero error
