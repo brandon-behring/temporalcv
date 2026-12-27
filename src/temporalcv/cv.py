@@ -70,6 +70,7 @@ from temporalcv._serialization import _jsonify, date_to_json
 from temporalcv._stacklevel import find_stack_level
 from temporalcv._typing import ArrayLike
 from temporalcv._validation import DEPRECATED, check_option, fresh_copy
+from temporalcv.statistical_tests import _whole_number
 from temporalcv.tags import TemporalTags
 
 if TYPE_CHECKING:
@@ -2657,6 +2658,13 @@ class NestedWalkForwardCV:
             raise ValueError(f"n_outer_splits must be >= 2, got {n_outer_splits}")
         if n_inner_splits < 2:
             raise ValueError(f"n_inner_splits must be >= 2, got {n_inner_splits}")
+        # Count inner folds with Python integers. A narrow NumPy scalar can
+        # overflow on a large outer fold or wrap a negative count to positive.
+        horizon = _whole_number(horizon, "horizon")
+        if extra_gap is not None:
+            extra_gap = _whole_number(extra_gap, "extra_gap")
+        if window_size is not None:
+            window_size = _whole_number(window_size, "window_size")
         if horizon < 1:
             raise ValueError(f"horizon must be >= 1, got {horizon}")
         check_option("window_type", window_type, _WINDOW_TYPES)

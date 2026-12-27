@@ -491,6 +491,12 @@ For the three tests delegated to arch, the scripts and their outputs are in
 
 ### Fixed
 
+- **`NestedWalkForwardCV` counts inner folds with Python integers**
+  ([#189](https://github.com/brandon-behring/temporalcv/issues/189)). With
+  `horizon=np.uint8(120)`, a 377-row training fold raised `OverflowError`, and a
+  120-row sliding window tried to score folds that did not fit. The search now
+  converts whole values of `horizon`, `extra_gap` and `window_size` to Python
+  integers and rejects booleans and fractional counts by name.
 - **`forecast_encompassing_test` checks `horizon` as `dm_test` does.** `True` ran as 1, and
   `1.5` and `nan` failed inside the statistic with "'float' object cannot be interpreted as an
   integer". `2.0` and NumPy integers become an `int`; `1.5` and `nan` raise `ValueError` and a

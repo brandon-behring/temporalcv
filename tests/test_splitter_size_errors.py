@@ -443,7 +443,6 @@ def _nested(**kwargs: object) -> NestedWalkForwardCV:
         param_grid={"alpha": [0.01, 100.0]},
         n_outer_splits=3,
         n_inner_splits=5,
-        horizon=1,
         **kwargs,  # type: ignore[arg-type]
     )
 
@@ -469,6 +468,34 @@ def _inner_folds_scored(model: NestedWalkForwardCV) -> list[int]:
 
 class TestNestedInnerSearch:
     """The inner search asks ``WalkForwardCV`` for the folds that fit, and says how many."""
+
+    @pytest.mark.parametrize(
+        ("horizon", "extra_gap", "window_size"),
+        [(np.uint8(120), 0, 254), (1, np.uint8(119), 254), (120, 0, np.uint8(254))],
+    )
+    def test_unsigned_row_counts_in_expanding_windows(
+        self, horizon: int, extra_gap: int, window_size: int
+    ) -> None:
+        """The first outer fold holds 377 rows, leaving 377 - 120 - 254 inner folds."""
+        model = _nested(horizon=horizon, extra_gap=extra_gap, window_size=window_size)
+        _inner_cv_warnings(model, 500)
+
+        assert _inner_folds_scored(model) == [3, 4, 5]
+
+    def test_unsigned_gap_cannot_wrap_a_short_sliding_window(self) -> None:
+        """No inner fold fits when the gap takes the entire window."""
+        model = _nested(window_type="sliding", window_size=120, horizon=np.uint8(120))
+        messages = _inner_cv_warnings(model, 500)
+
+        assert (
+            messages == ["Inner CV has only 0 splits. Returning first parameter combination."] * 3
+        )
+
+    @pytest.mark.parametrize("name", ["horizon", "extra_gap", "window_size"])
+    @pytest.mark.parametrize("value", [True, np.bool_(False), 1.5, np.timedelta64(1, "D")])
+    def test_non_integer_row_count_names_the_parameter(self, name: str, value: object) -> None:
+        with pytest.raises((TypeError, ValueError), match=name):
+            _nested(**{name: value})
 
     def test_inner_search_runs_on_the_folds_that_fit(self) -> None:
         """Ten samples: the first outer fold trains on 6 rows, which hold 4 inner folds.
