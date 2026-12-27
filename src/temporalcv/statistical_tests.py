@@ -643,19 +643,35 @@ def _underflow_ignored(function: _F) -> _F:
     return cast(_F, ignoring_underflow)
 
 
+_InputSteps = tuple[np.ndarray | None, np.ndarray | None]
+
+
+def _loss_input(values: ArrayLike, name: str) -> tuple[np.ndarray, np.ndarray | None]:
+    """Return a double vector and its original last-place widths if it was less precise."""
+    source = as_array(values)
+    vector = as_vector(source, name, allow_empty=True, allow_nan=True)
+    if source.dtype.kind == "f" and source.itemsize < vector.itemsize:
+        info = np.finfo(source.dtype)
+        # Below the smallest normal value the spacing stops shrinking.
+        return vector, np.maximum(float(info.eps) * np.abs(vector), float(info.smallest_subnormal))
+    return vector, None
+
+
 class _Differential(NamedTuple):
     """
     A loss differential divided by a power of two, and how precisely its values are known.
 
-    Each error is taken as known to one unit in its last place. The uncertainty of a
-    value bounds what it can move by then, together with the rounding of the arithmetic
+    Each error is taken as known to one unit in its last place. For doubles the uncertainty
+    bounds how far the value can move, together with the rounding of the arithmetic
     that formed it: ``6 * eps * (e1**2 + e2**2)`` for squared loss and
     ``2 * eps * (|e1| + |e2|)`` for absolute loss, in the unit of the losses, and that
     divided by ``2 ** exponent`` in the unit of ``values``. Below ``2**-1022`` the last
     place of a float is ``q = 2**-1074`` whatever its size, which exceeds ``eps * |e|`` by
     ``x = q - eps * |e|``. A subnormal error therefore adds ``x`` (absolute loss) or
     ``x * ((2 + 2 * eps) * |e| + q)`` (squared loss). Both are zero at ``2**-1022``, so the
-    precision does not jump there. The uncertainty is zero where ``|e1| = |e2|``: a change
+    precision does not jump there. For half and single precision inputs, the effect of
+    their original last place is added to this double precision bound.
+    The uncertainty is zero where ``|e1| = |e2|``: a change
     of units moves two errors of the same size alike, and their losses stay equal.
 
     Attributes
@@ -732,6 +748,7 @@ def _each_uncertainty(
     loss: str,
     exponent: int,
     exact: np.ndarray | None = None,
+    steps: _InputSteps = (None, None),
 ) -> np.ndarray:
     """
     The uncertainty of each value of the differential, in the unit ``2 ** exponent``.
@@ -776,6 +793,13 @@ def _each_uncertainty(
             _times_power_of_two(second, -exponent - 51)
             uncertainty = first + second
             uncertainty += excess
+        # A step s in an input e changes its square by at most s * (2 |e| + s).
+        # Even the smallest float16 or float32 step can be squared in double
+        # precision before the change of unit.
+        for error, step in zip((errors_1, errors_2), steps):
+            if step is not None:
+                change = step * (2.0 * np.abs(error) + step) if loss == "squared" else step
+                uncertainty += np.ldexp(change, -exponent)
         if any_equal:
             np.copyto(uncertainty, 0.0, where=equal)  # also where the scaling overflowed
     return np.asarray(uncertainty)
@@ -994,6 +1018,7 @@ def _scaled_loss_differential(
     errors_2: np.ndarray,
     loss: str,
     names: tuple[str, str] = ("errors_1", "errors_2"),
+    steps: _InputSteps = (None, None),
 ) -> _Differential:
     """
     Loss differential of two error series, divided by a power of two near its largest value.
@@ -1016,6 +1041,8 @@ def _scaled_loss_differential(
         The loss function.
     names : tuple of str
         The names of the two arguments, for the message of an error.
+    steps : tuple
+        Last-place widths of inputs less precise than double, ``None`` for the others.
 
     Returns
     -------
@@ -1059,6 +1086,19 @@ def _scaled_loss_differential(
         math.ldexp(float(np.abs(differential.values).max(initial=0.0)), differential.exponent)
     except OverflowError:
         raise ValueError(_NOT_FINITE) from None
+    if any(step is not None for step in steps):
+        # The quick bounds assume both inputs are doubles. Use the individual
+        # uncertainties for both the variance test and the influence scores.
+        each = _each_uncertainty(errors_1, errors_2, loss, differential.exponent, steps=steps)
+        with np.errstate(over="ignore"):  # an infinite bound cannot certify variation
+            total = float(each.sum())
+        return _Differential(
+            differential.values,
+            differential.exponent,
+            total,
+            float(each.max()),
+            lambda: each,
+        )
     return differential
 
 
@@ -1979,11 +2019,12 @@ def dm_test(
     0.101 of samples at h = 8 and n = 50, against 0.110 to 0.123 with the HAC
     variance, and in 0.39 of samples at h = 29 and n = 30, against 0.16.
 
-    Multiplying every error by a power of two changes no bit of the statistic: the
-    errors are divided by a power of two before the losses are taken. The exception is
-    errors below ``2**-1022`` (subnormal floats) before or after the multiplication.
-    They are known only to ``2**-1074``, whatever their size, so a variation that they
-    leave unresolved (``nan``) can be resolved in a larger unit.
+    The arithmetic uses double precision. Each error series is known to the
+    precision of its own dtype, at most double. Multiplying every error by a
+    power of two leaves the statistic unchanged except where errors are
+    subnormal before or after the multiplication. Their spacing is fixed
+    (``2**-1074`` for doubles), so a variation they leave unresolved (``nan``)
+    can be resolved in a larger unit.
 
     .. warning::
 
@@ -2064,8 +2105,8 @@ def dm_test(
     # A float of more precision than double can fall below 2**-1022 when converted: that
     # rounding is part of the arithmetic, under any error setting of the caller.
     with np.errstate(under="ignore"):
-        errors_1 = as_vector(errors_1, "errors_1", allow_empty=True, allow_nan=True)
-        errors_2 = as_vector(errors_2, "errors_2", allow_empty=True, allow_nan=True)
+        errors_1, step_1 = _loss_input(errors_1, "errors_1")
+        errors_2, step_2 = _loss_input(errors_2, "errors_2")
 
     # Validate no NaN values
     if np.any(np.isnan(errors_1)):
@@ -2103,7 +2144,7 @@ def dm_test(
     # The loss differential divided by a power of two, which is exact, and the precision
     # of each value. The statistic is a ratio and does not depend on the unit.
     # Positive = model 1 has higher loss (worse).
-    differential = _scaled_loss_differential(errors_1, errors_2, loss)
+    differential = _scaled_loss_differential(errors_1, errors_2, loss, steps=(step_1, step_2))
     d = differential.values
     # The mean in two passes (_centred), accurate where the values cancel.
     centring = _centred(d)
@@ -3915,6 +3956,8 @@ def _cw_adjusted_differential(
     errors_restricted: np.ndarray,
     predictions_unrestricted: np.ndarray,
     predictions_restricted: np.ndarray,
+    error_steps: _InputSteps = (None, None),
+    forecast_steps: _InputSteps = (None, None),
 ) -> tuple[_Differential, float, float]:
     """
     The adjusted loss differential of Clark and West, divided by a power of two.
@@ -3955,6 +3998,8 @@ def _cw_adjusted_differential(
         Forecast errors, one-dimensional, of the same length.
     predictions_unrestricted, predictions_restricted : np.ndarray
         The forecasts, of the same length.
+    error_steps, forecast_steps : tuple
+        Last-place widths of inputs less precise than double, ``None`` for the others.
 
     Returns
     -------
@@ -4049,6 +4094,9 @@ def _cw_adjusted_differential(
         _times_power_of_two(forecast_u, -unit)
         _times_power_of_two(forecast_r, -unit)
         delta += eps * (forecast_u + forecast_r)
+        for step in forecast_steps:
+            if step is not None:
+                delta += np.ldexp(step, -unit)
         size_g = np.abs(g)
         delta += (0.5 * eps) * size_g
         # In the unit of the squares: (|g| + delta)**2 - g**2 and the rounding of the square;
@@ -4062,7 +4110,12 @@ def _cw_adjusted_differential(
             np.copyto(extra, 0.0, where=exact_forecasts)  # also where delta overflowed
         _times_power_of_two(extra, -scale)
         each = _each_uncertainty(
-            errors_unrestricted, errors_restricted, "squared", exponent, exact=equal_errors
+            errors_unrestricted,
+            errors_restricted,
+            "squared",
+            exponent,
+            exact=equal_errors,
+            steps=error_steps,
         )
         each += extra
         each_sum, each_max = float(each.sum()), float(each.max())
@@ -4297,6 +4350,9 @@ def cw_test(
     - d_t = e_u,t² - e_r,t² is the unadjusted loss differential
     - (ŷ_r - ŷ_u)² is the noise cost of estimating extra parameters
 
+    As in :func:`dm_test`, the arithmetic uses double precision. Each error and
+    forecast series is known to the precision of its own dtype, at most double.
+
     **Interpretation**:
 
     - If CW statistic > 0: Unrestricted model has higher adjusted loss
@@ -4393,17 +4449,13 @@ def cw_test(
     # double, when converted: that rounding is part of the arithmetic, under any error
     # setting of the caller, and an infinity is refused below.
     with np.errstate(over="ignore", under="ignore"):
-        errors_unrestricted = as_vector(
-            errors_unrestricted, "errors_unrestricted", allow_empty=True, allow_nan=True
+        errors_unrestricted, error_u = _loss_input(errors_unrestricted, "errors_unrestricted")
+        errors_restricted, error_r = _loss_input(errors_restricted, "errors_restricted")
+        predictions_unrestricted, forecast_u = _loss_input(
+            predictions_unrestricted, "predictions_unrestricted"
         )
-        errors_restricted = as_vector(
-            errors_restricted, "errors_restricted", allow_empty=True, allow_nan=True
-        )
-        predictions_unrestricted = as_vector(
-            predictions_unrestricted, "predictions_unrestricted", allow_empty=True, allow_nan=True
-        )
-        predictions_restricted = as_vector(
-            predictions_restricted, "predictions_restricted", allow_empty=True, allow_nan=True
+        predictions_restricted, forecast_r = _loss_input(
+            predictions_restricted, "predictions_restricted"
         )
 
     # Validate no NaN values
@@ -4457,7 +4509,12 @@ def cw_test(
     # of two; the statistic is a ratio and does not depend on the unit. Positive = the
     # unrestricted model has the higher adjusted loss.
     differential, mean_d_unadjusted, mean_adjustment = _cw_adjusted_differential(
-        errors_unrestricted, errors_restricted, predictions_unrestricted, predictions_restricted
+        errors_unrestricted,
+        errors_restricted,
+        predictions_unrestricted,
+        predictions_restricted,
+        error_steps=(error_u, error_r),
+        forecast_steps=(forecast_u, forecast_r),
     )
     d = differential.values
     # The mean in two passes (_centred), accurate where the values cancel.

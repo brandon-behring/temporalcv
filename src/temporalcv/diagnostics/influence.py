@@ -32,6 +32,7 @@ from temporalcv._validation import check_option
 from temporalcv.statistical_tests import (
     _centred,
     _dm_variance_of_mean,
+    _loss_input,
     _scaled_loss_differential,
     _underflow_ignored,
     _whole_number,
@@ -286,6 +287,9 @@ def compute_dm_influence(
     non-overlapping blocks of size h. The observation-level influence is
     HAC-adjusted but still treats observations individually.
 
+    As in ``dm_test``, the scores account for each error series' original
+    precision, up to double precision.
+
     .. versionchanged:: 2.5.0
        The rows left over when ``h`` does not divide ``n`` form a last, shorter
        block. Through 2.4.1 they were in no block: with ``n = 50`` and ``h = 4``
@@ -326,8 +330,8 @@ def compute_dm_influence(
     gap_sensitivity_analysis : Complementary sensitivity diagnostic.
     """
     check_option("loss", loss, ("squared", "absolute"))
-    errors_1 = np.asarray(errors_1, dtype=np.float64)
-    errors_2 = np.asarray(errors_2, dtype=np.float64)
+    errors_1, step_1 = _loss_input(errors_1, "errors_1")
+    errors_2, step_2 = _loss_input(errors_2, "errors_2")
 
     if len(errors_1) != len(errors_2):
         raise ValueError(f"Error arrays must have same length: {len(errors_1)} vs {len(errors_2)}")
@@ -344,7 +348,7 @@ def compute_dm_influence(
 
     # The loss differential divided by a power of two, which is exact. Every score is
     # computed in that unit; the block scores are returned in the unit of the losses.
-    differential = _scaled_loss_differential(errors_1, errors_2, loss, ("errors_1", "errors_2"))
+    differential = _scaled_loss_differential(errors_1, errors_2, loss, steps=(step_1, step_2))
     scaled = differential.values
 
     # ==========================================================================
@@ -399,7 +403,8 @@ def compute_dm_influence(
     sums, rounding = _block_sums(scaled, block_size)
     # The precision of a block's sum: its rounding, and the uncertainty of its losses, each
     # error taken as known to one unit in its last place, as in dm_test.
-    widths = rounding + np.add.reduceat(differential.uncertainty(), starts)
+    with np.errstate(over="ignore"):  # a block can have an infinite uncertainty
+        widths = rounding + np.add.reduceat(differential.uncertainty(), starts)
     if _blocks_equal_within_precision(sums, widths, lengths):
         # Losses equal up to their precision are equal losses: what the sums differ by is
         # the rounding of the losses, which must not pass for influence.
